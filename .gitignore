@@ -1,0 +1,28 @@
+# Binarios compilados (Go)
+/app
+/app.exe
+monitor-red
+*.exe
+
+# Build output de Vite (vite.config.mts -> outDir: '../internal/web/dist')
+/internal/web/dist/
+
+# Dependencias
+node_modules/
+
+# Variables de entorno
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# Tests y cobertura
+coverage/
+
+# Sistema operativo y editores
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
