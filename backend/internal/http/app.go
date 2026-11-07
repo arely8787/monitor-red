@@ -1,0 +1,155 @@
+package http
+
+import (
+	"errors"
+	"strconv"
+	"strings"
+
+	"monitor-red/backend/internal/devices"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/cors"
+	"github.com/gofiber/fiber/v3/middleware/logger"
+	recoverer "github.com/gofiber/fiber/v3/middleware/recover"
+)
+
+type errorResponse struct {
+	Message string `json:"message"`
+}
+
+type Handler struct {
+	repository devices.Repository
+}
+
+func New(repository devices.Repository, allowedOrigins string) *fiber.App {
+	app := fiber.New(fiber.Config{ErrorHandler: errorHandler})
+	app.Use(recoverer.New(recoverer.Config{PanicHandler: func(_ fiber.Ctx, _ any) error {
+		return fiber.ErrInternalServerError
+	}}))
+	app.Use(logger.New())
+	app.Use(cors.New(cors.Config{
+		AllowOrigins: splitValues(allowedOrigins),
+		AllowHeaders: []string{"Origin", "Content-Type", "Accept"},
+		AllowMethods: []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
+	}))
+
+	h := Handler{repository: repository}
+	app.Get("/healthz", func(c fiber.Ctx) error { return c.JSON(fiber.Map{"status": "ok"}) })
+	devicesGroup := app.Group("/api/dispositivos")
+	devicesGroup.Get("/", h.list)
+	devicesGroup.Get("/:id", h.get)
+	devicesGroup.Post("/", h.create)
+	devicesGroup.Put("/:id", h.update)
+	devicesGroup.Delete("/:id", h.delete)
+	return app
+}
+
+func splitValues(value string) []string {
+	values := strings.Split(value, ",")
+	result := make([]string, 0, len(values))
+	for _, item := range values {
+		if item = strings.TrimSpace(item); item != "" {
+			result = append(result, item)
+		}
+	}
+	return result
+}
+
+func (h Handler) list(c fiber.Ctx) error {
+	items, err := h.repository.List(c.Context())
+	if err != nil {
+		return err
+	}
+	return c.JSON(items)
+}
+
+func (h Handler) get(c fiber.Ctx) error {
+	id, err := parseID(c.Params("id"))
+	if err != nil {
+		return badRequest(err)
+	}
+	item, err := h.repository.Get(c.Context(), id)
+	if err != nil {
+		return err
+	}
+	return c.JSON(item)
+}
+
+func (h Handler) create(c fiber.Ctx) error {
+	input, err := bindInput(c)
+	if err != nil {
+		return badRequest(err)
+	}
+	item, err := h.repository.Create(c.Context(), input)
+	if err != nil {
+		return err
+	}
+	return c.Status(fiber.StatusCreated).JSON(item)
+}
+
+func (h Handler) update(c fiber.Ctx) error {
+	id, err := parseID(c.Params("id"))
+	if err != nil {
+		return badRequest(err)
+	}
+	input, err := bindInput(c)
+	if err != nil {
+		return badRequest(err)
+	}
+	item, err := h.repository.Update(c.Context(), id, input)
+	if err != nil {
+		return err
+	}
+	return c.JSON(item)
+}
+
+func (h Handler) delete(c fiber.Ctx) error {
+	id, err := parseID(c.Params("id"))
+	if err != nil {
+		return badRequest(err)
+	}
+	if err := h.repository.Delete(c.Context(), id); err != nil {
+		return err
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
+func bindInput(c fiber.Ctx) (devices.Input, error) {
+	var input devices.Input
+	if err := c.Bind().Body(&input); err != nil {
+		return input, errors.New("el cuerpo JSON no es válido")
+	}
+	// TODO: ComunidadSNMP se acepta para no romper el formulario, pero no se persiste
+	// hasta que exista una estrategia de cifrado y gestión de secretos.
+	if err := devices.Validate(&input); err != nil {
+		return input, err
+	}
+	return input, nil
+}
+
+func parseID(value string) (int64, error) {
+	id, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || id < 1 {
+		return 0, devices.InvalidID(value)
+	}
+	return id, nil
+}
+
+func badRequest(err error) error { return fiber.NewError(fiber.StatusBadRequest, err.Error()) }
+
+func errorHandler(c fiber.Ctx, err error) error {
+	status := fiber.StatusInternalServerError
+	message := "error interno del servidor"
+	switch {
+	case errors.Is(err, devices.ErrNotFound):
+		status, message = fiber.StatusNotFound, "no se encontró el dispositivo solicitado"
+	case errors.Is(err, devices.ErrDuplicateIP):
+		status, message = fiber.StatusConflict, "la IP o hostname ya está registrada"
+	default:
+		var fiberErr *fiber.Error
+		if errors.As(err, &fiberErr) {
+			status, message = fiberErr.Code, fiberErr.Message
+		}
+	}
+	return c.Status(status).JSON(errorResponse{Message: message})
+}

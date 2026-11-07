@@ -1,13 +1,26 @@
 <template>
-  <AppFrame>
-    <!-- Encabezado -->
-    <div class="d-flex align-center justify-space-between mb-5">
-      <div>
-        <h1 class="text-h5 font-weight-bold text-white mb-1">Dashboard</h1>
-        <div class="text-caption font-mono" style="color: #475569;">
-          {{ fechaHoraActual }} — actualizado hace {{ segundosActualizado }} s
-        </div>
+  <!-- Encabezado -->
+  <div class="d-flex align-center justify-space-between mb-5">
+    <div>
+      <h1 class="text-h5 font-weight-bold text-white mb-1">Dashboard</h1>
+      <div class="text-caption font-mono" style="color: #475569;">
+        {{ fechaHoraActual }} — actualizado hace {{ segundosActualizado }} s
       </div>
+    </div>
+
+    <div class="d-flex align-center ga-2">
+      <v-btn
+        class="font-mono text-caption"
+        color="#1a2b42"
+        density="compact"
+        height="28"
+        icon="mdi-refresh"
+        rounded="xs"
+        style="color: #0ea5e9;"
+        :loading="cargando"
+        variant="flat"
+        @click="cargar"
+      ></v-btn>
 
       <div class="d-flex ga-1 bg-surface pa-1 border rounded-xs" style="background-color: #0d1520; border-color: #1a2b42 !important;">
         <v-btn
@@ -27,186 +40,217 @@
         </v-btn>
       </div>
     </div>
+  </div>
 
-    <!-- Tarjetas Resumen -->
-    <v-row class="mb-4" dense>
-      <v-col cols="12" md="3" sm="6">
-        <v-card class="pa-4" color="#0d1520" style="border-color: #1a2b42 !important;">
-          <div class="text-caption font-mono font-weight-bold mb-2" style="color: #0ea5e9; letter-spacing: 0.1em;">
-            TOTAL DISPOSITIVOS
-          </div>
-          <div class="text-h4 font-mono font-weight-bold mb-1" style="color: #0ea5e9; font-size: 32px !important;">
-            {{ totalDispositivos }}
-          </div>
-          <div class="text-caption" style="color: #475569;">routers, switches, servidores</div>
-        </v-card>
-      </v-col>
+  <v-alert
+    v-if="error"
+    class="mb-4 font-mono text-caption"
+    color="#0d1520"
+    style="border-color: #1a2b42 !important;"
+    variant="flat"
+  >
+    <div class="d-flex align-center justify-space-between ga-3">
+      <span style="color: #ef4444;">{{ error }}</span>
+      <v-btn
+        class="font-mono text-caption"
+        color="#1a2b42"
+        style="color: #0ea5e9;"
+        variant="flat"
+        @click="cargar"
+      >
+        Reintentar
+      </v-btn>
+    </div>
+  </v-alert>
 
-      <v-col cols="12" md="3" sm="6">
-        <v-card class="pa-4" color="#0d1520" style="border-color: #1a2b42 !important;">
-          <div class="text-caption font-mono font-weight-bold mb-2" style="color: #22c55e; letter-spacing: 0.1em;">
-            EN LÍNEA
-          </div>
-          <div class="text-h4 font-mono font-weight-bold mb-1" style="color: #22c55e; font-size: 32px !important;">
-            {{ enLinea }}
-          </div>
-          <div class="text-caption" style="color: #475569;">{{ porcentajeDisponibilidad }}% de disponibilidad</div>
-        </v-card>
-      </v-col>
+  <!-- Tarjetas Resumen -->
+  <v-row class="mb-4" dense>
+    <v-col cols="12" md="3" sm="6">
+      <v-card class="pa-4" color="#0d1520" style="border-color: #1a2b42 !important;">
+        <div class="text-caption font-mono font-weight-bold mb-2" style="color: #0ea5e9; letter-spacing: 0.1em;">
+          TOTAL DISPOSITIVOS
+        </div>
+        <div class="text-h4 font-mono font-weight-bold mb-1" style="color: #0ea5e9; font-size: 32px !important;">
+          {{ totalDispositivos }}
+        </div>
+        <div class="text-caption" style="color: #475569;">routers, switches, servidores</div>
+      </v-card>
+    </v-col>
 
-      <v-col cols="12" md="3" sm="6">
-        <v-card class="pa-4" color="#0d1520" style="border-color: #1a2b42 !important;">
-          <div class="text-caption font-mono font-weight-bold mb-2" style="color: #ef4444; letter-spacing: 0.1em;">
-            CAÍDOS
-          </div>
-          <div class="text-h4 font-mono font-weight-bold mb-1" style="color: #ef4444; font-size: 32px !important;">
-            {{ caidos }}
-          </div>
-          <div class="text-caption" style="color: #475569;">requieren atención inmediata</div>
-        </v-card>
-      </v-col>
+    <v-col cols="12" md="3" sm="6">
+      <v-card class="pa-4" color="#0d1520" style="border-color: #1a2b42 !important;">
+        <div class="text-caption font-mono font-weight-bold mb-2" style="color: #22c55e; letter-spacing: 0.1em;">
+          EN LÍNEA
+        </div>
+        <div class="text-h4 font-mono font-weight-bold mb-1" style="color: #22c55e; font-size: 32px !important;">
+          {{ enLinea }}
+        </div>
+        <div class="text-caption" style="color: #475569;">{{ porcentajeDisponibilidad }}% de disponibilidad</div>
+      </v-card>
+    </v-col>
 
-      <v-col cols="12" md="3" sm="6">
-        <v-card class="pa-4" color="#0d1520" style="border-color: #1a2b42 !important;">
-          <div class="text-caption font-mono font-weight-bold mb-2" style="color: #f59e0b; letter-spacing: 0.1em;">
-            ALERTAS ACTIVAS
-          </div>
-          <div class="text-h4 font-mono font-weight-bold mb-1" style="color: #f59e0b; font-size: 32px !important;">
-            {{ alertasActivas }}
-          </div>
-          <div class="text-caption" style="color: #475569;">{{ alertasAdvertencia }} con advertencia</div>
-        </v-card>
-      </v-col>
-    </v-row>
+    <v-col cols="12" md="3" sm="6">
+      <v-card class="pa-4" color="#0d1520" style="border-color: #1a2b42 !important;">
+        <div class="text-caption font-mono font-weight-bold mb-2" style="color: #ef4444; letter-spacing: 0.1em;">
+          CAÍDOS
+        </div>
+        <div class="text-h4 font-mono font-weight-bold mb-1" style="color: #ef4444; font-size: 32px !important;">
+          {{ caidos }}
+        </div>
+        <div class="text-caption" style="color: #475569;">requieren atención inmediata</div>
+      </v-card>
+    </v-col>
 
-    <!-- Gráficas Lado a Lado -->
-    <v-row class="mb-4" dense>
-      <v-col cols="12" md="6">
-        <v-card class="pa-4" color="#0d1520" style="border-color: #1a2b42 !important;">
-          <div class="d-flex align-center justify-space-between mb-1">
-            <span class="text-body-2 font-weight-semibold text-white">Disponibilidad general</span>
-            <span class="text-body-1 font-mono font-weight-bold" style="color: #22c55e;">92.4%</span>
-          </div>
-          <div class="text-caption font-mono mb-3" style="color: #475569;">Últimas 24 horas</div>
-          <v-chart class="chart" :option="disponibilidadOption" style="height: 180px; width: 100%;" />
-        </v-card>
-      </v-col>
+    <v-col cols="12" md="3" sm="6">
+      <v-card class="pa-4" color="#0d1520" style="border-color: #1a2b42 !important;">
+        <div class="text-caption font-mono font-weight-bold mb-2" style="color: #f59e0b; letter-spacing: 0.1em;">
+          ALERTAS ACTIVAS
+        </div>
+        <div class="text-h4 font-mono font-weight-bold mb-1" style="color: #f59e0b; font-size: 32px !important;">
+          {{ alertasActivas }}
+        </div>
+        <div class="text-caption" style="color: #475569;">{{ alertasAdvertencia }} con advertencia</div>
+      </v-card>
+    </v-col>
+  </v-row>
 
-      <v-col cols="12" md="6">
-        <v-card class="pa-4" color="#0d1520" style="border-color: #1a2b42 !important;">
-          <div class="d-flex align-center justify-space-between mb-1">
-            <span class="text-body-2 font-weight-semibold text-white">CPU promedio (red)</span>
-            <span class="text-body-1 font-mono font-weight-bold" style="color: #0ea5e9;">47.2%</span>
-          </div>
-          <div class="text-caption font-mono mb-3" style="color: #475569;">Últimas 24 horas</div>
-          <v-chart class="chart" :option="cpuOption" style="height: 180px; width: 100%;" />
-        </v-card>
-      </v-col>
-    </v-row>
+  <!-- Gráficas Lado a Lado -->
+  <v-row class="mb-4" dense>
+    <v-col cols="12" md="6">
+      <v-card class="pa-4" color="#0d1520" style="border-color: #1a2b42 !important;">
+        <div class="d-flex align-center justify-space-between mb-1">
+          <span class="text-body-2 font-weight-semibold text-white">Disponibilidad general</span>
+          <span class="text-body-1 font-mono font-weight-bold" style="color: #22c55e;">92.4%</span>
+        </div>
+        <div class="text-caption font-mono mb-3" style="color: #475569;">Últimas 24 horas</div>
+        <v-chart class="chart" :option="disponibilidadOption" style="height: 180px; width: 100%;" />
+      </v-card>
+    </v-col>
 
-    <!-- Tablas / Listas Rápidas -->
-    <v-row dense>
-      <!-- Estado de dispositivos -->
-      <v-col cols="12" md="6">
-        <v-card class="pa-4" color="#0d1520" style="border-color: #1a2b42 !important;">
-          <div class="d-flex align-center justify-space-between mb-4">
-            <span class="text-body-2 font-weight-semibold text-white">Estado de dispositivos</span>
-            <router-link class="text-caption font-mono text-decoration-none" style="color: #0ea5e9;" to="/dispositivos">
-              Ver todos →
-            </router-link>
-          </div>
+    <v-col cols="12" md="6">
+      <v-card class="pa-4" color="#0d1520" style="border-color: #1a2b42 !important;">
+        <div class="d-flex align-center justify-space-between mb-1">
+          <span class="text-body-2 font-weight-semibold text-white">CPU promedio (red)</span>
+          <span class="text-body-1 font-mono font-weight-bold" style="color: #0ea5e9;">47.2%</span>
+        </div>
+        <div class="text-caption font-mono mb-3" style="color: #475569;">Últimas 24 horas</div>
+        <v-chart class="chart" :option="cpuOption" style="height: 180px; width: 100%;" />
+      </v-card>
+    </v-col>
+  </v-row>
 
-          <div v-for="d in dispositivos" :key="d.id" class="d-flex align-center justify-space-between py-2 border-b" style="border-color: #1a2b42 !important;">
-            <div class="d-flex align-center ga-3">
-              <span
-                class="rounded-circle"
-                :style="{
-                  width: '8px',
-                  height: '8px',
-                  backgroundColor: d.estado === 'online' ? '#22c55e' : d.estado === 'warning' ? '#f59e0b' : '#ef4444'
-                }"
-              ></span>
-              <div>
-                <div class="text-body-2 font-mono text-white">{{ d.nombre }}</div>
-                <div class="text-caption font-mono" style="color: #475569;">{{ d.ip }}</div>
-              </div>
-            </div>
+  <!-- Tablas / Listas Rápidas -->
+  <v-row dense>
+    <!-- Estado de dispositivos -->
+    <v-col cols="12" md="6">
+      <v-card class="pa-4" color="#0d1520" style="border-color: #1a2b42 !important;">
+        <div class="d-flex align-center justify-space-between mb-4">
+          <span class="text-body-2 font-weight-semibold text-white">Estado de dispositivos</span>
+          <router-link class="text-caption font-mono text-decoration-none" style="color: #0ea5e9;" to="/dispositivos">
+            Ver todos →
+          </router-link>
+        </div>
 
-            <div class="text-end font-mono">
-              <div v-if="d.estado !== 'offline'" class="text-caption" style="color: #475569;">CPU {{ d.cpu }}%</div>
-              <div
-                class="text-caption font-weight-medium"
-                :style="{
-                  color: d.estado === 'online' ? '#22c55e' : d.estado === 'warning' ? '#f59e0b' : '#ef4444'
-                }"
-              >
-                {{ d.estado === 'online' ? 'En línea' : d.estado === 'warning' ? 'Advertencia' : 'Caído' }}
-              </div>
-            </div>
-          </div>
-        </v-card>
-      </v-col>
+        <v-progress-linear v-if="cargando" class="mb-2" color="#0ea5e9" height="2" indeterminate></v-progress-linear>
 
-      <!-- Alertas recientes -->
-      <v-col cols="12" md="6">
-        <v-card class="pa-4" color="#0d1520" style="border-color: #1a2b42 !important;">
-          <div class="d-flex align-center justify-space-between mb-4">
-            <span class="text-body-2 font-weight-semibold text-white">Alertas recientes</span>
-            <router-link class="text-caption font-mono text-decoration-none" style="color: #0ea5e9;" to="/alertas">
-              Ver todas →
-            </router-link>
-          </div>
+        <v-skeleton-loader v-if="cargando" color="#1a2b42" type="list-item-three-line@5"></v-skeleton-loader>
 
-          <div v-for="a in alertas" :key="a.id" class="d-flex align-center justify-space-between py-2 border-b" style="border-color: #1a2b42 !important;">
-            <div class="d-flex align-center ga-3">
-              <span
-                class="rounded-circle"
-                :style="{
-                  width: '8px',
-                  height: '8px',
-                  backgroundColor: a.severidad === 'critica' ? '#ef4444' : a.severidad === 'advertencia' ? '#f59e0b' : '#0ea5e9'
-                }"
-              ></span>
-              <div>
-                <div class="d-flex align-center ga-2">
-                  <span class="text-body-2 font-mono text-white">{{ a.dispositivo }}</span>
-                  <span
-                    class="text-caption px-1 rounded-xs font-mono"
-                    :style="{
-                      fontSize: '11px',
-                      backgroundColor: a.severidad === 'critica' ? 'rgba(239,68,68,0.15)' : 'rgba(245,158,11,0.15)',
-                      color: a.severidad === 'critica' ? '#ef4444' : '#f59e0b'
-                    }"
-                  >
-                    {{ a.tipo }}
-                  </span>
-                </div>
-                <div class="text-caption font-mono" style="color: #475569;">{{ a.inicio }}</div>
-              </div>
-            </div>
+        <div v-else-if="error" class="pa-4 text-center text-caption font-mono" style="color: #475569;">
+          No se pudo cargar el estado de los dispositivos.
+        </div>
 
+        <div v-else v-for="d in dispositivos" :key="d.id" class="d-flex align-center justify-space-between py-2 border-b" style="border-color: #1a2b42 !important;">
+          <div class="d-flex align-center ga-3">
+            <span
+              class="rounded-circle"
+              :style="{
+                width: '8px',
+                height: '8px',
+                backgroundColor: d.estado === 'online' ? '#22c55e' : d.estado === 'warning' ? '#f59e0b' : '#ef4444'
+              }"
+            ></span>
             <div>
-              <span
-                class="text-caption font-mono px-2 py-1 rounded-xs"
-                :style="{
-                  backgroundColor: a.estado === 'abierta' ? 'rgba(239,68,68,0.1)' : 'rgba(255,255,255,0.03)',
-                  color: a.estado === 'abierta' ? '#ef4444' : '#475569'
-                }"
-              >
-                {{ a.estado === 'abierta' ? 'Activa' : 'Resuelta' }}
-              </span>
+              <div class="text-body-2 font-mono text-white">{{ d.nombre }}</div>
+              <div class="text-caption font-mono" style="color: #475569;">{{ d.ip }}</div>
             </div>
           </div>
-        </v-card>
-      </v-col>
-    </v-row>
-  </AppFrame>
+
+          <div class="text-end font-mono">
+            <div v-if="d.estado !== 'offline'" class="text-caption" style="color: #475569;">CPU {{ d.cpu }}%</div>
+            <div
+              class="text-caption font-weight-medium"
+              :style="{
+                color: d.estado === 'online' ? '#22c55e' : d.estado === 'warning' ? '#f59e0b' : '#ef4444'
+              }"
+            >
+              {{ d.estado === 'online' ? 'En línea' : d.estado === 'warning' ? 'Advertencia' : 'Caído' }}
+            </div>
+          </div>
+        </div>
+      </v-card>
+    </v-col>
+
+    <!-- Alertas recientes -->
+    <v-col cols="12" md="6">
+      <v-card class="pa-4" color="#0d1520" style="border-color: #1a2b42 !important;">
+        <div class="d-flex align-center justify-space-between mb-4">
+          <span class="text-body-2 font-weight-semibold text-white">Alertas recientes</span>
+          <router-link class="text-caption font-mono text-decoration-none" style="color: #0ea5e9;" to="/alertas">
+            Ver todas →
+          </router-link>
+        </div>
+
+        <div v-for="a in alertas" :key="a.id" class="d-flex align-center justify-space-between py-2 border-b" style="border-color: #1a2b42 !important;">
+          <div class="d-flex align-center ga-3">
+            <span
+              class="rounded-circle"
+              :style="{
+                width: '8px',
+                height: '8px',
+                backgroundColor: a.severidad === 'critica' ? '#ef4444' : a.severidad === 'advertencia' ? '#f59e0b' : '#0ea5e9'
+              }"
+            ></span>
+            <div>
+              <div class="d-flex align-center ga-2">
+                <span class="text-body-2 font-mono text-white">{{ a.dispositivo }}</span>
+                <span
+                  class="text-caption px-1 rounded-xs font-mono"
+                  :style="{
+                    fontSize: '11px',
+                    backgroundColor: a.severidad === 'critica' ? 'rgba(239,68,68,0.15)' : 'rgba(245,158,11,0.15)',
+                    color: a.severidad === 'critica' ? '#ef4444' : '#f59e0b'
+                  }"
+                >
+                  {{ a.tipo }}
+                </span>
+              </div>
+              <div class="text-caption font-mono" style="color: #475569;">{{ a.inicio }}</div>
+            </div>
+          </div>
+
+          <div>
+            <span
+              class="text-caption font-mono px-2 py-1 rounded-xs"
+              :style="{
+                backgroundColor: a.estado === 'abierta' ? 'rgba(239,68,68,0.1)' : 'rgba(255,255,255,0.03)',
+                color: a.estado === 'abierta' ? '#ef4444' : '#475569'
+              }"
+            >
+              {{ a.estado === 'abierta' ? 'Activa' : 'Resuelta' }}
+            </span>
+          </div>
+        </div>
+      </v-card>
+    </v-col>
+  </v-row>
 </template>
 
 <script lang="ts" setup>
-import AppFrame from '@/components/AppFrame.vue'
-import { computed, onUnmounted, ref } from 'vue'
-import { alertas, dispositivos } from '@/data/mock'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { alertas, type Dispositivo } from '@/data/mock'
+import { ApiError } from '@/api/client'
+import { dispositivosApi } from '@/api/dispositivos'
+import { formatearFechaHora } from '@/utils/tiempo'
 
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
@@ -217,22 +261,55 @@ import VChart from 'vue-echarts'
 use([CanvasRenderer, LineChart, GridComponent, TooltipComponent])
 
 const periodo = ref<'dia' | 'semana' | 'mes'>('dia')
-const segundosActualizado = ref(8)
-const timer = setInterval(() => {
+const dispositivos = ref<Dispositivo[]>([])
+const cargando = ref(true)
+const error = ref('')
+
+const ahora = ref(new Date())
+const segundosActualizado = ref(0)
+
+const timerReloj = setInterval(() => {
+  ahora.value = new Date()
+}, 60_000)
+
+const timerActualizado = setInterval(() => {
   segundosActualizado.value++
 }, 1000)
 
-onUnmounted(() => clearInterval(timer))
+onUnmounted(() => {
+  clearInterval(timerReloj)
+  clearInterval(timerActualizado)
+})
 
-const fechaHoraActual = '29 sep 2026 · 11:47'
+const fechaHoraActual = computed(() => formatearFechaHora(ahora.value))
+
+const cargar = async () => {
+  cargando.value = true
+  error.value = ''
+
+  try {
+    dispositivos.value = await dispositivosApi.listar()
+    ahora.value = new Date()
+    segundosActualizado.value = 0
+  } catch (e) {
+    dispositivos.value = []
+    error.value = e instanceof ApiError
+      ? e.message
+      : 'Ocurrió un error inesperado al cargar los dispositivos.'
+  } finally {
+    cargando.value = false
+  }
+}
+
+onMounted(cargar)
 
 // Métricas
-const totalDispositivos = computed(() => dispositivos.length)
-const enLinea = computed(() => dispositivos.filter(d => d.estado === 'online').length)
-const caidos = computed(() => dispositivos.filter(d => d.estado === 'offline').length)
+const totalDispositivos = computed(() => dispositivos.value.length)
+const enLinea = computed(() => dispositivos.value.filter(d => d.estado === 'online').length)
+const caidos = computed(() => dispositivos.value.filter(d => d.estado === 'offline').length)
 const alertasActivas = computed(() => alertas.filter(a => a.estado === 'abierta').length)
 const alertasAdvertencia = computed(() => alertas.filter(a => a.estado === 'abierta' && a.severidad === 'advertencia').length)
-const porcentajeDisponibilidad = computed(() => Math.round((enLinea.value / totalDispositivos.value) * 100))
+const porcentajeDisponibilidad = computed(() => totalDispositivos.value ? Math.round((enLinea.value / totalDispositivos.value) * 100) : 0)
 
 // Datos para ECharts según filtro
 const horas = ['00:00', '06:00', '12:00', '18:00', '24:00']

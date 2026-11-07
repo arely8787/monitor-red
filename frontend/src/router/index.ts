@@ -1,32 +1,35 @@
 /**
  * router/index.ts
  *
- * Manual routes for ./src/pages/*.vue
+ * AppFrame.vue es el layout: todas las páginas cuelgan de él como rutas hijas.
  */
 
-import { createRouter, createWebHistory } from 'vue-router'
-import Dashboard from '@/pages/Dashboard.vue'
-import Pronto from '@/pages/Pronto.vue'
-import Dispositivos from '@/pages/Dispositivos.vue'
-import Alertas from '@/pages/Alertas.vue'
-import Tickets from '@/pages/Tickets.vue'
-import Reportes from '@/pages/Reportes.vue'
-import Administracion from '@/pages/Administracion.vue'
-import Notificaciones from '@/pages/Notificaciones.vue'
+import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
+
+const routes: RouteRecordRaw[] = [
+  {
+    path: '/',
+    component: () => import('@/components/AppFrame.vue'),
+    children: [
+      { path: '', redirect: '/dashboard' },
+      { path: 'dashboard', name: 'dashboard', component: () => import('@/pages/Dashboard.vue') },
+      { path: 'dispositivos', name: 'dispositivos', component: () => import('@/pages/Dispositivos.vue') },
+      { path: 'dispositivos/topologia', name: 'dispositivos-topologia', component: () => import('@/pages/Pronto.vue') },
+      { path: 'dispositivos/:id', name: 'dispositivo-detalle', component: () => import('@/pages/DispositivoDetalle.vue') },
+      { path: 'alertas', name: 'alertas', component: () => import('@/pages/Alertas.vue') },
+      { path: 'tickets', name: 'tickets', component: () => import('@/pages/Tickets.vue') },
+      { path: 'reportes', name: 'reportes', component: () => import('@/pages/Reportes.vue') },
+      { path: 'notificaciones', name: 'notificaciones', component: () => import('@/pages/Notificaciones.vue') },
+      { path: 'administracion', name: 'administracion', component: () => import('@/pages/Administracion.vue') },
+      { path: 'perfil', name: 'perfil', component: () => import('@/pages/Pronto.vue') },
+      { path: ':pathMatch(.*)*', name: 'no-encontrado', component: () => import('@/pages/NoEncontrada.vue') },
+    ],
+  },
+]
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
-  routes: [
-    { path: '/', redirect: '/dashboard' },
-    { path: '/dashboard', component: Dashboard },
-    { path: '/dispositivos', component: Dispositivos },
-    { path: '/alertas', component: Alertas },
-    { path: '/tickets', component: Tickets },
-    { path: '/reportes', component: Reportes },
-    { path: '/notificaciones', component: Notificaciones },
-    { path: '/administracion', component: Administracion },
-    { path: '/perfil', component: Pronto },
-  ],
+  routes,
 })
 
 export default router

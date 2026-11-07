@@ -1,8 +1,6 @@
 <template>
-  <v-app>
-    <v-main>
-      <router-view />
-    </v-main>
+  <v-app id="inspire" style="background-color: #060b14;">
+    <router-view />
   </v-app>
 </template>
 
