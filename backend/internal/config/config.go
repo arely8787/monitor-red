@@ -10,12 +10,17 @@ import (
 )
 
 type Config struct {
-	Port           string
-	DatabaseURL    string
-	RedisURL       string
-	AllowedOrigins string
-	SessionTTL     time.Duration
-	SecureCookie   bool
+	Port                 string
+	DatabaseURL          string
+	RedisURL             string
+	AllowedOrigins       string
+	SessionTTL           time.Duration
+	SecureCookie         bool
+	RESTCONFKey          string
+	MonitorAllowedCIDRs  string
+	MonitorDeniedCIDRs   string
+	MonitorRESTCONFPorts string
+	MonitorTimeout       time.Duration
 }
 
 func Load() (Config, error) {
@@ -50,6 +55,15 @@ func (cfg *Config) LoadHTTP() error {
 	if err != nil {
 		return errors.New("SESSION_COOKIE_SECURE debe ser true o false")
 	}
+	cfg.RESTCONFKey = strings.TrimSpace(os.Getenv("RESTCONF_ENCRYPTION_KEY"))
+	cfg.MonitorAllowedCIDRs = strings.TrimSpace(os.Getenv("MONITOR_ALLOWED_CIDRS"))
+	cfg.MonitorDeniedCIDRs = strings.TrimSpace(os.Getenv("MONITOR_DENIED_CIDRS"))
+	cfg.MonitorRESTCONFPorts = valueOrDefault("MONITOR_RESTCONF_PORTS", "443")
+	cfg.MonitorTimeout, err = time.ParseDuration(valueOrDefault("MONITOR_TIMEOUT", "5s"))
+	if err != nil || cfg.MonitorTimeout < 100*time.Millisecond || cfg.MonitorTimeout > 30*time.Second {
+		return errors.New("MONITOR_TIMEOUT debe estar entre 100ms y 30s")
+	}
+
 	return nil
 }
 

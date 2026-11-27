@@ -83,6 +83,76 @@ X-CSRF-Protection: 1
 
 La escritura de dispositivos acepta `nombre`, `ip`, `tipo`, `ubicacion`, `metodo`, `descripcion`, `fabricante` y `modelo`. `tipo` admite `router|switch|servidor` y `metodo` admite `ping|snmp|restconf`. Se acepta `comunidadSnmp` por compatibilidad y se descarta. La respuesta devuelve `id`, `nombre`, `ip`, `tipo`, `ubicacion`, `estado`, `cpu`, `memoria`, `uptime`, `metodo`, `fabricante`, `modelo` y `ultimoPing`. Hoy las métricas se devuelven como cero y `ultimoPing` contiene la fecha de edición. Pulso debe tratarlos como valores provisionales hasta que haya sondeo real.
 
+### Configuración RESTCONF
+
+`POST /api/dispositivos` y `PUT /api/dispositivos/:id` aceptan un objeto
+opcional `restconf` si `metodo` es `restconf`. El resto del cuerpo mantiene el
+contrato del CRUD. `port` admite enteros del 1 al 65535 y por defecto es 443
+en altas. `username` admite hasta 255 bytes, sin dos puntos ni caracteres
+de control. Para guardar una contraseña se requiere un usuario efectivo y
+la clave externa del servidor. `insecureTls` es un booleano con valor inicial
+`false`.
+
+```json
+{
+  "nombre": "Router de prueba",
+  "ip": "router.example.test",
+  "tipo": "router",
+  "metodo": "restconf",
+  "restconf": {
+    "port": 443,
+    "username": "operador",
+    "password": "<contraseña de prueba>",
+    "insecureTls": false
+  }
+}
+```
+
+En una edición, omitir `restconf` o un campo del objeto conserva su valor.
+Una contraseña ausente o vacía conserva el ciphertext existente. Cambiar
+host, puerto o usuario exige reingresar la contraseña para usarla con ese
+destino. La API devuelve 400 para parámetros inválidos y 503 si se envía
+una contraseña y la clave de cifrado está sin configurar.
+
+Las respuestas de dispositivos RESTCONF incluyen metadatos como estos.
+
+```json
+{"restconf":{"port":443,"username":"operador","insecureTls":false,"credentialsConfigured":true}}
+```
+
+El campo `username` solo se devuelve a `admin` y se omite si está vacío.
+La API excluye contraseñas y ciphertext. `credentialsConfigured` indica
+que hay un sobre reconocido para el host, el puerto y el usuario vigentes.
+No comprueba la contraseña en el equipo ni la capacidad de abrir el sobre
+con la clave desplegada. Los valores de cifrado anteriores requieren
+reconfiguración. No se procesan con la clave nueva.
+
+### Prueba de conectividad
+
+`POST /api/dispositivos/:id/conectividad` requiere una sesión de
+`admin` y `X-CSRF-Protection: 1`. La petición usa el dispositivo
+guardado y se envía sin cuerpo. El resultado tiene la forma
+`{method,ok,code,message}`.
+
+| Código | Significado |
+|---|---|
+| `ok` | Eco ICMP recibido o respuesta HTTPS 2xx de `GET /restconf`. |
+| `destination_denied` | Red, dirección o puerto fuera de la política de monitoreo. |
+| `unreachable` / `timeout` | Fallo de resolución o conexión, o vencimiento del plazo. |
+| `permission` | El entorno no permite sockets ICMP. |
+| `tls` | Validación o negociación TLS fallida, o configuración TLS insegura. |
+| `authentication` | El equipo respondió HTTP 401 o 403. |
+| `restconf` | HTTP inesperado, incluida cualquier redirección. |
+| `credentials_required` / `configuration` | Credenciales guardadas inutilizables o clave externa ausente. |
+| `unsupported` | SNMP aún carece de una prueba en esta fase. |
+| `busy` | Se alcanzó el límite de sondas simultáneas. |
+
+Los diagnósticos devuelven HTTP 200, excepto `busy` que devuelve 429.
+El endpoint conserva 400, 401, 403 y 404 para errores de petición, acceso
+o ID. La sonda verifica TLS y rechaza el modo inseguro aunque el campo se
+pueda almacenar para compatibilidad. Usa una CA confiable para el equipo.
+La prueba no devuelve el cuerpo remoto ni escribe muestras.
+
 ## Convenciones propuestas
 
 - Mantener JSON y el campo de error `message`. Devolver 401 sin sesión, 403 cuando el rol carezca de permiso y 404 para un recurso inexistente o fuera del alcance del usuario.

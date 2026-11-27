@@ -16,31 +16,33 @@ var (
 )
 
 type Device struct {
-	ID         int64  `json:"id"`
-	Nombre     string `json:"nombre"`
-	IP         string `json:"ip"`
-	Tipo       string `json:"tipo"`
-	Ubicacion  string `json:"ubicacion"`
-	Estado     string `json:"estado"`
-	CPU        int    `json:"cpu"`
-	Memoria    int    `json:"memoria"`
-	Uptime     int64  `json:"uptime"`
-	Metodo     string `json:"metodo"`
-	Fabricante string `json:"fabricante"`
-	Modelo     string `json:"modelo"`
-	UltimoPing string `json:"ultimoPing"`
+	ID         int64     `json:"id"`
+	Nombre     string    `json:"nombre"`
+	IP         string    `json:"ip"`
+	Tipo       string    `json:"tipo"`
+	Ubicacion  string    `json:"ubicacion"`
+	Estado     string    `json:"estado"`
+	CPU        int       `json:"cpu"`
+	Memoria    int       `json:"memoria"`
+	Uptime     int64     `json:"uptime"`
+	Metodo     string    `json:"metodo"`
+	Fabricante string    `json:"fabricante"`
+	Modelo     string    `json:"modelo"`
+	UltimoPing string    `json:"ultimoPing"`
+	RESTCONF   *RESTCONF `json:"restconf,omitempty"`
 }
 
 type Input struct {
-	Nombre        string `json:"nombre"`
-	IP            string `json:"ip"`
-	Tipo          string `json:"tipo"`
-	Ubicacion     string `json:"ubicacion"`
-	Metodo        string `json:"metodo"`
-	Descripcion   string `json:"descripcion"`
-	ComunidadSNMP string `json:"comunidadSnmp"`
-	Fabricante    string `json:"fabricante"`
-	Modelo        string `json:"modelo"`
+	Nombre        string         `json:"nombre"`
+	IP            string         `json:"ip"`
+	Tipo          string         `json:"tipo"`
+	Ubicacion     string         `json:"ubicacion"`
+	Metodo        string         `json:"metodo"`
+	Descripcion   string         `json:"descripcion"`
+	ComunidadSNMP string         `json:"comunidadSnmp"`
+	Fabricante    string         `json:"fabricante"`
+	Modelo        string         `json:"modelo"`
+	RESTCONF      *RESTCONFInput `json:"restconf"`
 }
 
 type Repository interface {
@@ -75,6 +77,12 @@ func Validate(input *Input) error {
 	}
 	if !oneOf(input.Metodo, "snmp", "restconf", "ping") {
 		return errors.New("el método debe ser snmp, restconf o ping")
+	}
+	if input.RESTCONF != nil {
+		if input.Metodo != "restconf" {
+			return errors.New("la configuración RESTCONF requiere método restconf")
+		}
+		return validateRESTCONF(input.RESTCONF)
 	}
 	return nil
 }

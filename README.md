@@ -115,6 +115,37 @@ acordar un procedimiento de recuperación autorizado antes de habilitar el login
 Consulta [Migraciones PostgreSQL](docs/POSTGRES_MIGRATIONS.md) y el
 [contrato de la API](docs/API_CONTRACT.md).
 
+### Preparación de monitoreo
+
+Suministra `RESTCONF_ENCRYPTION_KEY` desde un gestor de secretos como 32 bytes
+aleatorios codificados en Base64. Consérvala entre despliegues. Si se cambia,
+hay que reconfigurar las contraseñas. Los valores recuperados en un formato
+anterior requieren ingresar una contraseña nueva. El backend permite inventario
+sin clave y rechaza guardar contraseñas RESTCONF hasta configurarla.
+
+Las pruebas quedan bloqueadas mientras `MONITOR_ALLOWED_CIDRS` esté vacío.
+Configura únicamente subredes de gestión autorizadas y excluye las de
+infraestructura mediante `MONITOR_DENIED_CIDRS`. `MONITOR_RESTCONF_PORTS`
+acepta una lista de puertos HTTPS autorizados, con valor inicial `443`.
+`MONITOR_TIMEOUT` limita cada prueba, incluidos DNS y TLS. Su valor inicial
+es `5s`. La sonda evita redirecciones y proxies, verifica todas las respuestas
+DNS y conecta a una IP validada. Bloquea metadatos de nube, direcciones del
+propio backend y los hosts configurados de PostgreSQL y Redis. Aplica también
+restricciones de egreso en la red de producción y mantén los servicios
+sensibles fuera de las subredes de gestión. En redes con CA privada, instala
+la CA de gestión en el almacén de confianza del contenedor.
+
+El paquete `monitoring` define el contrato para colectores. Por ahora
+implementa únicamente sondas manuales Ping y RESTCONF. Los sockets ICMP
+dependen de los permisos del entorno y de las reglas de red del equipo.
+Disponibilidad se observa por protocolo. CPU y memoria dependen de los OID
+SNMP o modelos YANG que expongan fabricante, firmware y modelo. Interfaces
+requiere identificadores estables y estado operativo. El tráfico se obtiene
+a partir de dos lecturas de contadores de octetos y del intervalo, considerando
+reinicios y rollover. SNMP requerirá selección de versión, credenciales y
+MIB por plataforma. Una medición ausente se representa como ausente. Esta fase
+no programa colectores ni escribe muestras.
+
 ## Configuracion de git
 
 Los hooks y el `.env` no se versionan. Si necesitas variables de entorno,

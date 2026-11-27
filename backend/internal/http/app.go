@@ -24,7 +24,7 @@ type Handler struct {
 	repository devices.Repository
 }
 
-func New(repository devices.Repository, allowedOrigins string, ping func(context.Context) error, authentication *Authentication) *fiber.App {
+func New(repository devices.Repository, allowedOrigins string, ping func(context.Context) error, authentication *Authentication, connectivity *Connectivity) *fiber.App {
 	origins := splitValues(allowedOrigins)
 	app := newApp(origins, ping)
 	protectWrite := csrf(origins)
@@ -49,6 +49,7 @@ func New(repository devices.Repository, allowedOrigins string, ping func(context
 	devicesGroup.Post("/", adminOnly, protectWrite, h.create)
 	devicesGroup.Put("/:id", adminOnly, protectWrite, h.update)
 	devicesGroup.Delete("/:id", adminOnly, protectWrite, h.delete)
+	devicesGroup.Post("/:id/conectividad", adminOnly, protectWrite, connectivity.test)
 	return app
 }
 
@@ -93,6 +94,9 @@ func (h Handler) list(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	for i := range items {
+		hideRESTCONFUsername(c, &items[i])
+	}
 	return c.JSON(items)
 }
 
@@ -105,6 +109,7 @@ func (h Handler) get(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	hideRESTCONFUsername(c, &item)
 	return c.JSON(item)
 }
 
@@ -178,6 +183,10 @@ func errorHandler(c fiber.Ctx, err error) error {
 		status, message = fiber.StatusNotFound, err.Error()
 	case errors.Is(err, auth.ErrDuplicateEmail), errors.Is(err, auth.ErrLastAdmin):
 		status, message = fiber.StatusConflict, err.Error()
+	case errors.Is(err, devices.ErrCredentialKey):
+		status, message = fiber.StatusServiceUnavailable, err.Error()
+	case errors.Is(err, devices.ErrRESTCONFUser):
+		status, message = fiber.StatusBadRequest, err.Error()
 	case errors.Is(err, devices.ErrNotFound):
 		status, message = fiber.StatusNotFound, "no se encontró el dispositivo solicitado"
 	case errors.Is(err, devices.ErrDuplicateIP):

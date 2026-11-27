@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"net"
 	"os"
 	"os/signal"
 	"syscall"
@@ -11,7 +12,9 @@ import (
 
 	"monitor-red/backend/internal/auth"
 	"monitor-red/backend/internal/config"
+	"monitor-red/backend/internal/devices"
 	api "monitor-red/backend/internal/http"
+	"monitor-red/backend/internal/monitoring"
 	"monitor-red/backend/internal/storage"
 
 	"github.com/gofiber/fiber/v3"
@@ -86,7 +89,25 @@ func run(command string) error {
 		}
 		return client.Ping(ctx).Err()
 	}
-	app := api.New(storage.NewDeviceStore(pool), cfg.AllowedOrigins, ping, authentication)
+	cipher, err := devices.NewCredentialCipher(cfg.RESTCONFKey)
+	if err != nil {
+		return err
+	}
+	pgConfig := pool.Config().ConnConfig
+	protectedHosts := []string{pgConfig.Host}
+	for _, fallback := range pgConfig.Fallbacks {
+		protectedHosts = append(protectedHosts, fallback.Host)
+	}
+	if host, _, err := net.SplitHostPort(options.Addr); err == nil {
+		protectedHosts = append(protectedHosts, host)
+	}
+	policy, err := monitoring.NewPolicy(cfg.MonitorAllowedCIDRs, cfg.MonitorDeniedCIDRs, cfg.MonitorRESTCONFPorts, protectedHosts)
+	if err != nil {
+		return err
+	}
+	deviceStore := storage.NewDeviceStore(pool, cipher)
+	connectivity := api.NewConnectivity(deviceStore, monitoring.NewProber(policy, cipher, cfg.MonitorTimeout))
+	app := api.New(deviceStore, cfg.AllowedOrigins, ping, authentication, connectivity)
 	stop, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stopSignals()
 	return app.Listen(":"+cfg.Port, fiber.ListenConfig{GracefulContext: stop, ShutdownTimeout: 5 * time.Second})
