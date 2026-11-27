@@ -23,6 +23,11 @@ conservan su disponibilidad y tienen diagnóstico nulo. El Down se rechaza
 mientras haya observaciones indeterminadas, ya que convertirlas a booleanos
 cambiaría su significado.
 
+La versión `00008` agrega `tickets.alert_id`, anulable y único para
+cada alerta vinculada. Los tickets existentes conservan su contenido y
+quedan sin vínculo. Eliminar una alerta deja el ticket y sus comentarios
+intactos. El Down retira los vínculos y conserva los registros.
+
 Las migraciones usan las transacciones de Goose. Los Down evitan `DROP CASCADE`
 y son destructivos para las tablas o columnas retiradas. Úsalos solamente en
 bases descartables. Para corregir una base recuperada después de una
@@ -49,4 +54,4 @@ y de rol de usuarios.
 
 Para ensayar el comportamiento con versiones 1–5 aplicadas sin
 datos privados, clona la base de prueba migrada a 5 con `createdb --template` y
-comprueba que `app migrate` conserva las filas de 1–5 y agrega las versiones 6 y 7.
+comprueba que `app migrate` conserva las filas de 1–5 y agrega las versiones 6–8.

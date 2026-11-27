@@ -253,6 +253,73 @@ dispositivo puede aparecer desde el primer fallo, antes de confirmar una
 alerta. El monitoreo desactivado conserva las alertas y permite consultarlas
 o resolverlas manualmente.
 
+## Tickets y comentarios implementados
+
+| Método y ruta | Acceso | Entrada y resultado |
+|---|---|---|
+| GET `/api/tickets` | Admin y lector | 200 con `{items,nextCursor}`. |
+| GET `/api/tickets/:id` | Admin y lector | 200 con el ticket. |
+| POST `/api/tickets` | Solo admin, con CSRF | JSON `{titulo,descripcion,prioridad,asignadoA}`. 201 con el ticket, inicialmente `Abierto`. El servidor fija el creador. |
+| PATCH `/api/tickets/:id` | Solo admin, con CSRF | Al menos uno de `titulo`, `descripcion`, `prioridad`, `estado` y `asignadoA`. 200 con el ticket actualizado. |
+| GET `/api/tickets/:id/comentarios` | Admin y lector | 200 con `{items,nextCursor}`, ordenado por ID ascendente. |
+| POST `/api/tickets/:id/comentarios` | Solo admin, con CSRF | JSON `{texto}`. 201 con el comentario. El servidor fija el autor y actualiza la fecha del ticket. |
+
+Los lectores pueden consultar todos los tickets y comentarios. Las escrituras
+requieren `X-CSRF-Protection: 1`. El título admite 1 a 200 caracteres, la
+descripción hasta 5000 y cada comentario de 1 a 3000. Se recortan espacios
+exteriores. Las prioridades son `Alta`, `Media` y `Baja`, con valor inicial
+`Media`. Los estados de Pulso son `Abierto`, `En progreso` y `Cerrado`.
+Los registros históricos mantienen sus valores originales.
+
+`asignadoA` acepta un ID de usuario existente. En un PATCH, omitirlo
+mantiene la asignación y enviarlo como `null` la retira. Los perfiles
+asociados exponen únicamente ID y nombre. Los campos se devuelven como
+`null` para usuarios que ya no estén asociados y para un creador automático.
+
+El listado de tickets filtra por `estado`, `prioridad`, `asignadoA` y
+`alertId`. Ordena por ID descendente. En ambos listados, `limit` acepta
+1 a 100 y vale 50 por defecto. Envía `nextCursor` como `cursor` para
+obtener la siguiente página. El cursor es exclusivo y `null` en la
+respuesta indica que terminó el listado.
+
+```http
+POST /api/tickets
+Content-Type: application/json
+X-CSRF-Protection: 1
+
+{"titulo":"Revisar conexión","descripcion":"Validar enlace de gestión","asignadoA":4}
+```
+
+```json
+{
+  "id": 12,
+  "titulo": "Revisar conexión",
+  "descripcion": "Validar enlace de gestión",
+  "prioridad": "Media",
+  "estado": "Abierto",
+  "creadoPor": 1,
+  "creadoPorNombre": "Admin de prueba",
+  "asignadoA": 4,
+  "asignadoNombre": "Operador de prueba",
+  "alertId": null,
+  "createdAt": "2026-11-27T17:20:00Z",
+  "updatedAt": "2026-11-27T17:20:00Z"
+}
+```
+
+Los comentarios devuelven `{id,ticketId,authorId,authorName,texto,createdAt}`.
+La API devuelve 400 para entradas, filtros o responsables inválidos, 401
+sin sesión, 403 por rol o CSRF, y 404 si el ticket no existe. Para terminar
+un ticket usa `PATCH` con `estado=Cerrado`. Esto conserva su historial.
+
+Al abrirse una alerta automática de caída confirmada se crea en la misma
+transacción un ticket `Abierto`, de prioridad `Alta`, sin responsable y
+con `alertId`. La relación admite un ticket por alerta. No se crean tickets
+por diagnósticos indeterminados ni se rellenan alertas históricas. Al
+resolverse una alerta, su ticket conserva estado, asignación y comentarios.
+Si se elimina la alerta desde mantenimiento de base de datos, el vínculo
+queda en `null` y se conserva el ticket.
+
 ## Convenciones propuestas
 
 - Mantener JSON y el campo de error `message`. Devolver 401 sin sesión, 403 cuando el rol carezca de permiso y 404 para un recurso inexistente o fuera del alcance del usuario.
@@ -272,11 +339,4 @@ implementar cada módulo.
 | GET `/api/notificaciones` | Admin y lector | Bandeja del usuario autenticado. Filtro de lectura. |
 | PATCH `/api/notificaciones/:id` | Admin y lector, solo propias | `{leida:true}`. 200 con el registro actualizado. |
 | POST `/api/notificaciones/leer-todas` | Admin y lector, solo propias | Marca la bandeja propia como leída. 204. |
-| GET `/api/tickets` y `/api/tickets/:id` | Admin y lector | Admin consulta todos. Lector consulta tickets propios o asignados. Campos con IDs de creador y asignado, prioridad, estado y fechas. |
-| POST `/api/tickets` | Admin | `{titulo,descripcion,prioridad,asignadoA}`. 201 con ticket. El servidor fija el creador. |
-| PATCH `/api/tickets/:id` | Admin | Actualiza campos, asignación o estado. 200 con ticket. |
-| GET `/api/tickets/:id/comentarios` | Admin y lector con acceso al ticket | Lista con `{id,authorId,texto,createdAt}`. |
-| POST `/api/tickets/:id/comentarios` | Admin | `{texto}`. 201 con comentario. El servidor fija el autor. |
 | GET `/api/reportes` | Admin y lector | `desde`, `hasta`, `deviceId`. JSON paginado por defecto. Se propone descarga CSV con `formato=csv` y nombre de archivo en `Content-Disposition`. PDF y XLSX quedan pendientes de acuerdo. |
-
-La selección de permisos para el lector en tickets y comentarios queda sujeta a aprobación funcional antes de implementar esas rutas.

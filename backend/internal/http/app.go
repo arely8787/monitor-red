@@ -11,6 +11,7 @@ import (
 	"monitor-red/backend/internal/auth"
 	"monitor-red/backend/internal/devices"
 	"monitor-red/backend/internal/monitoring"
+	"monitor-red/backend/internal/tickets"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/cors"
@@ -26,7 +27,7 @@ type Handler struct {
 	repository devices.Repository
 }
 
-func New(repository devices.Repository, allowedOrigins string, ping func(context.Context) error, authentication *Authentication, connectivity *Connectivity, availabilityReader monitoring.AvailabilityReader, alertRepository alerts.Repository) *fiber.App {
+func New(repository devices.Repository, allowedOrigins string, ping func(context.Context) error, authentication *Authentication, connectivity *Connectivity, availabilityReader monitoring.AvailabilityReader, alertRepository alerts.Repository, ticketRepository tickets.Repository) *fiber.App {
 	origins := splitValues(allowedOrigins)
 	app := newApp(origins, ping)
 	protectWrite := csrf(origins)
@@ -63,6 +64,15 @@ func New(repository devices.Repository, allowedOrigins string, ping func(context
 	alertsGroup.Get("/activas", alertsAPI.active)
 	alertsGroup.Get("/:id", alertsAPI.get)
 	alertsGroup.Patch("/:id", adminOnly, protectWrite, alertsAPI.resolve)
+
+	ticketsGroup := app.Group("/api/tickets", authentication.require)
+	ticketsAPI := ticketHandler{repository: ticketRepository}
+	ticketsGroup.Get("/", ticketsAPI.list)
+	ticketsGroup.Get("/:id", ticketsAPI.get)
+	ticketsGroup.Post("/", adminOnly, protectWrite, ticketsAPI.create)
+	ticketsGroup.Patch("/:id", adminOnly, protectWrite, ticketsAPI.update)
+	ticketsGroup.Get("/:id/comentarios", ticketsAPI.listComments)
+	ticketsGroup.Post("/:id/comentarios", adminOnly, protectWrite, ticketsAPI.addComment)
 	return app
 }
 
@@ -192,6 +202,10 @@ func errorHandler(c fiber.Ctx, err error) error {
 	status := fiber.StatusInternalServerError
 	message := "error interno del servidor"
 	switch {
+	case errors.Is(err, tickets.ErrNotFound):
+		status, message = fiber.StatusNotFound, err.Error()
+	case errors.Is(err, tickets.ErrAssigneeNotFound):
+		status, message = fiber.StatusBadRequest, err.Error()
 	case errors.Is(err, alerts.ErrNotFound):
 		status, message = fiber.StatusNotFound, err.Error()
 	case errors.Is(err, auth.ErrNotFound):

@@ -83,12 +83,18 @@ WITH baseline AS (
     AND (m.sampled_at,m.id) > (b.sampled_at,b.id)
     AND (m.sampled_at,m.id) <= ($3,$6)
   ORDER BY m.sampled_at DESC,m.id DESC LIMIT $5
+), opened AS (
+  INSERT INTO alerts(device_id,dispositivo,tipo,severidad,inicio)
+  SELECT $1,$2,$7,'critica',$3 FROM baseline b
+  WHERE (SELECT count(*) FROM recent WHERE available IS FALSE AND diagnostic_code IN ('timeout','unreachable')) = $5
+    AND NOT EXISTS (
+      SELECT 1 FROM alerts WHERE device_id=$1 AND tipo=$7 AND (estado='abierta' OR inicio>b.sampled_at)
+    )
+  RETURNING id,dispositivo
 )
-INSERT INTO alerts(device_id,dispositivo,tipo,severidad,inicio)
-SELECT $1,$2,$7,'critica',$3 FROM baseline b
-WHERE (SELECT count(*) FROM recent WHERE available IS FALSE AND diagnostic_code IN ('timeout','unreachable')) = $5
-  AND NOT EXISTS (
-    SELECT 1 FROM alerts WHERE device_id=$1 AND tipo=$7 AND (estado='abierta' OR inicio>b.sampled_at)
-  )`, id, name, sampledAt, updatedAt, threshold, sampleID, alerts.AvailabilityOutage)
+INSERT INTO tickets(titulo,descripcion,prioridad,alert_id)
+SELECT 'Caída de disponibilidad · ' || left(dispositivo,155),
+  'Ticket automático de la alerta #' || id, 'Alta',id FROM opened
+ON CONFLICT (alert_id) DO NOTHING`, id, name, sampledAt, updatedAt, threshold, sampleID, alerts.AvailabilityOutage)
 	return err
 }
