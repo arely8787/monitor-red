@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/netip"
 	"testing"
+	"time"
 
 	"monitor-red/backend/internal/devices"
 )
@@ -49,5 +50,38 @@ func TestRequestDestinations(t *testing.T) {
 	}
 	if result := NewProber(policy, nil, 0).Test(ctx, devices.ProbeTarget{Method: "restconf", Host: "10.44.33.12", RESTCONF: devices.RESTCONF{Port: 444}}); result.Code != "destination_denied" {
 		t.Fatalf("unexpected result: %+v", result)
+	}
+}
+
+func TestSameDeviceProbeIsExcluded(t *testing.T) {
+	policy, err := NewPolicy("192.0.2.0/24", "", "443", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entered := make(chan struct{})
+	policy.lookup = func(ctx context.Context, _, _ string) ([]netip.Addr, error) {
+		close(entered)
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	prober := NewProber(policy, nil, time.Second)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	target := devices.ProbeTarget{DeviceID: 42, Host: "fixture.example.test", Method: "ping"}
+	done := make(chan struct{})
+	go func() { defer close(done); prober.Test(ctx, target) }()
+	select {
+	case <-entered:
+	case <-time.After(time.Second):
+		t.Fatal("first probe did not start")
+	}
+	if got := prober.Test(t.Context(), target); got.Code != "busy" {
+		t.Fatalf("got %s", got.Code)
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("first probe did not stop")
 	}
 }

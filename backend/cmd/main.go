@@ -106,10 +106,23 @@ func run(command string) error {
 		return err
 	}
 	deviceStore := storage.NewDeviceStore(pool, cipher)
-	connectivity := api.NewConnectivity(deviceStore, monitoring.NewProber(policy, cipher, cfg.MonitorTimeout))
-	app := api.New(deviceStore, cfg.AllowedOrigins, ping, authentication, connectivity)
+	prober := monitoring.NewProber(policy, cipher, cfg.MonitorTimeout)
+	connectivity := api.NewConnectivity(deviceStore, prober)
+	app := api.New(deviceStore, cfg.AllowedOrigins, ping, authentication, connectivity, deviceStore)
 	stop, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stopSignals()
+	if cfg.MonitorEnabled {
+		collector := monitoring.NewAvailabilityCollector(deviceStore, prober, cfg.MonitorDeviceIDs, cfg.MonitorInterval, cfg.MonitorConcurrency)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			collector.Run(stop)
+		}()
+		defer func() {
+			stopSignals()
+			<-done
+		}()
+	}
 	return app.Listen(":"+cfg.Port, fiber.ListenConfig{GracefulContext: stop, ShutdownTimeout: 5 * time.Second})
 }
 

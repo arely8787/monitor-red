@@ -140,9 +140,9 @@ func applyRESTCONF(settings *devices.RESTCONF, port *int, username *string, inse
 
 func (s *DeviceStore) ProbeTarget(ctx context.Context, id int64) (devices.ProbeTarget, error) {
 	var target devices.ProbeTarget
-	err := s.pool.QueryRow(ctx, `SELECT ip, metodo, restconf_port, restconf_usuario,
+	err := s.pool.QueryRow(ctx, `SELECT id, updated_at, ip, metodo, restconf_port, restconf_usuario,
 		restconf_insecure_tls, CASE WHEN metodo='restconf' THEN restconf_password_ciphertext END FROM devices WHERE id=$1`, id).
-		Scan(&target.Host, &target.Method, &target.RESTCONF.Port, &target.RESTCONF.Username, &target.RESTCONF.InsecureTLS, &target.Ciphertext)
+		Scan(&target.DeviceID, &target.UpdatedAt, &target.Host, &target.Method, &target.RESTCONF.Port, &target.RESTCONF.Username, &target.RESTCONF.InsecureTLS, &target.Ciphertext)
 	return target, mapError(err)
 }
 

@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"sync"
 	"syscall"
 	"time"
 
@@ -33,10 +34,12 @@ type Prober struct {
 	cipher  *devices.CredentialCipher
 	timeout time.Duration
 	slots   chan struct{}
+	mu      sync.Mutex
+	active  map[int64]bool
 }
 
 func NewProber(policy *Policy, cipher *devices.CredentialCipher, timeout time.Duration) *Prober {
-	return &Prober{policy: policy, cipher: cipher, timeout: timeout, slots: make(chan struct{}, 4)}
+	return &Prober{policy: policy, cipher: cipher, timeout: timeout, slots: make(chan struct{}, 4), active: make(map[int64]bool)}
 }
 
 func (p *Prober) Test(ctx context.Context, target devices.ProbeTarget) Result {
@@ -55,6 +58,21 @@ func (p *Prober) Test(ctx context.Context, target devices.ProbeTarget) Result {
 	default:
 		return set("busy", "demasiadas pruebas de conectividad en curso")
 	}
+	if target.DeviceID > 0 {
+		p.mu.Lock()
+		if p.active[target.DeviceID] {
+			p.mu.Unlock()
+			return set("busy", "ya existe una prueba en curso para este dispositivo")
+		}
+		p.active[target.DeviceID] = true
+		p.mu.Unlock()
+		defer func() {
+			p.mu.Lock()
+			delete(p.active, target.DeviceID)
+			p.mu.Unlock()
+		}()
+	}
+
 	ctx, cancel := context.WithTimeout(ctx, p.timeout)
 	defer cancel()
 	if method == "restconf" && !p.policy.ports[target.RESTCONF.Port] {
@@ -64,7 +82,10 @@ func (p *Prober) Test(ctx context.Context, target devices.ProbeTarget) Result {
 	if errors.Is(err, errDestination) {
 		return set("destination_denied", "destino fuera de la política de monitoreo")
 	}
-	if err == nil && method == "restconf" {
+	if err != nil {
+		return set("resolution", "no se pudo verificar la resolución o la política de red del destino")
+	}
+	if method == "restconf" {
 		settings := target.RESTCONF
 		if settings.InsecureTLS {
 			return set("tls", "desactiva el modo TLS inseguro para realizar la prueba")
@@ -88,7 +109,7 @@ func (p *Prober) Test(ctx context.Context, target devices.ProbeTarget) Result {
 		case status < 200 || status >= 300:
 			return set("restconf", "el servicio no confirmó la raíz RESTCONF")
 		}
-	} else if err == nil {
+	} else {
 		err = ping(ctx, ip)
 	}
 	if err == nil {

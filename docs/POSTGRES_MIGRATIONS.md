@@ -17,6 +17,12 @@ La versión `00006` es posterior a la reconstrucción. Agrega `active` y
 cuentas existentes. Respalda y verifica un clon antes de aplicarla a una
 base recuperada.
 
+La versión `00007` permite `available=NULL` en `metric_samples` para
+observaciones indeterminadas y añade `diagnostic_code`. Las muestras existentes
+conservan su disponibilidad y tienen diagnóstico nulo. El Down se rechaza
+mientras haya observaciones indeterminadas, ya que convertirlas a booleanos
+cambiaría su significado.
+
 Las migraciones usan las transacciones de Goose. Los Down evitan `DROP CASCADE`
 y son destructivos para las tablas o columnas retiradas. Úsalos solamente en
 bases descartables. Para corregir una base recuperada después de una
@@ -43,4 +49,4 @@ y de rol de usuarios.
 
 Para ensayar el comportamiento con versiones 1–5 aplicadas sin
 datos privados, clona la base de prueba migrada a 5 con `createdb --template` y
-comprueba que `app migrate` conserva las filas de 1–5 y agrega la versión 6.
+comprueba que `app migrate` conserva las filas de 1–5 y agrega las versiones 6 y 7.

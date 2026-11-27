@@ -135,16 +135,27 @@ restricciones de egreso en la red de producción y mantén los servicios
 sensibles fuera de las subredes de gestión. En redes con CA privada, instala
 la CA de gestión en el almacén de confianza del contenedor.
 
-El paquete `monitoring` define el contrato para colectores. Por ahora
-implementa únicamente sondas manuales Ping y RESTCONF. Los sockets ICMP
-dependen de los permisos del entorno y de las reglas de red del equipo.
-Disponibilidad se observa por protocolo. CPU y memoria dependen de los OID
-SNMP o modelos YANG que expongan fabricante, firmware y modelo. Interfaces
-requiere identificadores estables y estado operativo. El tráfico se obtiene
-a partir de dos lecturas de contadores de octetos y del intervalo, considerando
-reinicios y rollover. SNMP requerirá selección de versión, credenciales y
-MIB por plataforma. Una medición ausente se representa como ausente. Esta fase
-no programa colectores ni escribe muestras.
+El colector de disponibilidad reutiliza las sondas Ping y RESTCONF. Para
+activarlo, aplica antes la migración 00007 en una base autorizada y configura
+`MONITOR_ENABLED=true`, `MONITOR_DEVICE_IDS` con IDs positivos separados por
+comas y `MONITOR_ALLOWED_CIDRS` con las redes de gestión correspondientes.
+El valor inicial de `MONITOR_ENABLED` es `false`. La lista de IDs es obligatoria
+al activar el colector. Un dispositivo fuera de la lista queda fuera del ciclo.
+SNMP todavía carece de sonda de disponibilidad.
+
+`MONITOR_INTERVAL` indica la espera tras cada ciclo. Su valor inicial es
+`60s` y admite entre `1s` y `24h`. `MONITOR_TIMEOUT` aplica también al colector.
+`MONITOR_CONCURRENCY` permite entre 1 y 4 trabajadores, con valor inicial 2.
+Las sondas manuales y periódicas comparten un máximo de cuatro pruebas y
+exclusión por dispositivo dentro del proceso. Activa el colector en una sola
+instancia de backend por inventario. El apagado cancela las sondas en curso.
+
+CPU y memoria dependen de los OID SNMP o modelos YANG que expongan fabricante,
+firmware y modelo. Interfaces requiere identificadores estables y estado
+operativo. El tráfico se obtiene de dos lecturas de contadores de octetos
+y del intervalo, considerando reinicios y rollover. SNMP requerirá selección
+de versión, credenciales y MIB por plataforma. Esta fase almacena solo muestras
+de disponibilidad. La retención y agregación de datos quedan pendientes.
 
 ## Configuracion de git
 

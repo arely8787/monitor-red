@@ -21,6 +21,10 @@ type Config struct {
 	MonitorDeniedCIDRs   string
 	MonitorRESTCONFPorts string
 	MonitorTimeout       time.Duration
+	MonitorEnabled       bool
+	MonitorDeviceIDs     []int64
+	MonitorInterval      time.Duration
+	MonitorConcurrency   int
 }
 
 func Load() (Config, error) {
@@ -62,6 +66,36 @@ func (cfg *Config) LoadHTTP() error {
 	cfg.MonitorTimeout, err = time.ParseDuration(valueOrDefault("MONITOR_TIMEOUT", "5s"))
 	if err != nil || cfg.MonitorTimeout < 100*time.Millisecond || cfg.MonitorTimeout > 30*time.Second {
 		return errors.New("MONITOR_TIMEOUT debe estar entre 100ms y 30s")
+	}
+
+	cfg.MonitorEnabled, err = strconv.ParseBool(valueOrDefault("MONITOR_ENABLED", "false"))
+	if err != nil {
+		return errors.New("MONITOR_ENABLED debe ser true o false")
+	}
+	if !cfg.MonitorEnabled {
+		return nil
+	}
+	if cfg.MonitorAllowedCIDRs == "" {
+		return errors.New("MONITOR_ALLOWED_CIDRS es obligatoria para monitoreo periódico")
+	}
+	cfg.MonitorInterval, err = time.ParseDuration(valueOrDefault("MONITOR_INTERVAL", "60s"))
+	if err != nil || cfg.MonitorInterval < time.Second || cfg.MonitorInterval > 24*time.Hour {
+		return errors.New("MONITOR_INTERVAL debe estar entre 1s y 24h")
+	}
+	cfg.MonitorConcurrency, err = strconv.Atoi(valueOrDefault("MONITOR_CONCURRENCY", "2"))
+	if err != nil || cfg.MonitorConcurrency < 1 || cfg.MonitorConcurrency > 4 {
+		return errors.New("MONITOR_CONCURRENCY debe estar entre 1 y 4")
+	}
+	seen := make(map[int64]bool)
+	for _, value := range strings.Split(os.Getenv("MONITOR_DEVICE_IDS"), ",") {
+		id, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
+		if err != nil || id < 1 {
+			return errors.New("MONITOR_DEVICE_IDS requiere IDs positivos separados por comas")
+		}
+		if !seen[id] {
+			cfg.MonitorDeviceIDs = append(cfg.MonitorDeviceIDs, id)
+			seen[id] = true
+		}
 	}
 
 	return nil

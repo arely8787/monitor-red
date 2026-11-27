@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/netip"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -35,6 +36,8 @@ type RESTCONF struct {
 }
 
 type ProbeTarget struct {
+	DeviceID     int64
+	UpdatedAt    time.Time
 	Host, Method string
 	RESTCONF     RESTCONF
 	Ciphertext   []byte `json:"-"`

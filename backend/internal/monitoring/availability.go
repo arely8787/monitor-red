@@ -1,0 +1,136 @@
+package monitoring
+
+import (
+	"context"
+	"errors"
+	"log"
+	"sync"
+	"time"
+
+	"monitor-red/backend/internal/devices"
+)
+
+type AvailabilitySample struct {
+	ID             int64     `json:"id"`
+	DeviceID       int64     `json:"deviceId"`
+	SampledAt      time.Time `json:"sampledAt"`
+	Available      *bool     `json:"available"`
+	DiagnosticCode *string   `json:"diagnosticCode"`
+}
+
+type CurrentAvailability struct {
+	DeviceID int64               `json:"deviceId"`
+	State    string              `json:"estado"`
+	Latest   *AvailabilitySample `json:"latest"`
+}
+
+type HistoryQuery struct {
+	From, Until *time.Time
+	Limit       int
+}
+
+type AvailabilityReader interface {
+	CurrentAvailability(context.Context, int64) (CurrentAvailability, error)
+	AvailabilityHistory(context.Context, int64, HistoryQuery) ([]AvailabilitySample, error)
+}
+
+type AvailabilityStore interface {
+	devices.ProbeTargets
+	RecordAvailability(context.Context, devices.ProbeTarget, AvailabilitySample, string) error
+}
+
+type probeRunner interface {
+	Test(context.Context, devices.ProbeTarget) Result
+}
+
+type AvailabilityCollector struct {
+	store       AvailabilityStore
+	prober      probeRunner
+	ids         []int64
+	interval    time.Duration
+	concurrency int
+}
+
+func NewAvailabilityCollector(store AvailabilityStore, prober probeRunner, ids []int64, interval time.Duration, concurrency int) *AvailabilityCollector {
+	return &AvailabilityCollector{store: store, prober: prober, ids: append([]int64(nil), ids...), interval: interval, concurrency: concurrency}
+}
+
+// Run completes one bounded cycle before waiting for the next. Cancellation
+// propagates to DNS, network probes and writes before Run returns.
+func (c *AvailabilityCollector) Run(ctx context.Context) {
+	for ctx.Err() == nil {
+		c.cycle(ctx)
+		timer := time.NewTimer(c.interval)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+	}
+}
+
+func (c *AvailabilityCollector) cycle(ctx context.Context) {
+	jobs := make(chan int64)
+	var workers sync.WaitGroup
+	for range min(c.concurrency, len(c.ids)) {
+		workers.Go(func() {
+			for id := range jobs {
+				if ctx.Err() != nil {
+					return
+				}
+				c.collect(ctx, id)
+			}
+		})
+	}
+	defer workers.Wait()
+	defer close(jobs)
+	for _, id := range c.ids {
+		select {
+		case <-ctx.Done():
+			return
+		case jobs <- id:
+		}
+	}
+}
+
+func (c *AvailabilityCollector) collect(ctx context.Context, id int64) {
+	dbCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	target, err := c.store.ProbeTarget(dbCtx, id)
+	cancel()
+	if err != nil {
+		if ctx.Err() == nil && !errors.Is(err, devices.ErrNotFound) {
+			log.Printf("monitoreo: no se pudo consultar el dispositivo %d", id)
+		}
+		return
+	}
+	if target.Method != "ping" && target.Method != "restconf" {
+		return
+	}
+	result := c.prober.Test(ctx, target)
+	if ctx.Err() != nil || result.Code == "busy" {
+		return
+	}
+	sample, state := observation(id, result, time.Now().UTC())
+	dbCtx, cancel = context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	if err := c.store.RecordAvailability(dbCtx, target, sample, state); err != nil && ctx.Err() == nil {
+		log.Printf("monitoreo: no se pudo guardar la muestra del dispositivo %d", id)
+	}
+}
+
+func observation(id int64, result Result, sampledAt time.Time) (AvailabilitySample, string) {
+	sample := AvailabilitySample{DeviceID: id, SampledAt: sampledAt, DiagnosticCode: &result.Code}
+	switch result.Code {
+	case "ok":
+		available := true
+		sample.Available = &available
+		return sample, "online"
+	case "unreachable", "timeout":
+		available := false
+		sample.Available = &available
+		return sample, "offline"
+	default:
+		return sample, "warning"
+	}
+}

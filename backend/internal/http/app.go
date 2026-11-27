@@ -9,6 +9,7 @@ import (
 
 	"monitor-red/backend/internal/auth"
 	"monitor-red/backend/internal/devices"
+	"monitor-red/backend/internal/monitoring"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/cors"
@@ -24,7 +25,7 @@ type Handler struct {
 	repository devices.Repository
 }
 
-func New(repository devices.Repository, allowedOrigins string, ping func(context.Context) error, authentication *Authentication, connectivity *Connectivity) *fiber.App {
+func New(repository devices.Repository, allowedOrigins string, ping func(context.Context) error, authentication *Authentication, connectivity *Connectivity, availabilityReader monitoring.AvailabilityReader) *fiber.App {
 	origins := splitValues(allowedOrigins)
 	app := newApp(origins, ping)
 	protectWrite := csrf(origins)
@@ -46,6 +47,10 @@ func New(repository devices.Repository, allowedOrigins string, ping func(context
 	devicesGroup := app.Group("/api/dispositivos", authentication.require)
 	devicesGroup.Get("/", h.list)
 	devicesGroup.Get("/:id", h.get)
+	availability := availabilityHandler{reader: availabilityReader}
+	devicesGroup.Get("/:id/estado", availability.current)
+	devicesGroup.Get("/:id/metricas/ultima", availability.latest)
+	devicesGroup.Get("/:id/metricas", availability.history)
 	devicesGroup.Post("/", adminOnly, protectWrite, h.create)
 	devicesGroup.Put("/:id", adminOnly, protectWrite, h.update)
 	devicesGroup.Delete("/:id", adminOnly, protectWrite, h.delete)

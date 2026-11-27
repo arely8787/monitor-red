@@ -138,7 +138,8 @@ guardado y se envía sin cuerpo. El resultado tiene la forma
 |---|---|
 | `ok` | Eco ICMP recibido o respuesta HTTPS 2xx de `GET /restconf`. |
 | `destination_denied` | Red, dirección o puerto fuera de la política de monitoreo. |
-| `unreachable` / `timeout` | Fallo de resolución o conexión, o vencimiento del plazo. |
+| `resolution` | No se pudo resolver o verificar el destino de forma segura. |
+| `unreachable` / `timeout` | Fallo de conexión o vencimiento del plazo de la sonda. |
 | `permission` | El entorno no permite sockets ICMP. |
 | `tls` | Validación o negociación TLS fallida, o configuración TLS insegura. |
 | `authentication` | El equipo respondió HTTP 401 o 403. |
@@ -152,6 +153,51 @@ El endpoint conserva 400, 401, 403 y 404 para errores de petición, acceso
 o ID. La sonda verifica TLS y rechaza el modo inseguro aunque el campo se
 pueda almacenar para compatibilidad. Usa una CA confiable para el equipo.
 La prueba no devuelve el cuerpo remoto ni escribe muestras.
+
+### Disponibilidad implementada
+
+Todas las rutas de esta sección son de solo lectura y requieren una sesión
+vigente de `admin` o `lector`. Devuelven 401 sin sesión y 404 si el
+dispositivo no existe.
+
+| Ruta GET | Resultado HTTP 200 |
+|---|---|
+| `/api/dispositivos/:id/estado` | `{deviceId,estado,latest}`. `estado` es el estado persistido del dispositivo. `latest` es la última muestra o `null`. |
+| `/api/dispositivos/:id/metricas/ultima` | Última muestra o el valor JSON `null`. |
+| `/api/dispositivos/:id/metricas` | Arreglo de muestras de la más reciente a la más antigua, con ID descendente para empates. Devuelve `[]` cuando no hay coincidencias. |
+
+El historial acepta `limit` entre 1 y 500, con valor inicial 100, y los
+parámetros opcionales `desde` inclusivo y `hasta` exclusivo en RFC 3339.
+Rechaza con 400 un límite, una fecha o un intervalo inválidos. Para consultar
+ventanas de tiempo sucesivas, usa esos filtros. Los empates de timestamp
+se ordenan por ID dentro de cada respuesta.
+
+```json
+{
+  "deviceId": 4,
+  "estado": "warning",
+  "latest": {
+    "id": 31,
+    "deviceId": 4,
+    "sampledAt": "2026-11-27T17:20:00Z",
+    "available": null,
+    "diagnosticCode": "tls"
+  }
+}
+```
+
+`available=true` indica sonda completada y estado `online`. Los códigos
+`timeout` y `unreachable` registran `available=false` y `offline` para el
+método consultado. Esto describe la sonda desde el colector. Los errores de
+TLS, autenticación, configuración, permisos o política registran
+`available=null` y `warning`. Un resultado ocupado o cancelado no se
+almacena. Las muestras anteriores pueden tener `diagnosticCode=null`.
+Estos endpoints solo devuelven disponibilidad. El colector deja CPU y RAM
+en NULL y conserva el valor vacío del campo de interfaces.
+
+La hora de observación real es `sampledAt`. Usa ese campo para mostrar la
+antigüedad del resultado. El campo `ultimoPing` del CRUD sigue siendo
+provisional.
 
 ## Convenciones propuestas
 
@@ -167,7 +213,6 @@ implementar cada módulo.
 
 | Método y ruta | Permiso propuesto | Entrada y resultado |
 |---|---|---|
-| GET `/api/dispositivos/:id/metricas` | Admin y lector | `desde`, `hasta`, `resolucion`, paginación. Muestras `{sampledAt,available,cpuPercent,memoryPercent,interfaces}`. |
 | GET `/api/dashboard` | Admin y lector | `periodo=dia|semana|mes`. Devuelve totales por estado, alertas abiertas y series agregadas con fecha y valor. |
 | GET `/api/topologia` | Admin y lector | `{nodos,enlaces}`. Nodos por ID de dispositivo. Enlaces con IDs de extremos, interfaces y estado observado. |
 | GET `/api/alertas` | Admin y lector | Lista con filtros de dispositivo, estado y severidad. Registros con ID, dispositivo, tipo, severidad, inicio y resolución. |
