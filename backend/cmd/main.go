@@ -15,6 +15,11 @@ import (
 )
 
 func main() {
+	migrateOnly := len(os.Args) == 2 && os.Args[1] == "migrate"
+	if len(os.Args) > 1 && !migrateOnly {
+		log.Fatal("uso: app [migrate]")
+	}
+
 	cfg, err := config.Load()
 	if err != nil {
 		log.Fatal(err)
@@ -23,25 +28,24 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
+	if migrateOnly {
+		if err := storage.Migrate(ctx, cfg.DatabaseURL); err != nil {
+			log.Fatalf("aplicar migraciones: %v", err)
+		}
+		log.Println("migraciones aplicadas")
+		return
+	}
+
 	pool, err := storage.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
 		log.Fatalf("conectar a PostgreSQL: %v", err)
 	}
 	defer pool.Close()
 
-	if err := storage.Migrate(ctx, cfg.DatabaseURL); err != nil {
-		log.Fatalf("aplicar migraciones: %v", err)
-	}
-
-	if len(os.Args) > 1 && os.Args[1] == "migrate" {
-		log.Println("migraciones aplicadas")
-		return
-	}
-
-	app := api.New(storage.NewDeviceStore(pool), cfg.AllowedOrigins)
+	app := api.New(storage.NewDeviceStore(pool), cfg.AllowedOrigins, pool.Ping)
 	go func() {
 		if err := app.Listen(":" + cfg.Port); err != nil {
-			log.Printf("servidor detenido: %v", err)
+			log.Fatalf("servidor detenido: %v", err)
 		}
 	}()
 

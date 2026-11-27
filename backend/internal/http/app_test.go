@@ -3,6 +3,7 @@ package http
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http/httptest"
 	"strings"
@@ -71,7 +72,7 @@ func deviceFromInput(id int64, input devices.Input) devices.Device {
 }
 
 func TestCreateDeviceReturnsFrontendContractWithoutSNMPCommunity(t *testing.T) {
-	app := New(newMemoryRepository(), "http://localhost:5173")
+	app := New(newMemoryRepository(), "http://localhost:5173", func(context.Context) error { return nil })
 	body := `{"nombre":"Router principal","ip":"10.0.0.1","tipo":"router","ubicacion":"Sala","metodo":"snmp","descripcion":"Borde","comunidadSnmp":"secret"}`
 	request := httptest.NewRequest("POST", "/api/dispositivos", strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
@@ -101,7 +102,7 @@ func TestCreateDeviceReturnsFrontendContractWithoutSNMPCommunity(t *testing.T) {
 }
 
 func TestHandlerErrors(t *testing.T) {
-	app := New(newMemoryRepository(), "http://localhost:5173")
+	app := New(newMemoryRepository(), "http://localhost:5173", func(context.Context) error { return nil })
 	cases := []struct {
 		name, method, path, body string
 		status                   int
@@ -136,7 +137,7 @@ func TestHandlerErrors(t *testing.T) {
 func TestDuplicateIPReturnsConflict(t *testing.T) {
 	repository := newMemoryRepository()
 	_, _ = repository.Create(context.Background(), devices.Input{Nombre: "uno", IP: "10.0.0.1", Tipo: "router", Metodo: "ping"})
-	app := New(repository, "http://localhost:5173")
+	app := New(repository, "http://localhost:5173", func(context.Context) error { return nil })
 	request := httptest.NewRequest("POST", "/api/dispositivos", strings.NewReader(`{"nombre":"dos","ip":"10.0.0.1","tipo":"router","metodo":"ping"}`))
 	request.Header.Set("Content-Type", "application/json")
 	response, err := app.Test(request)
@@ -150,3 +151,45 @@ func TestDuplicateIPReturnsConflict(t *testing.T) {
 }
 
 func readBody(body io.Reader) string { bytes, _ := io.ReadAll(body); return string(bytes) }
+
+func TestReadiness(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		pingError  error
+		wantStatus int
+		wantBody   string
+	}{
+		{name: "available", wantStatus: 200, wantBody: `{"status":"ok"}`},
+		{name: "unavailable", pingError: errors.New("internal database error"), wantStatus: 503, wantBody: `{"status":"unavailable"}`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			app := New(newMemoryRepository(), "http://localhost:3000", func(ctx context.Context) error {
+				if _, ok := ctx.Deadline(); !ok {
+					t.Error("database check requires a deadline")
+				}
+				return test.pingError
+			})
+			response, err := app.Test(httptest.NewRequest("GET", "/readyz", nil))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer response.Body.Close()
+			body, err := io.ReadAll(response.Body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if response.StatusCode != test.wantStatus || string(body) != test.wantBody {
+				t.Fatalf("got %d %s, want %d %s", response.StatusCode, body, test.wantStatus, test.wantBody)
+			}
+
+			liveness, err := app.Test(httptest.NewRequest("GET", "/healthz", nil))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer liveness.Body.Close()
+			if liveness.StatusCode != 200 {
+				t.Fatalf("liveness returned %d", liveness.StatusCode)
+			}
+		})
+	}
+}

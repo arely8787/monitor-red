@@ -1,9 +1,11 @@
 package http
 
 import (
+	"context"
 	"errors"
 	"strconv"
 	"strings"
+	"time"
 
 	"monitor-red/backend/internal/devices"
 
@@ -21,7 +23,7 @@ type Handler struct {
 	repository devices.Repository
 }
 
-func New(repository devices.Repository, allowedOrigins string) *fiber.App {
+func New(repository devices.Repository, allowedOrigins string, ping func(context.Context) error) *fiber.App {
 	app := fiber.New(fiber.Config{ErrorHandler: errorHandler})
 	app.Use(recoverer.New(recoverer.Config{PanicHandler: func(_ fiber.Ctx, _ any) error {
 		return fiber.ErrInternalServerError
@@ -35,6 +37,14 @@ func New(repository devices.Repository, allowedOrigins string) *fiber.App {
 
 	h := Handler{repository: repository}
 	app.Get("/healthz", func(c fiber.Ctx) error { return c.JSON(fiber.Map{"status": "ok"}) })
+	app.Get("/readyz", func(c fiber.Ctx) error {
+		ctx, cancel := context.WithTimeout(c.Context(), 2*time.Second)
+		defer cancel()
+		if err := ping(ctx); err != nil {
+			return c.Status(fiber.StatusServiceUnavailable).JSON(fiber.Map{"status": "unavailable"})
+		}
+		return c.JSON(fiber.Map{"status": "ok"})
+	})
 	devicesGroup := app.Group("/api/dispositivos")
 	devicesGroup.Get("/", h.list)
 	devicesGroup.Get("/:id", h.get)

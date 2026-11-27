@@ -1,0 +1,42 @@
+# Migraciones PostgreSQL
+
+El archivo `00001_create_devices.sql` se conserva intacto. Las versiones 2 a 5
+son una reconstrucción del esquema final a partir de
+`monitor_red_estructura.sql`. La agrupación respeta dependencias y no representa
+el orden histórico original.
+
+| Versión | Up | Down |
+|---|---|---|
+| 00002 | Crea usuarios y restricciones de correo y rol. | Elimina la tabla de usuarios después de revertir sus dependientes. |
+| 00003 | Agrega los cuatro campos RESTCONF a dispositivos. | Retira los cuatro campos en orden inverso. |
+| 00004 | Crea muestras, su índice temporal y alertas. | Elimina alertas y muestras. |
+| 00005 | Crea notificaciones, tickets, asignaciones y comentarios. | Elimina primero los comentarios y luego tickets y notificaciones. |
+
+Las migraciones usan las transacciones de Goose. Los Down evitan `DROP CASCADE`
+y son destructivos para las tablas o columnas retiradas. Úsalos solamente en
+bases descartables. Para corregir una base recuperada después de una
+verificación, planifica una migración nueva hacia adelante y una copia
+restaurable. Los Down reconstruidos no deben aplicarse a bases con el historial
+original.
+
+En una base vacía, ejecuta `app migrate` antes de arrancar el servidor. En una
+base que ya tiene 1–5 registradas como aplicadas, Goose omite esas versiones.
+Goose administra su propia tabla de historial. Antes de conectar datos
+recuperados, compara el esquema del clon autorizado con el de una base nueva y
+comprueba las versiones aplicadas en lectura. Un no-op de Goose no valida el
+DDL registrado.
+
+La comparación de estructura puede reproducirse importando solo el volcado
+estructural en una base descartable y comparándolo con el resultado de
+`app migrate` en una segunda base. Genera ambos volcados con la misma versión
+de `pg_dump --schema-only --no-owner --no-privileges --no-comments`. Excluye
+las líneas de control `\\restrict` y `\\unrestrict` que contienen un valor
+aleatorio o fija el mismo `--restrict-key` para ambos volcados. PostgreSQL
+puede volver a expresar el cast de un arreglo `varchar[]` a `text[]` como
+casts por elemento al restaurar un CHECK. Compara también la columna, el
+operador y los valores de los CHECK de estado, método y tipo de dispositivos,
+y de rol de usuarios.
+
+Para ensayar el comportamiento con versiones 1–5 aplicadas sin
+datos privados, clona la base de prueba migrada con `createdb --template` y
+comprueba que una segunda ejecución de `app migrate` deja intacto su historial.

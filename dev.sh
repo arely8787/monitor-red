@@ -19,6 +19,8 @@ fi
 set -a
 source backend/.env
 set +a
+: "${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en backend/.env}"
+: "${DATABASE_URL:?Define DATABASE_URL en backend/.env}"
 
 podman-compose up -d postgres
 
@@ -28,9 +30,10 @@ if [[ -z "$container_id" ]]; then
   exit 1
 fi
 
+deadline=$((SECONDS + 60))
 until podman inspect --format '{{.State.Health.Status}}' "$container_id" 2>/dev/null | grep -qx healthy; do
   status="$(podman inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$container_id" 2>/dev/null || true)"
-  if [[ "$status" == "exited" || "$status" == "dead" ]]; then
+  if [[ "$status" == "exited" || "$status" == "dead" || "$SECONDS" -ge "$deadline" ]]; then
     podman-compose logs --no-color postgres >&2
     exit 1
   fi
@@ -60,5 +63,5 @@ until podman inspect --format '{{.State.Health.Status}}' "$backend_id" 2>/dev/nu
   sleep 1
 done
 
-echo "Backend saludable en la red de Podman (migraciones aplicadas al arrancar)."
+echo "Backend conectado a PostgreSQL. Las migraciones se ejecutan por separado."
 echo "Puerto publicado para desarrollo: http://127.0.0.1:${BACKEND_HOST_PORT:-8081}"

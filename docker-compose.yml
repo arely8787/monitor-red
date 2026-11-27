@@ -4,15 +4,13 @@ services:
     environment:
       POSTGRES_DB: monitor_red
       POSTGRES_USER: monitor_red
-      POSTGRES_PASSWORD: monitor_red
-    ports:
-      - "5433:5432"
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD}
     volumes:
       # PostgreSQL 18 almacena el clúster en un subdirectorio por versión.
       # SELinux no está activo en este host; si se habilita, añadir :Z al montaje.
       - postgres_data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U monitor_red -d monitor_red"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U monitor_red -d monitor_red"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -25,17 +23,27 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      PORT: "8080"
-      DATABASE_URL: postgres://monitor_red:monitor_red@postgres:5432/monitor_red?sslmode=disable
-      CORS_ALLOW_ORIGINS: http://localhost:5173,http://localhost:3000
+      PORT: ${PORT:-8080}
+      DATABASE_URL: ${DATABASE_URL:?Define DATABASE_URL}
+      REDIS_URL: ${REDIS_URL:-}
+      CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-http://localhost:3000}
     ports:
-      - "${BACKEND_HOST_PORT:-8081}:8080"
+      - "127.0.0.1:${BACKEND_HOST_PORT:-8081}:${PORT:-8080}"
     healthcheck:
-      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8080/healthz"]
+      test: ["CMD-SHELL", "curl --fail --silent http://127.0.0.1:$${PORT}/readyz"]
       interval: 2s
       timeout: 2s
       retries: 15
       start_period: 5s
+
+  redis:
+    image: docker.io/library/redis:8-alpine
+    profiles: ["sessions"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 2s
+      retries: 5
 
 volumes:
   postgres_data:

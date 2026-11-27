@@ -26,3 +26,11 @@ coverage/
 Thumbs.db
 .idea/
 *.swp
+# Configuración privada y respaldos
+.aws
+*.sql
+!backend/internal/storage/migrations/*.sql
+*.sql.gz
+*.dump
+*.backup
+*-backup.tar.gz
