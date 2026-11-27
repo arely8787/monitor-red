@@ -1,20 +1,17 @@
 <template>
   <AppFrame>
     <!-- Encabezado -->
-    <div class="d-flex align-center justify-space-between mb-5">
+    <div class="page-head">
       <div>
-        <h1 class="text-h5 font-weight-bold text-white mb-1">Tickets</h1>
-        <div class="text-caption font-mono" style="color: #475569;">
-          {{ abiertosCount }} abiertos · {{ enProgresoCount }} en progreso
-        </div>
+        <div class="page-eyebrow eyebrow">04 · Operación · {{ abiertosCount }} abiertos · {{ enProgresoCount }} en progreso</div>
+        <h1 class="page-title">Tickets</h1>
+        <p class="page-sub font-serif">Cada problema, con nombre y dueño.</p>
       </div>
 
       <v-btn
-        class="text-capitalize font-mono text-caption"
-        color="#0ea5e9"
+        color="primary"
         density="comfortable"
-        rounded="xs"
-        style="color: #ffffff;"
+        style="color: #fff;"
         variant="flat"
         @click="openNuevoTicketDialog"
       >
@@ -27,15 +24,13 @@
       <!-- Columna Izquierda: Filtros y Lista de Tickets -->
       <v-col cols="12" md="6">
         <!-- Pestañas Filtro -->
-        <div class="d-flex ga-1 mb-4">
+        <div class="d-flex flex-wrap ga-1 mb-4">
           <v-btn
             v-for="f in ['Todos', 'Abiertos', 'En progreso', 'Cerrados']"
             :key="f"
-            class="text-capitalize font-mono text-caption"
-            :color="filtroEstado === f ? '#0ea5e9' : '#0d1520'"
+            :color="filtroEstado === f ? 'var(--accent)' : 'var(--ink-2)'"
             density="comfortable"
-            rounded="xs"
-            :style="{ color: filtroEstado === f ? '#ffffff' : '#94a3b8', border: '1px solid #1a2b42' }"
+            :style="{ color: filtroEstado === f ? '#fff' : 'var(--fg-3)', border: '1px solid var(--line-strong)' }"
             variant="flat"
             @click="filtroEstado = f"
           >
@@ -44,167 +39,152 @@
         </div>
 
         <!-- Cards de Tickets -->
-        <div class="d-flex flex-column ga-3">
+        <TransitionGroup class="d-flex flex-column ga-3 ticket-list" name="list" tag="div">
           <v-card
             v-for="ticket in filteredTickets"
             :key="ticket.id"
             class="pa-4 cursor-pointer"
-            color="#0d1520"
             :style="{
-              border: selectedTicket?.id === ticket.id ? '1px solid #0ea5e9 !important' : '1px solid #1a2b42 !important'
+              border: selectedTicket?.id === ticket.id ? '1px solid var(--accent) !important' : '1px solid var(--line-strong) !important'
             }"
-            @click="selectedTicket = ticket"
+            @click="seleccionar(ticket)"
           >
             <div class="d-flex align-center justify-space-between mb-2">
               <div class="d-flex align-center ga-2">
-                <span class="font-mono text-caption font-weight-bold" style="color: #0ea5e9;">{{ ticket.codigo }}</span>
+                <span class="font-mono text-caption font-weight-bold" style="color: var(--info);">{{ ticket.codigo }}</span>
                 <span
-                  class="text-caption font-mono px-2 py-0 rounded-xs"
-                  :style="{
-                    backgroundColor: ticket.prioridad === 'Alta' ? 'rgba(239, 68, 68, 0.2)' : 'rgba(245, 158, 11, 0.2)',
-                    color: ticket.prioridad === 'Alta' ? '#ef4444' : '#f59e0b'
-                  }"
+                  class="pill"
+            :class="ticket.prioridad === 'Alta' ? 'pill--crit' : 'pill--warn'"
                 >
                   {{ ticket.prioridad }}
                 </span>
               </div>
               <span
-                class="text-caption font-mono px-2 py-0 rounded-xs"
-                :style="{
-                  backgroundColor: ticket.estado === 'Abierto' ? 'rgba(239, 68, 68, 0.15)' : ticket.estado === 'En progreso' ? 'rgba(14, 165, 233, 0.15)' : 'rgba(34, 197, 94, 0.15)',
-                  color: ticket.estado === 'Abierto' ? '#ef4444' : ticket.estado === 'En progreso' ? '#0ea5e9' : '#22c55e'
-                }"
+                class="pill"
+            :class="ticket.estado === 'Abierto' ? 'pill--crit' : ticket.estado === 'En progreso' ? 'pill--info' : 'pill--ok'"
               >
                 {{ ticket.estado }}
               </span>
             </div>
 
             <div class="text-subtitle-1 font-weight-bold text-white mb-1">{{ ticket.titulo }}</div>
-            <div class="text-caption text-truncate mb-3" style="color: #cbd5e1; max-width: 100%;">
+            <div class="text-caption text-truncate mb-3" style="color: var(--fg-2); max-width: 100%;">
               {{ ticket.descripcion }}
             </div>
 
-            <div class="d-flex align-center justify-space-between text-caption font-mono" style="color: #475569;">
-              <span>Asignado: <strong style="color: #94a3b8;">{{ ticket.asignado }}</strong></span>
+            <div class="d-flex align-center justify-space-between text-caption font-mono" style="color: var(--fg-3);">
+              <span>Asignado: <strong style="color: var(--fg-3);">{{ ticket.asignado }}</strong></span>
               <span>Vence: {{ ticket.vence }}</span>
             </div>
           </v-card>
-        </div>
+        </TransitionGroup>
       </v-col>
 
       <!-- Columna Derecha: Detalle del Ticket Seleccionado -->
-      <v-col cols="12" md="6">
-        <v-card v-if="selectedTicket" class="pa-4" color="#0d1520" style="border-color: #1a2b42 !important;">
-          <div class="d-flex align-center justify-space-between mb-2">
-            <div class="d-flex align-center ga-2">
-              <span class="font-mono text-caption font-weight-bold" style="color: #0ea5e9;">{{ selectedTicket.codigo }}</span>
+      <v-col ref="detalleRef" cols="12" md="6">
+        <Transition mode="out-in" name="swap">
+          <v-card :key="selectedTicket.id" v-if="selectedTicket" class="pa-4">
+            <div class="d-flex align-center justify-space-between mb-2">
+              <div class="d-flex align-center ga-2">
+                <span class="font-mono text-caption font-weight-bold" style="color: var(--info);">{{ selectedTicket.codigo }}</span>
+                <span
+                  class="pill"
+              :class="selectedTicket.prioridad === 'Alta' ? 'pill--crit' : 'pill--warn'"
+                >
+                  {{ selectedTicket.prioridad }}
+                </span>
+              </div>
               <span
-                class="text-caption font-mono px-2 py-0 rounded-xs"
-                :style="{
-                  backgroundColor: selectedTicket.prioridad === 'Alta' ? 'rgba(239, 68, 68, 0.2)' : 'rgba(245, 158, 11, 0.2)',
-                  color: selectedTicket.prioridad === 'Alta' ? '#ef4444' : '#f59e0b'
-                }"
+                class="pill"
+              :class="selectedTicket.estado === 'Abierto' ? 'pill--crit' : selectedTicket.estado === 'En progreso' ? 'pill--info' : 'pill--ok'"
               >
-                {{ selectedTicket.prioridad }}
+                {{ selectedTicket.estado }}
               </span>
             </div>
-            <span
-              class="text-caption font-mono px-2 py-0 rounded-xs"
-              :style="{
-                backgroundColor: selectedTicket.estado === 'Abierto' ? 'rgba(239, 68, 68, 0.15)' : selectedTicket.estado === 'En progreso' ? 'rgba(14, 165, 233, 0.15)' : 'rgba(34, 197, 94, 0.15)',
-                color: selectedTicket.estado === 'Abierto' ? '#ef4444' : selectedTicket.estado === 'En progreso' ? '#0ea5e9' : '#22c55e'
-              }"
-            >
-              {{ selectedTicket.estado }}
-            </span>
-          </div>
-
-          <h2 class="text-h6 font-weight-bold text-white mb-2">{{ selectedTicket.titulo }}</h2>
-          <p class="text-body-2 mb-4" style="color: #cbd5e1;">{{ selectedTicket.descripcion }}</p>
-
-          <v-row dense class="mb-4">
-            <v-col cols="6">
-              <div class="text-caption font-mono" style="color: #475569;">Asignado a</div>
-              <div class="text-body-2 font-mono text-white">{{ selectedTicket.asignado }}</div>
-            </v-col>
-            <v-col cols="6">
-              <div class="text-caption font-mono" style="color: #475569;">Creado</div>
-              <div class="text-body-2 font-mono text-white">{{ selectedTicket.creado }}</div>
-            </v-col>
-            <v-col cols="6" class="mt-2">
-              <div class="text-caption font-mono" style="color: #475569;">Vence</div>
-              <div class="text-body-2 font-mono text-white">{{ selectedTicket.vence }}</div>
-            </v-col>
-            <v-col cols="6" class="mt-2">
-              <div class="text-caption font-mono" style="color: #475569;">Estado</div>
-              <div class="text-body-2 font-mono text-white">{{ selectedTicket.estado }}</div>
-            </v-col>
-          </v-row>
-
-          <v-divider class="mb-4" style="border-color: #1a2b42 !important;"></v-divider>
-
-          <div class="text-caption font-mono text-uppercase mb-3" style="color: #475569;">Bitácora de Comentarios</div>
-
-          <div class="d-flex flex-column ga-2 mb-4">
-            <v-card
-              v-for="(comentario, idx) in selectedTicket.comentarios"
-              :key="idx"
-              class="pa-3"
-              color="#090e17"
-              style="border: 1px solid #1a2b42 !important;"
-            >
-              <div class="d-flex justify-space-between align-center mb-1">
-                <span class="text-caption font-weight-bold font-mono" style="color: #0ea5e9;">{{ comentario.autor }}</span>
-                <span class="text-caption font-mono" style="color: #475569;">{{ comentario.fecha }}</span>
-              </div>
-              <div class="text-body-2 text-white">{{ comentario.texto }}</div>
-            </v-card>
-          </div>
-
-          <!-- Formulario Agregar Comentario -->
-          <v-textarea
-            v-model="nuevoComentario"
-            density="compact"
-            hide-details
-            placeholder="Agregar comentario..."
-            rows="2"
-            variant="outlined"
-            class="mb-3"
-          ></v-textarea>
-
-          <div class="d-flex ga-2">
-            <v-btn
-              class="text-capitalize font-mono text-caption"
-              color="#0ea5e9"
-              density="comfortable"
-              rounded="xs"
-              variant="flat"
-              @click="agregarComentario"
-            >
-              Comentar
-            </v-btn>
-
-            <v-btn
-              v-if="selectedTicket.estado !== 'Cerrado'"
-              class="text-capitalize font-mono text-caption"
-              color="#1a2b42"
-              density="comfortable"
-              rounded="xs"
-              style="color: #22c55e; border: 1px solid #22c55e;"
+  
+            <h2 class="text-h6 font-weight-bold text-white mb-2">{{ selectedTicket.titulo }}</h2>
+            <p class="text-body-2 mb-4" style="color: var(--fg-2);">{{ selectedTicket.descripcion }}</p>
+  
+            <v-row dense class="mb-4">
+              <v-col cols="6">
+                <div class="text-caption font-mono" style="color: var(--fg-3);">Asignado a</div>
+                <div class="text-body-2 font-mono text-white">{{ selectedTicket.asignado }}</div>
+              </v-col>
+              <v-col cols="6">
+                <div class="text-caption font-mono" style="color: var(--fg-3);">Creado</div>
+                <div class="text-body-2 font-mono text-white">{{ selectedTicket.creado }}</div>
+              </v-col>
+              <v-col cols="6" class="mt-2">
+                <div class="text-caption font-mono" style="color: var(--fg-3);">Vence</div>
+                <div class="text-body-2 font-mono text-white">{{ selectedTicket.vence }}</div>
+              </v-col>
+              <v-col cols="6" class="mt-2">
+                <div class="text-caption font-mono" style="color: var(--fg-3);">Estado</div>
+                <div class="text-body-2 font-mono text-white">{{ selectedTicket.estado }}</div>
+              </v-col>
+            </v-row>
+  
+            <v-divider class="mb-4"></v-divider>
+  
+            <div class="text-caption font-mono text-uppercase mb-3" style="color: var(--fg-3);">Bitácora de Comentarios</div>
+  
+            <div class="d-flex flex-column ga-2 mb-4">
+              <v-card
+                v-for="(comentario, idx) in selectedTicket.comentarios"
+                :key="idx"
+                class="pa-3"
+                color="var(--ink-1)"
+                style="border: 1px solid var(--line-strong) !important;"
+              >
+                <div class="d-flex justify-space-between align-center mb-1">
+                  <span class="text-caption font-weight-bold font-mono" style="color: var(--fg-1);">{{ comentario.autor }}</span>
+                  <span class="text-caption font-mono" style="color: var(--fg-3);">{{ comentario.fecha }}</span>
+                </div>
+                <div class="text-body-2 text-white">{{ comentario.texto }}</div>
+              </v-card>
+            </div>
+  
+            <!-- Formulario Agregar Comentario -->
+            <v-textarea
+              v-model="nuevoComentario"
+              density="compact"
+              hide-details
+              placeholder="Agregar comentario..."
+              rows="2"
               variant="outlined"
-              @click="cerrarTicket"
-            >
-              Cerrar ticket
-            </v-btn>
-          </div>
-        </v-card>
+              class="mb-3"
+            ></v-textarea>
+  
+            <div class="d-flex ga-2">
+              <v-btn
+                color="primary"
+                density="comfortable"
+                variant="flat"
+                @click="agregarComentario"
+              >
+                Comentar
+              </v-btn>
+  
+              <v-btn
+                v-if="selectedTicket.estado !== 'Cerrado'"
+                class="btn-ghost"
+                density="comfortable"
+                style="color: var(--ok); border: 1px solid var(--ok);"
+                variant="outlined"
+                @click="cerrarTicket"
+              >
+                Cerrar ticket
+              </v-btn>
+            </div>
+          </v-card>
+        </Transition>
       </v-col>
     </v-row>
 
     <!-- Diálogo Nuevo Ticket -->
     <v-dialog v-model="dialogNuevo" max-width="500">
-      <v-card color="#0d1520" style="border-color: #1a2b42 !important;">
-        <v-card-title class="pa-4 font-mono text-subtitle-1 border-b text-white" style="border-color: #1a2b42 !important;">
+      <v-card>
+        <v-card-title class="pa-4 font-mono text-subtitle-1 border-b text-white">
           Nuevo Ticket de Incidencia
         </v-card-title>
         <v-card-text class="pa-4">
@@ -236,11 +216,11 @@
             ></v-text-field>
           </v-form>
         </v-card-text>
-        <v-divider style="border-color: #1a2b42 !important;"></v-divider>
+        <v-divider></v-divider>
         <v-card-actions class="pa-3">
-          <v-btn class="font-mono text-caption" color="#cbd5e1" variant="plain" @click="dialogNuevo = false">Cancelar</v-btn>
+          <v-btn  color="secondary" variant="plain" @click="dialogNuevo = false">Cancelar</v-btn>
           <v-spacer></v-spacer>
-          <v-btn class="font-mono text-caption px-4" color="#0ea5e9" variant="flat" @click="guardarNuevoTicket">Crear</v-btn>
+          <v-btn  color="primary" variant="flat" @click="guardarNuevoTicket">Crear</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
@@ -249,8 +229,9 @@
 
 <script lang="ts" setup>
 import AppFrame from '@/components/AppFrame.vue'
-import { ref, computed, onMounted, shallowRef } from 'vue'
-import Swal from 'sweetalert2'
+import { ref, computed, onMounted, shallowRef , nextTick } from 'vue'
+import { scrollToElement } from '@/composables/useSmoothScroll'
+import Swal from '@/lib/swal'
 
 interface Comentario {
   autor: string
@@ -284,6 +265,17 @@ const nuevoTicketForm = ref({
 
 const tickets = ref<Ticket[]>([])
 const selectedTicket = ref<Ticket | null>(null)
+
+/* En el teléfono el detalle queda debajo de la lista: al elegir, se baja a él. */
+const detalleRef = ref<{ $el: HTMLElement }>()
+function seleccionar (item: Ticket) {
+  selectedTicket.value = item
+  if (window.innerWidth >= 960) return
+  nextTick(() => {
+    const el = detalleRef.value?.$el
+    if (el) scrollToElement(el, -72)
+  })
+}
 
 onMounted(() => {
   tickets.value = [
@@ -355,8 +347,8 @@ const agregarComentario = () => {
     title: 'Comentario añadido',
     showConfirmButton: false,
     timer: 2000,
-    background: '#0d1520',
-    color: '#cbd5e1'
+    background: '#16181F',
+    color: '#C9C3B6'
   })
 }
 
@@ -370,9 +362,9 @@ const cerrarTicket = () => {
     showCancelButton: true,
     confirmButtonText: 'Sí, cerrar',
     cancelButtonText: 'Cancelar',
-    background: '#0d1520',
-    color: '#cbd5e1',
-    confirmButtonColor: '#22c55e'
+    background: '#16181F',
+    color: '#C9C3B6',
+    confirmButtonColor: '#3DCF8E'
   }).then((result) => {
     if (!result.isConfirmed) return
 
@@ -385,8 +377,8 @@ const cerrarTicket = () => {
       title: 'Ticket cerrado exitosamente',
       showConfirmButton: false,
       timer: 2000,
-      background: '#0d1520',
-      color: '#cbd5e1'
+      background: '#16181F',
+      color: '#C9C3B6'
     })
   })
 }
@@ -424,8 +416,8 @@ const guardarNuevoTicket = () => {
     title: 'Ticket creado',
     showConfirmButton: false,
     timer: 2000,
-    background: '#0d1520',
-    color: '#cbd5e1'
+    background: '#16181F',
+    color: '#C9C3B6'
   })
 }
 </script>

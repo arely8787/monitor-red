@@ -1,0 +1,16 @@
+export interface NavItem {
+  titulo: string
+  icono: string
+  to: string
+  grupo: 'operacion' | 'sistema'
+}
+
+export const navItems: NavItem[] = [
+  { titulo: 'Dashboard', icono: 'mdi-pulse', to: '/dashboard', grupo: 'operacion' },
+  { titulo: 'Dispositivos', icono: 'mdi-router-network', to: '/dispositivos', grupo: 'operacion' },
+  { titulo: 'Alertas', icono: 'mdi-alert-octagon-outline', to: '/alertas', grupo: 'operacion' },
+  { titulo: 'Tickets', icono: 'mdi-ticket-confirmation-outline', to: '/tickets', grupo: 'operacion' },
+  { titulo: 'Reportes', icono: 'mdi-chart-box-outline', to: '/reportes', grupo: 'operacion' },
+  { titulo: 'Notificaciones', icono: 'mdi-bell-outline', to: '/notificaciones', grupo: 'sistema' },
+  { titulo: 'Administración', icono: 'mdi-tune-variant', to: '/administracion', grupo: 'sistema' },
+]

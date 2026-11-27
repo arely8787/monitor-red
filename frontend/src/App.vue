@@ -1,17 +1,7 @@
 <template>
-  <v-app>
-    <v-main>
-      <router-view />
-    </v-main>
-  </v-app>
+  <AppShell />
 </template>
 
 <script lang="ts" setup>
-  //
+import AppShell from '@/components/AppShell.vue'
 </script>
-
-<style>
-.swal2-container {
-  z-index: 9999 !important;
-}
-</style>

@@ -252,6 +252,20 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@fontsource-variable/inter-tight@npm:^5.3.0":
+  version: 5.3.0
+  resolution: "@fontsource-variable/inter-tight@npm:5.3.0"
+  checksum: 10c0/36eb21a67e3ca6a4f8eb1afc0298cbe3066048542951b2455a387912aff445fb473e525626d0c3c14ba8869627b5ae28efe6c24bacb4799dc800c9b0ce6e03e8
+  languageName: node
+  linkType: hard
+
+"@fontsource/instrument-serif@npm:^5.3.0":
+  version: 5.3.0
+  resolution: "@fontsource/instrument-serif@npm:5.3.0"
+  checksum: 10c0/4b04757b67e17b00b631d6ecc9897fbe3129bff2a4320d222827be54f5685565b055ed7b656885da32c3cc05827b080513705d92aa746c666b5a785b3c9f30a2
+  languageName: node
+  linkType: hard
+
 "@fontsource/inter@npm:^5.3.0":
   version: 5.3.0
   resolution: "@fontsource/inter@npm:5.3.0"
@@ -2132,16 +2146,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"echarts@npm:^6.1.0":
-  version: 6.1.0
-  resolution: "echarts@npm:6.1.0"
-  dependencies:
-    tslib: "npm:2.3.0"
-    zrender: "npm:6.1.0"
-  checksum: 10c0/a0911a9d75969ff946d0bce998e95e1924cdec7f5ca6be13ded376e2a47067c70b264ee8d04ba84345aa7895363e202f54c87d2bae114859bd154d565babc09c
-  languageName: node
-  linkType: hard
-
 "ee-first@npm:1.1.1":
   version: 1.1.1
   resolution: "ee-first@npm:1.1.1"
@@ -2901,6 +2905,8 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "frontend@workspace:."
   dependencies:
+    "@fontsource-variable/inter-tight": "npm:^5.3.0"
+    "@fontsource/instrument-serif": "npm:^5.3.0"
     "@fontsource/inter": "npm:^5.3.0"
     "@fontsource/jetbrains-mono": "npm:^5.3.0"
     "@fontsource/roboto": "npm:^5.2.10"
@@ -2910,9 +2916,9 @@ __metadata:
     "@vitejs/plugin-vue": "npm:^6.0.5"
     "@vue/tsconfig": "npm:^0.9.0"
     "@vuetify/mcp": "npm:^0.5.0"
-    echarts: "npm:^6.1.0"
     eslint: "npm:^9.39.4"
     eslint-config-vuetify: "npm:^4.3.4"
+    lenis: "npm:^1.3.29"
     npm-run-all2: "npm:^8.0.4"
     sass-embedded: "npm:^1.98.0"
     sweetalert2: "npm:^11.26.25"
@@ -2921,7 +2927,6 @@ __metadata:
     vite: "npm:^8.0.0"
     vite-plugin-vuetify: "npm:^2.1.3"
     vue: "npm:^3.5.30"
-    vue-echarts: "npm:^8.3.1"
     vue-i18n: "npm:^11.3.0"
     vue-router: "npm:^5.0.3"
     vue-tsc: "npm:^3.2.5"
@@ -3370,6 +3375,24 @@ __metadata:
   version: 1.8.0
   resolution: "kolorist@npm:1.8.0"
   checksum: 10c0/73075db44a692bf6c34a649f3b4b3aea4993b84f6b754cbf7a8577e7c7db44c0bad87752bd23b0ce533f49de2244ce2ce03b7b1b667a85ae170a94782cc50f9b
+  languageName: node
+  linkType: hard
+
+"lenis@npm:^1.3.29":
+  version: 1.3.29
+  resolution: "lenis@npm:1.3.29"
+  peerDependencies:
+    "@nuxt/kit": ">=3.0.0"
+    react: ">=17.0.0"
+    vue: ">=3.0.0"
+  peerDependenciesMeta:
+    "@nuxt/kit":
+      optional: true
+    react:
+      optional: true
+    vue:
+      optional: true
+  checksum: 10c0/eb41dd3de29ee481300e027c091ed4dfa893236dc767ae54ba872ea619d0827cd16ba504e478d99d6920079c424725ff0858ed59ddac093fbaf0c0493dbd60a2
   languageName: node
   linkType: hard
 
@@ -4847,13 +4870,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tslib@npm:2.3.0":
-  version: 2.3.0
-  resolution: "tslib@npm:2.3.0"
-  checksum: 10c0/a845aed84e7e7dbb4c774582da60d7030ea39d67307250442d35c4c5dd77e4b44007098c37dd079e100029c76055f2a362734b8442ba828f8cc934f15ed9be61
-  languageName: node
-  linkType: hard
-
 "tslib@npm:^2.1.0":
   version: 2.8.1
   resolution: "tslib@npm:2.8.1"
@@ -5179,16 +5195,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"vue-echarts@npm:^8.3.1":
-  version: 8.3.1
-  resolution: "vue-echarts@npm:8.3.1"
-  peerDependencies:
-    echarts: ^6.0.0
-    vue: ^3.3.0
-  checksum: 10c0/7cf935e83749f1458498694481a831fed1bc90ddcd99c56f4e7846ea8a9d590fe48a44593b844dcc8792714ecb3956fe27ed2ebb1e6ddcce156d1737cd687e47
-  languageName: node
-  linkType: hard
-
 "vue-eslint-parser@npm:^10.4.1":
   version: 10.4.1
   resolution: "vue-eslint-parser@npm:10.4.1"
@@ -5425,14 +5431,5 @@ __metadata:
   version: 3.25.76
   resolution: "zod@npm:3.25.76"
   checksum: 10c0/5718ec35e3c40b600316c5b4c5e4976f7fee68151bc8f8d90ec18a469be9571f072e1bbaace10f1e85cf8892ea12d90821b200e980ab46916a6166a4260a983c
-  languageName: node
-  linkType: hard
-
-"zrender@npm:6.1.0":
-  version: 6.1.0
-  resolution: "zrender@npm:6.1.0"
-  dependencies:
-    tslib: "npm:2.3.0"
-  checksum: 10c0/bfdb5e2ccd70893a9e2c7f33959749a6a1abc8912c2b1af301a05593d677a2f6f6087cdc4f0bf73883b99eea2f2d11d1922c71c3bf0bd4e9e5b362fd32129bce
   languageName: node
   linkType: hard

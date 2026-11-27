@@ -1,17 +1,15 @@
 <template>
   <AppFrame>
     <!-- Encabezado -->
-    <div class="d-flex align-center justify-space-between mb-5">
+    <div class="page-head">
       <div>
-        <h1 class="text-h5 font-weight-bold text-white mb-1">Notificaciones</h1>
-        <div class="text-caption font-mono" style="color: #475569;">
-          {{ unreadCount }} sin leer
-        </div>
+        <div class="page-eyebrow eyebrow">06 · Sistema · {{ unreadCount }} sin leer</div>
+        <h1 class="page-title">Notificaciones</h1>
+        <p class="page-sub font-serif">Lo que la red quiso decirte.</p>
       </div>
 
       <v-btn
-        class="text-capitalize font-mono text-caption"
-        color="#0ea5e9"
+        color="primary"
         density="comfortable"
         variant="text"
         @click="marcarTodasLeidas"
@@ -21,33 +19,17 @@
     </div>
 
     <!-- Pestañas -->
-    <div class="d-flex ga-4 mb-4 border-b" style="border-color: #1a2b42 !important;">
-      <v-btn
-        v-for="tab in ['Bandeja', 'Configurar canales']"
-        :key="tab"
-        class="text-capitalize font-mono text-body-2 px-0"
-        density="comfortable"
-        variant="text"
-        :style="{
-          color: activeTab === tab ? '#0ea5e9' : '#94a3b8',
-          borderBottom: activeTab === tab ? '2px solid #0ea5e9' : 'none',
-          borderRadius: 0
-        }"
-        @click="activeTab = tab"
-      >
-        {{ tab }}
-      </v-btn>
-    </div>
+    <TabBar v-model="activeTab" :tabs="['Bandeja', 'Configurar canales']" />
 
     <!-- Contenido Bandeja -->
     <div v-if="activeTab === 'Bandeja'">
-      <v-card color="#0d1520" style="border-color: #1a2b42 !important; max-width: 700px;">
+      <v-card style="max-width: 700px;">
         <div class="d-flex flex-column">
           <div
             v-for="notif in notificaciones"
             :key="notif.id"
             class="pa-4 border-b d-flex align-start ga-3 cursor-pointer"
-            :style="{ borderColor: '#1a2b42 !important' }"
+            :style="{ borderColor: 'var(--line-strong) !important' }"
             @click="marcarLeida(notif)"
           >
             <v-icon
@@ -64,12 +46,12 @@
                   <span
                     v-if="!notif.leida"
                     class="rounded-circle"
-                    style="width: 6px; height: 6px; background-color: #ef4444;"
+                    style="width: 6px; height: 6px; background-color: var(--crit);"
                   ></span>
                 </div>
-                <span class="text-caption font-mono" style="color: #475569;">{{ notif.hora }}</span>
+                <span class="text-caption font-mono" style="color: var(--fg-3);">{{ notif.hora }}</span>
               </div>
-              <div class="text-caption" style="color: #94a3b8;">{{ notif.mensaje }}</div>
+              <div class="text-caption" style="color: var(--fg-3);">{{ notif.mensaje }}</div>
             </div>
           </div>
         </div>
@@ -78,8 +60,8 @@
 
     <!-- Contenido Canales -->
     <div v-else-if="activeTab === 'Configurar canales'">
-      <v-card class="pa-4" color="#0d1520" style="border-color: #1a2b42 !important; max-width: 600px;">
-        <div class="text-caption font-mono mb-4" style="color: #475569;">
+      <v-card class="pa-4" style="max-width: 600px;">
+        <div class="text-caption font-mono mb-4" style="color: var(--fg-3);">
           Ajustes de canales de alerta (Correo, Slack, Webhook)
         </div>
 
@@ -92,8 +74,9 @@
 
 <script lang="ts" setup>
 import AppFrame from '@/components/AppFrame.vue'
+import TabBar from '@/components/TabBar.vue'
 import { ref, computed, onMounted } from 'vue'
-import Swal from 'sweetalert2'
+import Swal from '@/lib/swal'
 
 interface Notificacion {
   id: number
@@ -117,7 +100,7 @@ onMounted(() => {
       hora: '09:14',
       leida: false,
       icon: 'mdi-alert-outline',
-      color: '#ef4444'
+      color: '#FF5D73'
     },
     {
       id: 2,
@@ -126,7 +109,7 @@ onMounted(() => {
       hora: '11:05',
       leida: false,
       icon: 'mdi-alert-outline',
-      color: '#ef4444'
+      color: '#FF5D73'
     },
     {
       id: 3,
@@ -135,7 +118,7 @@ onMounted(() => {
       hora: '10:32',
       leida: false,
       icon: 'mdi-alert-outline',
-      color: '#ef4444'
+      color: '#FF5D73'
     },
     {
       id: 4,
@@ -144,7 +127,7 @@ onMounted(() => {
       hora: '11:08',
       leida: true,
       icon: 'mdi-checkbox-blank-outline',
-      color: '#0ea5e9'
+      color: '#FF4D2E'
     },
     {
       id: 5,
@@ -153,7 +136,7 @@ onMounted(() => {
       hora: 'Ayer',
       leida: true,
       icon: 'mdi-check-circle-outline',
-      color: '#22c55e'
+      color: '#3DCF8E'
     }
   ]
 })
@@ -173,8 +156,8 @@ const marcarTodasLeidas = () => {
     title: 'Todas las notificaciones leídas',
     showConfirmButton: false,
     timer: 2000,
-    background: '#0d1520',
-    color: '#cbd5e1'
+    background: '#16181F',
+    color: '#C9C3B6'
   })
 }
 </script>

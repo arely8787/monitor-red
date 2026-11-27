@@ -1,33 +1,10 @@
 /**
  * src/styles/settings.scss
+ *
+ * Solo variables de Vuetify. Los estilos globales viven en pulso.scss.
  */
 
 @use 'vuetify/settings' with (
-  $body-font-family: ('Inter', sans-serif),
-  $heading-font-family: ('Inter', sans-serif)
+  $body-font-family: ('Inter', system-ui, sans-serif),
+  $heading-font-family: ('Inter Tight Variable', 'Inter', sans-serif)
 );
-
-body, .v-application {
-  font-family: 'Inter', sans-serif;
-  font-size: 14px;
-  background-color: #060b14 !important;
-  color: #cbd5e1 !important;
-}
-
-/* Tipografía JetBrains Mono para elementos técnicos */
-.font-mono,
-.v-data-table th,
-.v-data-table td,
-.text-ip,
-.text-mono {
-  font-family: 'JetBrains Mono', monospace !important;
-}
-
-/* Bordes personalizados en componentes clave */
-.v-card, .v-sheet, .v-navigation-drawer, .v-app-bar {
-  border-color: #1a2b42 !important;
-}
-
-.text-muted {
-  color: #475569 !important;
-}

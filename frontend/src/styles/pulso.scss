@@ -1,0 +1,1475 @@
+/**
+ * pulso.scss — sistema visual global.
+ *
+ * Sin @layer a propósito: los estilos de Vuetify viven en capas, así que lo
+ * de aquí gana sin necesidad de !important.
+ *
+ * Tres voces tipográficas:
+ *   - Inter Tight   → estructura, títulos y cifras grandes.
+ *   - Instrument Serif itálica → la voz humana: remates y estados ("todo en calma.").
+ *   - JetBrains Mono → solo datos de máquina: IPs, horas, IDs.
+ */
+
+:root {
+  /*
+   * Paleta y jerarquía de profundidad (de lo más hundido a lo más cercano):
+   *   bg        #0B0C10  fondo principal: el lienzo de la app
+   *   bg-2      #101218  fondo secundario: barra lateral, barra superior y "pozos"
+   *                     (campos, controles hundidos dentro de un panel)
+   *   panel     #16181F  paneles: tarjetas y tablas
+   *   raised    #1C1F28  paneles elevados: diálogos, menús, tooltips, hover
+   *
+   * Color con significado, nunca decorativo:
+   *   coral   → marca y acción principal (botón, navegación activa, foco)
+   *   info    → datos neutros (series, tráfico, etiquetas informativas)
+   *   éxito / advertencia / error → solo estado de equipos y alertas
+   */
+  --bg: #0B0C10;
+  --bg-2: #101218;
+  --panel: #16181F;
+  --raised: #1C1F28;
+
+  /* Alias históricos (los usan los componentes) */
+  --ink-0: #08090C;
+  --ink-1: var(--bg);
+  --ink-2: var(--panel);
+  --ink-3: var(--raised);
+  --ink-4: #262A35;
+
+  --line: rgba(243, 239, 230, 0.07);
+  --line-strong: rgba(243, 239, 230, 0.13);
+
+  --fg-1: #F3EFE6; /* texto principal */
+  --fg-2: #C9C3B6; /* texto secundario */
+  --fg-3: #8D877C; /* texto atenuado */
+  --fg-4: #6E695F; /* texto tenue */
+
+  --accent: #FF4D2E;
+  --info: #9EB6FF;
+  --ok: #3DCF8E;
+  --warn: #E6A23C;
+  --crit: #FF5D73;
+  --accent-soft: rgba(255, 77, 46, 0.12);
+  --info-soft: rgba(158, 182, 255, 0.12);
+  --ok-soft: rgba(61, 207, 142, 0.12);
+  --warn-soft: rgba(230, 162, 60, 0.12);
+  --crit-soft: rgba(255, 93, 115, 0.13);
+
+  --font-display: 'Inter Tight Variable', 'Inter', system-ui, sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --font-serif: 'Instrument Serif', 'Times New Roman', serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Resorte casi crítico (ζ ≈ 0.86): arranca con decisión y se asienta sin
+     rebote visible. Es la curva de los movimientos "de sistema": maximizar,
+     minimizar, abrir paneles. Con linear() se describe el resorte real; los
+     navegadores viejos usan una bezier parecida. */
+  --ease-native: cubic-bezier(0.25, 1, 0.3, 1);
+  --dur-native: 620ms;
+  --ease-spring: cubic-bezier(0.34, 1.18, 0.64, 1);
+  /* Un solo radio para toda la app. Lo que va anidado dentro de un
+     contenedor con relleno usa --radius-inner para que las esquinas
+     queden concéntricas. */
+  --radius: 4px;
+  --radius-sm: 4px;
+  --radius-inner: 2px;
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --ease-native: linear(0, 0.0249, 0.0869, 0.1705, 0.2647, 0.3613, 0.4552, 0.5428, 0.6222, 0.6925, 0.7534, 0.8052, 0.8487, 0.8846, 0.9137, 0.9371, 0.9555, 0.9698, 0.9807, 0.9888, 0.9947, 0.9988, 1.0016, 1.0034, 1.0045, 1.0049, 1.005, 1.0048, 1.0045, 1.0041, 1.0036, 1.0031, 1.0026, 1.0022, 1.0018, 1.0015, 1);
+  }
+}
+
+html {
+  background: var(--ink-1);
+  color-scheme: dark;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body,
+.v-application {
+  font-family: var(--font-body);
+  font-size: 14px;
+  letter-spacing: -0.005em;
+  background: var(--ink-1);
+  color: var(--fg-2);
+  font-feature-settings: 'cv11', 'ss01', 'ss03';
+}
+
+/* Reset mínimo para botones nativos. Va dentro de la capa más baja de
+   Vuetify para no pisar utilidades como .bg-primary. */
+@layer vuetify-core {
+  button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+::selection {
+  background: rgba(255, 77, 46, 0.28);
+  color: #fff;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-4) transparent;
+}
+
+/* ───────────────────────── Tipografía ───────────────────────── */
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.035em;
+}
+
+.font-serif {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+.font-mono,
+.text-mono,
+.text-ip {
+  font-family: var(--font-mono);
+  font-feature-settings: 'zero', 'ss02';
+  letter-spacing: -0.02em;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--fg-3);
+}
+
+.text-muted {
+  color: var(--fg-3);
+}
+
+.text-faint {
+  color: var(--fg-4);
+}
+
+.text-white {
+  color: var(--fg-1) !important;
+}
+
+h1,
+h2,
+h3,
+.text-h5,
+.text-h6 {
+  font-family: var(--font-display);
+  letter-spacing: -0.03em;
+}
+
+/* ───────────────────────── Encabezado de página ───────────────────────── */
+
+.page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  margin-bottom: 36px;
+  animation: rise 0.8s var(--ease-out) both;
+}
+
+.page-eyebrow {
+  margin-bottom: 14px;
+}
+
+.page-title {
+  font-family: var(--font-display);
+  font-size: clamp(36px, min(4.4vw, 7svh), 58px);
+  font-weight: 600;
+  letter-spacing: -0.05em;
+  line-height: 0.95;
+  color: var(--fg-1);
+  margin: 0;
+}
+
+.page-sub {
+  font-size: clamp(20px, 1.9vw, 26px);
+  line-height: 1.2;
+  color: var(--fg-3);
+  margin: 8px 0 0;
+}
+
+.page-sub:not(.font-serif) {
+  font-size: 14px;
+}
+
+/* Las tarjetas de una página entran escalonadas, sin pedirle nada a cada vista. */
+.page > .v-card,
+.page > .v-row,
+.page > div:not(.page-head) {
+  animation: rise 0.7s var(--ease-out) both;
+  animation-delay: 70ms;
+}
+
+.page > .v-card + .v-card,
+.page > .v-row + .v-card {
+  animation-delay: 140ms;
+}
+
+.page .v-card {
+  border-radius: var(--radius) !important;
+}
+
+.page .v-card.pa-4 {
+  padding: 22px !important;
+}
+
+/* Pestañas hechas con botones (Notificaciones, Administración) */
+.page .border-b > .v-btn,
+.page .border-b > button {
+  border-radius: 0 !important;
+}
+
+/* ───────────────────────── Superficies ───────────────────────── */
+
+.v-card,
+.v-sheet:not(.v-list):not(.v-toolbar):not(.v-app-bar):not(.v-navigation-drawer):not(.v-overlay__content):not(.v-btn-group) {
+  border: 1px solid var(--line);
+}
+
+.v-card {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.022), rgba(255, 255, 255, 0) 42%),
+    var(--ink-2);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.035),
+    0 1px 2px rgba(0, 0, 0, 0.4);
+  transition:
+    border-color 0.35s var(--ease-out),
+    background-color 0.35s var(--ease-out),
+    transform 0.45s var(--ease-out);
+}
+
+.v-card.cursor-pointer:hover,
+.v-card--link:hover {
+  border-color: var(--line-strong);
+}
+
+.v-divider {
+  border-color: var(--line);
+  opacity: 1;
+}
+
+.border-b,
+.border-e {
+  border-color: var(--line) !important;
+}
+
+/* ───────────────────────── Botones ───────────────────────── */
+
+.v-btn {
+  font-family: var(--font-body);
+  font-weight: 550;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  transition:
+    transform 0.35s var(--ease-spring),
+    background-color 0.25s var(--ease-out),
+    box-shadow 0.35s var(--ease-out),
+    color 0.25s;
+}
+
+.v-btn:active {
+  transform: scale(0.965);
+}
+
+.v-btn:not(.v-btn--icon) {
+  padding-inline: 14px;
+  min-height: 32px;
+}
+
+.v-btn:not(.v-btn--icon).v-btn--density-comfortable,
+.v-btn:not(.v-btn--icon).v-btn--density-default {
+  padding-inline: 18px;
+  min-height: 36px;
+}
+
+/* Nombres de equipo/persona en negritas: van en sans, no en mono.
+   El mono queda solo para lo que es dato de máquina. */
+.font-mono.font-weight-bold,
+.font-mono.text-subtitle-2,
+.font-mono.text-subtitle-1 {
+  font-family: var(--font-body) !important;
+  letter-spacing: -0.015em;
+  font-weight: 600 !important;
+}
+
+.v-btn.bg-primary,
+.v-btn--variant-flat.text-primary {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 0 0 1px rgba(255, 77, 46, 0.4),
+    0 6px 20px -8px rgba(255, 77, 46, 0.7);
+}
+
+.v-btn.bg-primary:hover {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 0 0 1px rgba(255, 77, 46, 0.55),
+    0 10px 28px -8px rgba(255, 77, 46, 0.85);
+}
+
+.v-btn--icon.v-btn--variant-text {
+  color: var(--fg-3);
+}
+
+.v-btn--icon.v-btn--variant-text:hover {
+  color: var(--fg-1);
+}
+
+/* Botón fantasma con borde fino: acción secundaria */
+.btn-ghost.v-btn {
+  background: rgba(255, 255, 255, 0.03) !important;
+  color: var(--fg-2) !important;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.btn-ghost.v-btn:hover {
+  background: rgba(255, 255, 255, 0.06) !important;
+  color: var(--fg-1) !important;
+}
+
+/* ───────────────────────── Campos ───────────────────────── */
+
+.v-field {
+  font-family: var(--font-body);
+  border-radius: var(--radius-sm) !important;
+}
+
+/* Los campos son "pozos": se hunden un nivel respecto al panel que los contiene. */
+.v-field--variant-solo-filled {
+  background: var(--bg-2) !important;
+  box-shadow: inset 0 0 0 1px var(--line) !important;
+  transition: box-shadow 0.3s var(--ease-out), background-color 0.3s;
+}
+
+.v-field--variant-solo-filled:hover {
+  background: #13151C !important;
+}
+
+.v-field--variant-solo-filled.v-field--focused {
+  background: rgba(255, 77, 46, 0.04) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 77, 46, 0.55),
+    0 0 0 4px rgba(255, 77, 46, 0.08) !important;
+}
+
+.v-field--variant-solo-filled .v-field__overlay {
+  display: none;
+}
+
+.v-field__input::placeholder,
+.v-field__input input::placeholder {
+  color: var(--fg-4);
+  opacity: 1;
+}
+
+.v-field-label {
+  color: var(--fg-3);
+}
+
+.v-field .v-icon {
+  color: var(--fg-3);
+  opacity: 1;
+}
+
+.v-messages__message {
+  font-size: 11.5px;
+}
+
+/* ───────────────────────── Tablas ───────────────────────── */
+
+.v-data-table,
+.v-table {
+  background: transparent !important;
+  font-family: var(--font-body);
+}
+
+.v-table > .v-table__wrapper > table > thead > tr > th {
+  font-family: var(--font-mono) !important;
+  font-size: 10.5px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--fg-4) !important;
+  background: transparent !important;
+  border-bottom: 1px solid var(--line) !important;
+  height: 44px !important;
+}
+
+.v-table > .v-table__wrapper > table > thead > tr > th:first-child,
+.v-table > .v-table__wrapper > table > tbody > tr > td:first-child {
+  padding-left: 22px !important;
+}
+
+.v-table > .v-table__wrapper > table > thead > tr > th:last-child,
+.v-table > .v-table__wrapper > table > tbody > tr > td:last-child {
+  padding-right: 22px !important;
+}
+
+.v-table > .v-table__wrapper > table > tbody > tr > td {
+  border-bottom: 1px solid var(--line) !important;
+  height: 64px !important;
+  transition: background-color 0.25s var(--ease-out);
+}
+
+.v-table > .v-table__wrapper > table > tbody > tr:last-child > td {
+  border-bottom: 0 !important;
+}
+
+.v-data-table__tr--clickable,
+.v-table--hover > .v-table__wrapper > table > tbody > tr {
+  position: relative;
+}
+
+.v-table--hover > .v-table__wrapper > table > tbody > tr:hover > td {
+  background: rgba(255, 255, 255, 0.022);
+}
+
+.v-table--hover > .v-table__wrapper > table > tbody > tr > td:first-child {
+  box-shadow: inset 2px 0 0 transparent;
+  transition: box-shadow 0.3s var(--ease-out), background-color 0.25s;
+}
+
+.v-table--hover > .v-table__wrapper > table > tbody > tr:hover > td:first-child {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.v-table--hover > .v-table__wrapper > table > tbody > tr:hover > td::after {
+  display: none;
+}
+
+.v-data-table-footer {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--fg-3);
+  border-top: 1px solid var(--line);
+  padding: 6px 12px !important;
+}
+
+/* ───────────────────────── Overlays ───────────────────────── */
+
+.v-overlay__scrim {
+  opacity: 0.72 !important;
+  backdrop-filter: blur(6px);
+}
+
+.v-dialog > .v-overlay__content > .v-card {
+  border-radius: var(--radius) !important;
+  border: 1px solid var(--line-strong);
+  background:
+    radial-gradient(120% 60% at 50% 0%, rgba(255, 77, 46, 0.05), transparent 60%),
+    var(--raised);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 40px 80px -20px rgba(0, 0, 0, 0.8);
+}
+
+.v-dialog .v-card-title {
+  font-family: var(--font-display) !important;
+  font-size: 18px !important;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  padding: 22px 24px 6px !important;
+  border-bottom: 0 !important;
+}
+
+.v-dialog .v-card-text {
+  padding: 18px 24px !important;
+}
+
+.v-dialog .v-card-actions {
+  padding: 14px 20px 18px !important;
+}
+
+.v-dialog .v-divider {
+  display: none;
+}
+
+.v-list {
+  background: transparent;
+}
+
+.v-menu > .v-overlay__content > .v-list,
+.v-select__content > .v-list {
+  background: rgba(28, 31, 40, 0.92) !important;
+  backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius) !important;
+  padding: 4px !important;
+  box-shadow: 0 20px 40px -12px rgba(0, 0, 0, 0.7);
+}
+
+.v-menu .v-list-item {
+  border-radius: var(--radius-inner) !important;
+  min-height: 34px !important;
+}
+
+.v-tooltip > .v-overlay__content {
+  background: rgba(28, 31, 40, 0.96) !important;
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--line-strong);
+  color: var(--fg-1) !important;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  border-radius: var(--radius);
+  padding: 5px 9px;
+}
+
+/* ───────────────────────── Piezas reutilizables ───────────────────────── */
+
+/* Pastilla de estado: punto + texto. El punto late solo si el estado es crítico. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 22px;
+  padding: 0 10px 0 8px;
+  border-radius: var(--radius);
+  font-family: var(--font-body);
+  font-size: 11.5px;
+  font-weight: 550;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--fg-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.pill::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+.pill--plain::before {
+  display: none;
+}
+
+.pill--plain {
+  padding: 0 9px;
+}
+
+.pill--ok {
+  color: var(--ok);
+  background: var(--ok-soft);
+  box-shadow: inset 0 0 0 1px rgba(61, 207, 142, 0.18);
+}
+
+.pill--warn {
+  color: var(--warn);
+  background: var(--warn-soft);
+  box-shadow: inset 0 0 0 1px rgba(230, 162, 60, 0.18);
+}
+
+.pill--crit {
+  color: var(--crit);
+  background: var(--crit-soft);
+  box-shadow: inset 0 0 0 1px rgba(255, 93, 115, 0.2);
+}
+
+.pill--info {
+  color: var(--info);
+  background: var(--info-soft);
+  box-shadow: inset 0 0 0 1px rgba(158, 182, 255, 0.2);
+}
+
+.pill--mute {
+  color: var(--fg-3);
+}
+
+.pill--crit::before,
+.dot--crit {
+  animation: pulso-beat 1.6s var(--ease-out) infinite;
+}
+
+.dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--fg-4);
+}
+
+.dot--ok { background: var(--ok); }
+.dot--warn { background: var(--warn); }
+.dot--crit { background: var(--crit); }
+.dot--info { background: var(--info); }
+
+@keyframes pulso-beat {
+  0% { box-shadow: 0 0 0 0 rgba(255, 93, 115, 0.55); }
+  70% { box-shadow: 0 0 0 7px rgba(255, 93, 115, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 93, 115, 0); }
+}
+
+/* Segmentado con indicador deslizante (ver SegmentedControl.vue) */
+.seg {
+  position: relative;
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* Panel con encabezado */
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.panel-title {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--fg-1);
+}
+
+.link-arrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--fg-3);
+  text-decoration: none;
+  transition: color 0.25s, gap 0.35s var(--ease-out);
+}
+
+.link-arrow:hover {
+  color: var(--accent);
+  gap: 8px;
+}
+
+/* Entrada escalonada de elementos de una vista */
+.rise {
+  animation: rise 0.7s var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 55ms);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+/* ───────────────────────── SweetAlert2 ───────────────────────── */
+
+.swal2-container {
+  z-index: 9999 !important;
+}
+
+.swal2-container.swal2-backdrop-show {
+  background: rgba(6, 7, 9, 0.72) !important;
+  backdrop-filter: blur(6px);
+}
+
+.swal2-popup.pulso-swal {
+  background:
+    radial-gradient(120% 60% at 50% 0%, rgba(255, 77, 46, 0.05), transparent 60%),
+    var(--raised) !important;
+  color: var(--fg-2) !important;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius) !important;
+  padding: 28px 24px 22px !important;
+  box-shadow: 0 40px 80px -20px rgba(0, 0, 0, 0.85);
+  font-family: var(--font-body);
+}
+
+.pulso-swal .swal2-title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 21px;
+  letter-spacing: -0.03em;
+  color: var(--fg-1);
+  padding-top: 6px;
+}
+
+.pulso-swal .swal2-html-container {
+  font-size: 14px;
+  color: var(--fg-3);
+  margin-top: 8px;
+}
+
+.pulso-swal .swal2-icon {
+  transform: scale(0.72);
+  margin: 0 auto -4px;
+}
+
+.pulso-swal .swal2-actions {
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.pulso-swal-btn {
+  height: 38px;
+  padding: 0 18px;
+  border-radius: var(--radius);
+  border: 0;
+  font: 600 13.5px/1 var(--font-body);
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition: transform 0.3s var(--ease-spring), filter 0.2s;
+}
+
+.pulso-swal-btn:active {
+  transform: scale(0.96);
+}
+
+.pulso-swal-btn--confirm {
+  background: var(--swal-confirm, var(--accent));
+  color: #0B0C10;
+}
+
+.pulso-swal-btn--confirm:hover {
+  filter: brightness(1.08);
+}
+
+.pulso-swal-btn--cancel {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--fg-2);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.swal2-popup.swal2-toast.pulso-swal {
+  padding: 10px 14px !important;
+  border-radius: var(--radius) !important;
+  background: rgba(28, 31, 40, 0.94) !important;
+  backdrop-filter: blur(16px);
+}
+
+.swal2-toast.pulso-swal .swal2-title {
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+  padding: 0;
+  margin: 0 6px;
+}
+
+.swal2-toast.pulso-swal .swal2-icon {
+  transform: scale(0.8);
+  margin: 0;
+}
+
+/* ───────────────────────── Accesibilidad ───────────────────────── */
+
+:focus-visible {
+  outline: 2px solid rgba(255, 77, 46, 0.6);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* La misma preferencia, elegida dentro de la app (menú de usuario). */
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}
+
+/* Botones con contorno: el borde sale del color del texto, muy suave */
+.v-btn--variant-outlined {
+  border-color: color-mix(in srgb, currentColor 32%, transparent) !important;
+}
+
+.v-btn--variant-tonal .v-btn__underlay {
+  opacity: 0.12;
+}
+
+/* Radio único: todo lo que Vuetify redondea por su cuenta también va a 4 px.
+   Solo los puntos de estado siguen siendo círculos. */
+.v-btn,
+.v-btn--icon,
+.v-chip,
+.v-card,
+.v-sheet,
+.v-field,
+.v-alert,
+.v-overlay__content,
+.v-selection-control__input::before,
+.v-switch__track,
+.v-switch__thumb,
+.v-avatar,
+.rounded-pill,
+.rounded-lg,
+.rounded-xl {
+  border-radius: var(--radius) !important;
+}
+
+.v-switch__thumb {
+  border-radius: var(--radius-inner) !important;
+}
+
+/* ───────────────────────── Movimiento ─────────────────────────
+   Reglas de la casa:
+   - La salida rebobina la entrada (mismo camino, más corta).
+   - Resortes casi críticos: se asientan sin rebotar a la vista.
+   - Nada se mueve en reposo; lo que late, late porque significa algo.
+*/
+
+/* Diálogos: crecen desde un poco abajo y enfocan; al cerrar, regresan. */
+.dialog-pop-enter-active {
+  transition:
+    opacity 0.32s var(--ease-out),
+    transform 0.55s cubic-bezier(0.32, 1.12, 0.5, 1),
+    filter 0.32s var(--ease-out) !important;
+}
+
+.dialog-pop-leave-active {
+  transition:
+    opacity 0.18s ease,
+    transform 0.22s ease,
+    filter 0.18s ease !important;
+}
+
+.dialog-pop-enter-from,
+.dialog-pop-leave-to {
+  opacity: 0;
+  transform: translateY(14px) scale(0.965);
+  filter: blur(6px);
+}
+
+/* Los campos de un diálogo entran escalonados, después del panel. */
+.v-dialog .v-card-text .v-col {
+  animation: rise 0.6s var(--ease-out) both;
+}
+
+@for $i from 1 through 8 {
+  .v-dialog .v-card-text .v-col:nth-child(#{$i}) {
+    animation-delay: #{80 + $i * 35}ms;
+  }
+}
+
+/* SweetAlert: mismo lenguaje que los diálogos. */
+.pulso-swal-in {
+  animation: swal-in 0.55s cubic-bezier(0.32, 1.12, 0.5, 1) both;
+}
+
+.pulso-swal-out {
+  animation: swal-in 0.2s ease reverse both;
+}
+
+@keyframes swal-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.965);
+    filter: blur(6px);
+  }
+}
+
+.pulso-toast-in {
+  animation: toast-in 0.6s cubic-bezier(0.32, 1.12, 0.5, 1) both;
+}
+
+.pulso-toast-out {
+  animation: toast-in 0.25s ease reverse both;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+    filter: blur(4px);
+  }
+}
+
+/* Tablas: las filas llegan en cascada al cargar o al filtrar. */
+.v-table > .v-table__wrapper > table > tbody > tr {
+  animation: row-in 0.55s var(--ease-out) both;
+}
+
+@for $i from 1 through 12 {
+  .v-table > .v-table__wrapper > table > tbody > tr:nth-child(#{$i}) {
+    animation-delay: #{60 + $i * 30}ms;
+  }
+}
+
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* Acciones de fila: discretas hasta que la fila se señala (el hover revela). */
+.row-actions .v-btn {
+  opacity: 0.45;
+  transform: translateX(4px);
+  transition:
+    opacity 0.25s,
+    transform 0.4s var(--ease-out),
+    color 0.2s,
+    background-color 0.2s !important;
+}
+
+tr:hover .row-actions .v-btn,
+.row-actions .v-btn:focus-visible {
+  opacity: 1;
+  transform: none;
+}
+
+tr:hover .row-actions .v-btn:nth-child(2) { transition-delay: 30ms; }
+tr:hover .row-actions .v-btn:nth-child(3) { transition-delay: 60ms; }
+
+.row-actions .v-btn:hover {
+  color: var(--fg-1) !important;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.row-actions .v-btn.is-danger:hover {
+  color: var(--crit) !important;
+  background: var(--crit-soft);
+}
+
+@media (hover: none) {
+  .row-actions .v-btn {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Íconos dentro de botones: un empujón en la dirección de la acción. */
+.v-btn .mdi-plus {
+  transition: transform 0.5s var(--ease-spring);
+}
+
+.v-btn:hover .mdi-plus {
+  transform: rotate(90deg);
+}
+
+.v-btn .mdi-arrow-right,
+.link-arrow .v-icon {
+  transition: transform 0.4s var(--ease-out);
+}
+
+.v-btn:hover .mdi-arrow-right {
+  transform: translateX(3px);
+}
+
+/* Botón principal: al presionar se hunde y al soltar regresa con resorte. */
+.v-btn.bg-primary {
+  transition:
+    transform 0.5s cubic-bezier(0.34, 1.4, 0.64, 1),
+    box-shadow 0.35s var(--ease-out),
+    filter 0.2s !important;
+}
+
+.v-btn.bg-primary:hover {
+  transform: translateY(-1px);
+}
+
+.v-btn.bg-primary:active {
+  transform: translateY(0) scale(0.955);
+  transition-duration: 0.08s !important;
+}
+
+/* Switch: el pulgar viaja con resorte y se estira un poco al presionar. */
+.v-switch .v-selection-control__input {
+  transition: transform 0.45s cubic-bezier(0.34, 1.3, 0.64, 1) !important;
+}
+
+.v-switch .v-switch__thumb {
+  transition: width 0.2s var(--ease-out), background-color 0.25s;
+}
+
+.v-switch .v-selection-control:active .v-switch__thumb {
+  width: 22px;
+}
+
+/* Campos: la etiqueta flotante y el ícono acompañan al foco. */
+.v-field .v-field__prepend-inner .v-icon {
+  transition: color 0.25s, transform 0.4s var(--ease-spring);
+}
+
+.v-field--focused .v-field__prepend-inner .v-icon {
+  color: var(--accent);
+  transform: scale(1.08);
+}
+
+.v-field-label {
+  transition: color 0.25s, transform 0.35s var(--ease-out) !important;
+}
+
+/* Paneles seleccionables (tickets, reportes): el cambio se siente táctil. */
+.page .v-card.cursor-pointer {
+  transition:
+    border-color 0.3s var(--ease-out),
+    background-color 0.3s,
+    transform 0.45s var(--ease-spring),
+    box-shadow 0.35s var(--ease-out) !important;
+}
+
+.page .v-card.cursor-pointer:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.04),
+    0 10px 24px -14px rgba(0, 0, 0, 0.8);
+}
+
+.page .v-card.cursor-pointer:active {
+  transform: scale(0.992);
+  transition-duration: 0.1s !important;
+}
+
+/* Cambio de detalle: la ficha anterior se disuelve y la nueva sube a enfocarse. */
+.swap-enter-active {
+  transition:
+    opacity 0.35s var(--ease-out),
+    transform 0.5s var(--ease-out),
+    filter 0.35s var(--ease-out);
+}
+
+.swap-leave-active {
+  transition: opacity 0.14s ease, filter 0.14s ease;
+}
+
+.swap-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+  filter: blur(5px);
+}
+
+.swap-leave-to {
+  opacity: 0;
+  filter: blur(3px);
+}
+
+/* Listas que se filtran: lo que sale se encoge, lo que queda se desliza. */
+.list-move {
+  transition: transform 0.6s cubic-bezier(0.32, 1.06, 0.5, 1);
+}
+
+.list-enter-active {
+  transition:
+    opacity 0.4s var(--ease-out),
+    transform 0.5s var(--ease-out),
+    filter 0.4s var(--ease-out) !important;
+}
+
+.list-leave-active {
+  position: absolute !important;
+  width: 100%;
+  transition: opacity 0.18s ease, transform 0.2s ease !important;
+}
+
+.list-enter-from {
+  opacity: 0;
+  transform: translateY(10px);
+  filter: blur(4px);
+}
+
+.list-leave-to {
+  opacity: 0;
+  transform: scale(0.97);
+}
+
+.ticket-list {
+  position: relative;
+}
+
+/* ───────────────────────── Material ─────────────────────────
+   Lo que hace que la pantalla se sienta objeto y no plantilla:
+   grano fino de película y luz que recorre el borde de los paneles.
+*/
+
+/* Mientras corre la entrada de marca, la vista espera quieta detrás del telón. */
+html.is-intro .page,
+html.is-intro .page * {
+  animation-play-state: paused !important;
+}
+
+/* Grano: estático (nada se mueve en reposo), apenas perceptible. */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  pointer-events: none;
+  opacity: 0.05;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Luz de borde: el cursor es una fuente de luz y el filo del panel la atrapa.
+   Solo el borde de 1 px se ilumina; el panel no brilla. */
+.v-card,
+.lit {
+  position: relative;
+}
+
+.v-card::before,
+.lit::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: 2;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, -200px), rgba(243, 239, 230, 0.32), transparent 70%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: 0;
+  transition: opacity 0.5s var(--ease-out);
+}
+
+.v-card:hover::before,
+.lit:hover::before {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .v-card::before,
+  .lit::before {
+    display: none;
+  }
+}
+
+/* Selección con la marca, cursor de texto con su color. */
+input,
+textarea {
+  caret-color: var(--accent);
+}
+
+/* Barra de scroll fina, del color de los paneles elevados. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #262A35;
+  border: 3px solid var(--bg);
+  border-radius: var(--radius);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #343946;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ───────────────────────── Móvil primero ─────────────────────────
+   El teléfono no es una versión reducida: es el uso principal. Reglas:
+   - Nada se desplaza de lado dentro de la página.
+   - Todo lo que se toca mide al menos 40 px.
+   - Los campos usan 16 px para que iOS no haga zoom al enfocarlos.
+   - Los diálogos son hojas que suben desde abajo, al alcance del pulgar.
+*/
+
+@media (max-width: 959px) {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* Objetivos táctiles */
+  .v-btn--icon {
+    min-width: 40px !important;
+    min-height: 40px !important;
+  }
+
+  .v-btn:not(.v-btn--icon) {
+    min-height: 42px;
+  }
+
+  .row-actions .v-btn {
+    width: 40px !important;
+    height: 40px !important;
+  }
+
+  .link-arrow {
+    min-height: 40px;
+    padding: 0 4px;
+  }
+
+  /* Encabezado de página: las acciones ocupan el ancho, en una fila. */
+  .page-head {
+    margin-bottom: 24px;
+  }
+
+  .page-head > .d-flex,
+  .page-head > .v-btn {
+    width: 100%;
+  }
+
+  .page-head > .d-flex > .v-btn {
+    flex: 1 1 0;
+  }
+
+  .page-title {
+    font-size: clamp(34px, 10vw, 44px);
+  }
+
+  .page-sub {
+    font-size: 19px;
+  }
+
+  /* Tarjetas: un poco menos de relleno para dar aire al contenido. */
+  .page .v-card.pa-4 {
+    padding: 18px !important;
+  }
+}
+
+@media (max-width: 599px) {
+  /* Campos: 16 px evita el zoom automático de iOS. */
+  .v-field__input,
+  .v-field input,
+  .v-field textarea {
+    font-size: 16px !important;
+  }
+
+  /* ── Tablas como tarjetas ── */
+  .v-data-table thead {
+    display: none;
+  }
+
+  .page .v-card:has(> .v-data-table) {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .page .v-card:has(> .v-data-table)::before {
+    display: none;
+  }
+
+  .v-table > .v-table__wrapper > table > tbody > tr.v-data-table__tr--mobile {
+    display: block;
+    margin-bottom: 10px;
+    padding: 6px 16px 8px;
+    border-radius: var(--radius);
+    border: 1px solid var(--line);
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.02), transparent 50%),
+      var(--panel);
+  }
+
+  .v-table > .v-table__wrapper > table > tbody > tr.v-data-table__tr--mobile > td {
+    display: grid;
+    grid-template-columns: 0.9fr 1.1fr;
+    align-items: center;
+    min-height: 38px;
+    height: auto !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  /* Primer dato (el nombre): título de la tarjeta, a todo lo ancho. */
+  .v-table > .v-table__wrapper > table > tbody > tr.v-data-table__tr--mobile > td:first-child {
+    grid-template-columns: 1fr;
+    min-height: 52px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--line) !important;
+  }
+
+  .v-table > .v-table__wrapper > table > tbody > tr.v-data-table__tr--mobile > td:first-child .v-data-table__td-title {
+    display: none;
+  }
+
+  .v-table > .v-table__wrapper > table > tbody > tr.v-data-table__tr--mobile > td:first-child .v-data-table__td-value {
+    justify-content: flex-start;
+    text-align: left;
+  }
+
+  .v-data-table__td-title {
+    font: 500 10px / 1 var(--font-mono);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--fg-4);
+  }
+
+  .v-data-table__td-value {
+    display: flex;
+    justify-content: flex-end;
+    text-align: right;
+  }
+
+  /* Acciones: una fila al pie de la tarjeta, sin etiqueta. */
+  .v-table > .v-table__wrapper > table > tbody > tr.v-data-table__tr--mobile > td:has(.row-actions) {
+    grid-template-columns: 1fr;
+    margin-top: 4px;
+    padding-top: 4px !important;
+    border-top: 1px solid var(--line) !important;
+  }
+
+  .v-table > .v-table__wrapper > table > tbody > tr.v-data-table__tr--mobile > td:has(.row-actions) .v-data-table__td-title {
+    display: none;
+  }
+
+  .v-data-table-footer {
+    justify-content: center;
+    flex-wrap: wrap;
+    border-top: 0;
+  }
+
+  /* ── Diálogos como hojas inferiores ── */
+  .v-dialog > .v-overlay__content {
+    align-self: flex-end;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 92svh !important;
+    margin: 0 !important;
+  }
+
+  .v-dialog > .v-overlay__content > .v-card {
+    border-radius: 14px 14px 0 0 !important;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-bottom: 0;
+  }
+
+  /* Asa de la hoja: dice "esto se puede bajar". */
+  .v-dialog > .v-overlay__content > .v-card::after {
+    content: '';
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    width: 38px;
+    height: 4px;
+    margin-left: -19px;
+    border-radius: 4px;
+    background: rgba(243, 239, 230, 0.18);
+  }
+
+  .dialog-pop-enter-active {
+    transition:
+      opacity 0.25s var(--ease-out),
+      transform var(--dur-native) var(--ease-native) !important;
+  }
+
+  .dialog-pop-leave-active {
+    transition: opacity 0.2s ease, transform 0.26s cubic-bezier(0.4, 0, 1, 1) !important;
+  }
+
+  .dialog-pop-enter-from,
+  .dialog-pop-leave-to {
+    opacity: 1;
+    transform: translateY(100%);
+    filter: none;
+  }
+
+  .v-dialog .v-card-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .v-dialog .v-card-actions .v-spacer {
+    display: none;
+  }
+
+  .v-dialog .v-card-actions .v-btn {
+    margin: 0 !important;
+    width: 100%;
+  }
+
+  /* SweetAlert también sube desde abajo. */
+  .swal2-container:not(.swal2-top-end):not(.swal2-bottom-end) {
+    align-items: flex-end !important;
+    padding: 0 !important;
+  }
+
+  .swal2-container:not(.swal2-bottom-end) .swal2-popup.pulso-swal:not(.swal2-toast) {
+    width: 100% !important;
+    border-radius: 14px 14px 0 0 !important;
+    padding-bottom: calc(22px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  .swal2-popup.pulso-swal:not(.swal2-toast) .swal2-actions {
+    width: 100%;
+    flex-direction: column;
+  }
+
+  .swal2-popup.pulso-swal:not(.swal2-toast) .pulso-swal-btn {
+    width: 100%;
+    height: 46px;
+  }
+
+  .pulso-swal-in:not(.swal2-toast) {
+    animation: sheet-in var(--dur-native) var(--ease-native) both;
+  }
+
+  .pulso-swal-out:not(.swal2-toast) {
+    animation: sheet-in 0.24s cubic-bezier(0.4, 0, 1, 1) reverse both;
+  }
+
+  @keyframes sheet-in {
+    from {
+      transform: translateY(100%);
+    }
+  }
+
+  /* Los avisos breves quedan arriba de la barra inferior. */
+  .swal2-container.swal2-bottom-end {
+    padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+
+/* En pantallas táctiles no hay hover: lo que el hover revelaba, se ve. */
+@media (hover: none) {
+  .v-table--hover > .v-table__wrapper > table > tbody > tr:hover > td {
+    background: transparent;
+  }
+
+  .v-table--hover > .v-table__wrapper > table > tbody > tr:hover > td:first-child {
+    box-shadow: none;
+  }
+
+  .page .v-card.cursor-pointer:hover {
+    transform: none;
+  }
+}

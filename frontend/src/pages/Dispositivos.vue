@@ -1,21 +1,18 @@
 <template>
   <AppFrame>
     <!-- Encabezado -->
-    <div class="d-flex align-center justify-space-between mb-5">
+    <div class="page-head">
       <div>
-        <h1 class="text-h5 font-weight-bold text-white mb-1">Dispositivos</h1>
-        <div class="text-caption font-mono" style="color: #475569;">
-          Inventario y monitoreo en tiempo real de nodos de red
-        </div>
+        <div class="page-eyebrow eyebrow">02 · Operación</div>
+        <h1 class="page-title">Dispositivos</h1>
+        <p class="page-sub font-serif">Cada equipo, su propio pulso.</p>
       </div>
 
       <div class="d-flex ga-2">
         <v-btn
-          class="text-capitalize font-mono text-caption"
-          color="#1a2b42"
+          class="btn-ghost"
           density="comfortable"
-          rounded="xs"
-          style="color: #0ea5e9;"
+          style="color: var(--accent);"
           to="/dispositivos/topologia"
           variant="flat"
         >
@@ -24,11 +21,9 @@
         </v-btn>
 
         <v-btn
-          class="text-capitalize font-mono text-caption"
-          color="#0ea5e9"
+          color="primary"
           density="comfortable"
-          rounded="xs"
-          style="color: #ffffff;"
+          style="color: #fff;"
           variant="flat"
           @click="add"
         >
@@ -39,7 +34,7 @@
     </div>
 
     <!-- Filtros y Buscador -->
-    <v-card class="pa-4 mb-4" color="#0d1520" style="border-color: #1a2b42 !important;">
+    <v-card class="pa-4 mb-4">
       <v-row dense align="center">
         <v-col cols="12" md="4">
           <v-text-field
@@ -90,7 +85,7 @@
     </v-card>
 
     <!-- Tabla de Dispositivos -->
-    <v-card color="#0d1520" style="border-color: #1a2b42 !important;">
+    <v-card>
       <v-data-table
         class="bg-transparent"
         :headers="headers"
@@ -98,73 +93,59 @@
         :search="search"
       >
         <template v-slot:item.nombre="{ item }">
-          <router-link
-            class="font-mono text-subtitle-2 text-decoration-none font-weight-bold"
-            style="color: #0ea5e9;"
-            :to="`/dispositivos/${item.id}`"
-          >
-            {{ item.nombre }}
+          <router-link class="device-link" :to="`/dispositivos/${item.id}`">
+            <span class="device-link__name">{{ item.nombre }}</span>
+            <span class="device-link__loc">{{ item.ubicacion }}</span>
           </router-link>
         </template>
 
         <template v-slot:item.ip="{ value }">
-          <span class="font-mono text-body-2" style="color: #94a3b8;">{{ value }}</span>
+          <span class="font-mono text-body-2" style="color: var(--fg-3);">{{ value }}</span>
         </template>
 
         <template v-slot:item.tipo="{ value }">
-          <span class="text-capitalize text-caption font-mono" style="color: #cbd5e1;">{{ value }}</span>
+          <span class="text-capitalize text-caption font-mono" style="color: var(--fg-2);">{{ value }}</span>
         </template>
 
         <template v-slot:item.estado="{ value }">
-          <div class="d-flex align-center ga-2">
-            <span
-              class="rounded-circle"
-              :style="{
-                width: '8px',
-                height: '8px',
-                backgroundColor: value === 'online' ? '#22c55e' : value === 'warning' ? '#f59e0b' : '#ef4444'
-              }"
-            ></span>
-            <span
-              class="text-caption font-weight-medium font-mono"
-              :style="{
-                color: value === 'online' ? '#22c55e' : value === 'warning' ? '#f59e0b' : '#ef4444'
-              }"
-            >
-              {{ value === 'online' ? 'En línea' : value === 'warning' ? 'Advertencia' : 'Caído' }}
-            </span>
-          </div>
+          <span class="pill" :class="value === 'online' ? 'pill--ok' : value === 'warning' ? 'pill--warn' : 'pill--crit'">
+            {{ value === 'online' ? 'En línea' : value === 'warning' ? 'Advertencia' : 'Caído' }}
+          </span>
         </template>
 
         <template v-slot:item.cpu="{ item }">
-          <span v-if="item.estado !== 'offline'" class="font-mono text-body-2" style="color: #cbd5e1;">{{ item.cpu }}%</span>
-          <span v-else class="font-mono text-caption" style="color: #475569;">N/A</span>
+          <div v-if="item.estado !== 'offline'" class="cpu-cell">
+            <div class="cpu-meter"><span :class="item.cpu >= 85 ? 'is-crit' : item.cpu >= 70 ? 'is-warn' : ''" :style="{ width: `${item.cpu}%` }" /></div>
+            <span class="font-mono tabular">{{ item.cpu }}%</span>
+          </div>
+          <span v-else class="font-mono text-faint">—</span>
         </template>
 
         <template v-slot:item.ultimoPing="{ value }">
-          <span class="font-mono text-caption" style="color: #475569;">{{ value }}</span>
+          <span class="font-mono text-caption" style="color: var(--fg-3);">{{ value }}</span>
         </template>
 
         <template v-slot:item.actions="{ item }">
-          <div class="d-flex ga-1 justify-end">
+          <div class="row-actions d-flex ga-1 justify-end">
             <v-btn
+              aria-label="Ver dispositivo"
               icon="mdi-eye-outline"
               size="x-small"
-              style="color: #0ea5e9;"
               :to="`/dispositivos/${item.id}`"
               variant="text"
             ></v-btn>
             <v-btn
+              aria-label="Editar dispositivo"
               icon="mdi-pencil-outline"
               size="x-small"
-              style="color: #cbd5e1;"
               variant="text"
               @click="edit(item.id)"
             ></v-btn>
             <v-btn
+              aria-label="Eliminar dispositivo"
+              class="is-danger"
               icon="mdi-delete-outline"
               size="x-small"
-              style="color: #ef4444;"
               variant="text"
               @click="remove(item.id)"
             ></v-btn>
@@ -172,7 +153,7 @@
         </template>
 
         <template v-slot:no-data>
-          <div class="pa-4 text-center text-caption font-mono" style="color: #475569;">
+          <div class="pa-4 text-center text-caption font-mono" style="color: var(--fg-3);">
             No se encontraron dispositivos en la lista.
           </div>
         </template>
@@ -181,8 +162,8 @@
 
     <!-- Diálogo Formulario Alta / Edición -->
     <v-dialog v-model="dialog" max-width="500">
-      <v-card color="#0d1520" style="border-color: #1a2b42 !important;">
-        <v-card-title class="pa-4 font-mono text-subtitle-1 border-b text-white" style="border-color: #1a2b42 !important;">
+      <v-card>
+        <v-card-title class="pa-4 font-mono text-subtitle-1 border-b text-white">
           {{ isEditing ? 'Editar Dispositivo' : 'Agregar Dispositivo' }}
         </v-card-title>
 
@@ -244,8 +225,7 @@
               <v-col cols="12">
                 <v-text-field
                   v-model="formModel.comunidadSnmp"
-                  label="Comunidad SNMP (opcional)"
-                  placeholder="ej. public"
+                  label="Comunidad SNMP (opcional, ej. public)"
                   variant="outlined"
                 ></v-text-field>
               </v-col>
@@ -253,12 +233,12 @@
           </v-form>
         </v-card-text>
 
-        <v-divider style="border-color: #1a2b42 !important;"></v-divider>
+        <v-divider></v-divider>
 
         <v-card-actions class="pa-3">
-          <v-btn class="font-mono text-caption" color="#cbd5e1" variant="plain" @click="dialog = false">Cancelar</v-btn>
+          <v-btn  color="secondary" variant="plain" @click="dialog = false">Cancelar</v-btn>
           <v-spacer></v-spacer>
-          <v-btn class="font-mono text-caption px-4" color="#0ea5e9" variant="flat" @click="save">Guardar</v-btn>
+          <v-btn  color="primary" variant="flat" @click="save">Guardar</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
@@ -269,7 +249,7 @@
 import AppFrame from '@/components/AppFrame.vue'
 import { ref, shallowRef, computed, toRef, onMounted } from 'vue'
 import { dispositivos as initialDispositivos, type Dispositivo } from '@/data/mock'
-import Swal from 'sweetalert2'
+import Swal from '@/lib/swal'
 
 const listaDispositivos = ref<Dispositivo[]>([])
 
@@ -341,9 +321,9 @@ const edit = (id: number) => {
     showCancelButton: true,
     confirmButtonText: 'Sí, editar',
     cancelButtonText: 'Cancelar',
-    background: '#0d1520',
-    color: '#cbd5e1',
-    confirmButtonColor: '#0ea5e9'
+    background: '#16181F',
+    color: '#C9C3B6',
+    confirmButtonColor: '#FF4D2E'
   }).then((result) => {
     if (!result.isConfirmed) return
 
@@ -364,9 +344,9 @@ const remove = (id: number) => {
     showCancelButton: true,
     confirmButtonText: 'Sí, eliminar',
     cancelButtonText: 'Cancelar',
-    background: '#0d1520',
-    color: '#cbd5e1',
-    confirmButtonColor: '#ef4444'
+    background: '#16181F',
+    color: '#C9C3B6',
+    confirmButtonColor: '#FF5D73'
   }).then((result) => {
     if (!result.isConfirmed) return
 
@@ -379,8 +359,8 @@ const remove = (id: number) => {
       title: 'Dispositivo eliminado correctamente',
       showConfirmButton: false,
       timer: 2000,
-      background: '#0d1520',
-      color: '#cbd5e1'
+      background: '#16181F',
+      color: '#C9C3B6'
     })
   })
 }
@@ -398,9 +378,9 @@ const save = async () => {
     showCancelButton: true,
     confirmButtonText: 'Sí, guardar',
     cancelButtonText: 'Cancelar',
-    background: '#0d1520',
-    color: '#cbd5e1',
-    confirmButtonColor: '#0ea5e9'
+    background: '#16181F',
+    color: '#C9C3B6',
+    confirmButtonColor: '#FF4D2E'
   }).then((result) => {
     if (!result.isConfirmed) return
 
@@ -423,9 +403,62 @@ const save = async () => {
       title: isEditing.value ? 'Dispositivo actualizado' : 'Dispositivo registrado',
       showConfirmButton: false,
       timer: 2000,
-      background: '#0d1520',
-      color: '#cbd5e1'
+      background: '#16181F',
+      color: '#C9C3B6'
     })
   })
 }
 </script>
+
+<style scoped>
+.device-link {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-decoration: none;
+}
+
+.device-link__name {
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: -0.015em;
+  color: var(--fg-1);
+  transition: color 0.25s;
+}
+
+.device-link__loc {
+  font-size: 12px;
+  color: var(--fg-4);
+}
+
+.device-link:hover .device-link__name {
+  color: var(--accent);
+}
+
+.cpu-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--fg-2);
+}
+
+.cpu-meter {
+  width: 64px;
+  height: 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+
+.cpu-meter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ok);
+}
+
+.cpu-meter .is-warn { background: var(--warn); }
+.cpu-meter .is-crit { background: var(--crit); }
+</style>
