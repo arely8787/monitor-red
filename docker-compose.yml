@@ -19,6 +19,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.backend
+    sysctls:
+      net.ipv4.ping_group_range: "101 101"
     depends_on:
       postgres:
         condition: service_healthy
