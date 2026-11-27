@@ -1,0 +1,5 @@
+FROM mirror.gcr.io/curlimages/curl:8.14.1
+
+COPY app /app
+
+ENTRYPOINT ["/app"]

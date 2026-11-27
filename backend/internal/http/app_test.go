@@ -1,0 +1,152 @@
+package http
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"monitor-red/backend/internal/devices"
+)
+
+type memoryRepository struct {
+	items map[int64]devices.Device
+	next  int64
+}
+
+func newMemoryRepository() *memoryRepository {
+	return &memoryRepository{items: map[int64]devices.Device{}, next: 1}
+}
+
+func (m *memoryRepository) List(context.Context) ([]devices.Device, error) {
+	items := make([]devices.Device, 0, len(m.items))
+	for _, item := range m.items {
+		items = append(items, item)
+	}
+	return items, nil
+}
+func (m *memoryRepository) Get(_ context.Context, id int64) (devices.Device, error) {
+	item, ok := m.items[id]
+	if !ok {
+		return devices.Device{}, devices.ErrNotFound
+	}
+	return item, nil
+}
+func (m *memoryRepository) Create(_ context.Context, input devices.Input) (devices.Device, error) {
+	for _, existing := range m.items {
+		if strings.EqualFold(existing.IP, input.IP) {
+			return devices.Device{}, devices.ErrDuplicateIP
+		}
+	}
+	item := deviceFromInput(m.next, input)
+	m.items[m.next], m.next = item, m.next+1
+	return item, nil
+}
+func (m *memoryRepository) Update(_ context.Context, id int64, input devices.Input) (devices.Device, error) {
+	old, ok := m.items[id]
+	if !ok {
+		return devices.Device{}, devices.ErrNotFound
+	}
+	for otherID, existing := range m.items {
+		if otherID != id && strings.EqualFold(existing.IP, input.IP) {
+			return devices.Device{}, devices.ErrDuplicateIP
+		}
+	}
+	item := deviceFromInput(id, input)
+	item.Estado = old.Estado
+	m.items[id] = item
+	return item, nil
+}
+func (m *memoryRepository) Delete(_ context.Context, id int64) error {
+	if _, ok := m.items[id]; !ok {
+		return devices.ErrNotFound
+	}
+	delete(m.items, id)
+	return nil
+}
+func deviceFromInput(id int64, input devices.Input) devices.Device {
+	return devices.Device{ID: id, Nombre: input.Nombre, IP: input.IP, Tipo: input.Tipo, Ubicacion: input.Ubicacion, Estado: "desconocido", Metodo: input.Metodo, Fabricante: "—", Modelo: "—", UltimoPing: "2026-01-01T00:00:00Z"}
+}
+
+func TestCreateDeviceReturnsFrontendContractWithoutSNMPCommunity(t *testing.T) {
+	app := New(newMemoryRepository(), "http://localhost:5173")
+	body := `{"nombre":"Router principal","ip":"10.0.0.1","tipo":"router","ubicacion":"Sala","metodo":"snmp","descripcion":"Borde","comunidadSnmp":"secret"}`
+	request := httptest.NewRequest("POST", "/api/dispositivos", strings.NewReader(body))
+	request.Header.Set("Content-Type", "application/json")
+	response, err := app.Test(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != 201 {
+		t.Fatalf("estado = %d, cuerpo: %s", response.StatusCode, readBody(response.Body))
+	}
+	var result map[string]any
+	if err := json.NewDecoder(response.Body).Decode(&result); err != nil {
+		t.Fatal(err)
+	}
+	if result["estado"] != "desconocido" {
+		t.Fatalf("estado inicial = %#v", result["estado"])
+	}
+	if _, exists := result["comunidadSnmp"]; exists {
+		t.Fatal("la comunidad SNMP no debe devolverse")
+	}
+	for _, key := range []string{"id", "nombre", "ip", "tipo", "ubicacion", "cpu", "memoria", "uptime", "metodo", "fabricante", "modelo", "ultimoPing"} {
+		if _, exists := result[key]; !exists {
+			t.Errorf("falta %q en la respuesta", key)
+		}
+	}
+}
+
+func TestHandlerErrors(t *testing.T) {
+	app := New(newMemoryRepository(), "http://localhost:5173")
+	cases := []struct {
+		name, method, path, body string
+		status                   int
+	}{
+		{"id inválido", "GET", "/api/dispositivos/cero", "", 400},
+		{"no encontrado", "GET", "/api/dispositivos/99", "", 404},
+		{"validación", "POST", "/api/dispositivos", `{"nombre":"","ip":"no válido","tipo":"router","metodo":"ping"}`, 400},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			request := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			request.Header.Set("Content-Type", "application/json")
+			response, err := app.Test(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer response.Body.Close()
+			if response.StatusCode != tc.status {
+				t.Fatalf("estado = %d, cuerpo: %s", response.StatusCode, readBody(response.Body))
+			}
+			var payload map[string]string
+			if err := json.NewDecoder(response.Body).Decode(&payload); err != nil {
+				t.Fatal(err)
+			}
+			if payload["message"] == "" {
+				t.Fatal("la respuesta de error debe contener message")
+			}
+		})
+	}
+}
+
+func TestDuplicateIPReturnsConflict(t *testing.T) {
+	repository := newMemoryRepository()
+	_, _ = repository.Create(context.Background(), devices.Input{Nombre: "uno", IP: "10.0.0.1", Tipo: "router", Metodo: "ping"})
+	app := New(repository, "http://localhost:5173")
+	request := httptest.NewRequest("POST", "/api/dispositivos", strings.NewReader(`{"nombre":"dos","ip":"10.0.0.1","tipo":"router","metodo":"ping"}`))
+	request.Header.Set("Content-Type", "application/json")
+	response, err := app.Test(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != 409 {
+		t.Fatalf("estado = %d", response.StatusCode)
+	}
+}
+
+func readBody(body io.Reader) string { bytes, _ := io.ReadAll(body); return string(bytes) }
