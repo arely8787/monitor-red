@@ -120,7 +120,7 @@ const textos: Record<string, { tag: string, facts: [string, string][] }> = {
   '/tickets': { tag: 'Cada problema, con nombre y dueño.', facts: [['Abiertos', '1'], ['En progreso', '1'], ['Cerrados', '1']] },
   '/reportes': { tag: 'La historia completa de cada incidente.', facts: [['Generados', '2'], ['Último', '28/09 22:44']] },
   '/notificaciones': { tag: 'Lo que la red quiso decirte.', facts: [['Sin leer', '3'], ['Canales', 'Correo · Webhook']] },
-  '/administracion': { tag: 'Quién entra y qué puede tocar.', facts: [['Usuarios', '6'], ['Activos', '5']] },
+  '/administracion': { tag: 'Quién entra y qué puede tocar.', facts: [] },
 }
 
 const info = computed(() => textos[props.item?.to ?? ''] ?? { tag: '', facts: [] })

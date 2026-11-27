@@ -3,142 +3,249 @@
     <!-- Encabezado -->
     <div class="page-head">
       <div>
-      <div class="page-eyebrow eyebrow">07 · Sistema</div>
-      <h1 class="page-title">Administración</h1>
-      <p class="page-sub font-serif">Quién entra y qué puede tocar.</p>
+        <div class="page-eyebrow eyebrow">
+          07 · Sistema<template v-if="estadoCarga === 'listo'"> · {{ resumen }}</template>
+        </div>
+
+        <h1 class="page-title">Administración</h1>
+        <p class="page-sub font-serif">Quién entra y qué puede tocar.</p>
       </div>
+
+      <v-btn v-if="activeTab === 'Usuarios'" color="primary" density="comfortable" @click="abrirAlta">
+        <v-icon icon="mdi-plus" size="16" start />
+        Agregar usuario
+      </v-btn>
     </div>
 
     <!-- Pestañas -->
     <TabBar v-model="activeTab" :tabs="['Usuarios', 'Bitácora', 'Configuración']" />
 
-    <!-- Pestaña: Usuarios -->
+    <!-- ───────── Usuarios ───────── -->
     <div v-if="activeTab === 'Usuarios'">
-      <div class="d-flex align-center ga-3 mb-4">
+      <div class="toolbar">
         <v-text-field
-          v-model="searchUsuario"
+          v-model="busqueda"
+          class="toolbar__search"
           clearable
           density="compact"
           hide-details
-          placeholder="Buscar usuario..."
-          style="max-width: 300px;"
-          variant="outlined"
-        ></v-text-field>
+          placeholder="Buscar por nombre o correo…"
+          prepend-inner-icon="mdi-magnify"
+        />
 
-        <v-btn
-          color="primary"
-          density="comfortable"
-          style="color: #fff;"
-          variant="flat"
-          @click="dialogUsuario = true"
-        >
-          <v-icon icon="mdi-plus" start size="16"></v-icon>
-          Agregar usuario
-        </v-btn>
+        <SegmentedControl v-model="filtroRol" :options="opcionesRol" />
+        <SegmentedControl v-model="filtroEstado" :options="opcionesEstado" />
       </div>
 
-      <v-card>
+      <!-- Error: distinto de "no hay usuarios" -->
+      <v-card v-if="estadoCarga === 'error'" class="state">
+        <v-icon class="state__icon is-crit" icon="mdi-cloud-alert-outline" size="28" />
+        <div class="state__title font-display">No pudimos cargar los usuarios.</div>
+        <p class="state__text">{{ errorCarga }}</p>
+        <v-btn class="btn-ghost" @click="cargar(true)">Reintentar</v-btn>
+      </v-card>
+
+      <v-card v-else>
         <v-data-table
           class="bg-transparent"
-          :headers="headersUsuarios"
-          :items="filteredUsuarios"
+          :headers="headers"
+          :items="filtrados"
+          :items-per-page="25"
+          :loading="estadoCarga === 'cargando'"
         >
-          <template v-slot:item.nombre="{ item }">
-            <div class="d-flex align-center ga-2">
-              <span
-                class="d-flex align-center justify-center"
-                style="width: 30px; height: 30px; border-radius: var(--radius); font: 650 11px/1 var(--font-display); color: var(--fg-1); background: linear-gradient(140deg, #2A2522, #1C1F28); box-shadow: inset 0 0 0 1px rgba(255, 77, 46, 0.25);"
-              >
-                {{ item.avatar }}
-              </span>
-              <span class="font-weight-bold text-white">{{ item.nombre }}</span>
+          <template #loading>
+            <div class="skeleton">
+              <span v-for="i in 4" :key="i" class="skeleton__row" :style="{ '--i': i }" />
             </div>
           </template>
 
-          <template v-slot:item.correo="{ value }">
-            <span class="font-mono text-caption" style="color: var(--fg-3);">{{ value }}</span>
+          <template #item.nombre="{ item }">
+            <div class="who">
+              <span class="who__avatar" :class="{ 'is-off': !item.activo }">{{ iniciales(item.nombre) }}</span>
+
+              <span class="who__text">
+                <span class="who__name">
+                  {{ item.nombre }}
+                  <span v-if="item.id === yo?.id" class="who__me">Tú</span>
+                </span>
+
+                <span class="who__mail font-mono">{{ item.email }}</span>
+              </span>
+            </div>
           </template>
 
-          <template v-slot:item.rol="{ value }">
-            <span
-              class="pill pill--plain pill--info"
-            >
-              {{ value }}
+          <template #item.rol="{ value }">
+            <span class="pill pill--plain" :class="value === 'admin' ? 'pill--info' : 'pill--mute'">
+              {{ value === 'admin' ? 'Administrador' : 'Lector' }}
             </span>
           </template>
 
-          <template v-slot:item.estado="{ value }">
-            <div class="d-flex align-center ga-2">
-              <span
-                class="rounded-circle"
-                :style="{
-                  width: '6px',
-                  height: '6px',
-                  backgroundColor: value === 'Activo' ? 'var(--ok)' : 'var(--fg-3)'
-                }"
-              ></span>
-              <span
-                class="text-caption font-mono"
-                :style="{ color: value === 'Activo' ? 'var(--ok)' : 'var(--fg-3)' }"
-              >
-                {{ value }}
-              </span>
+          <template #item.activo="{ value }">
+            <span class="pill" :class="value ? 'pill--ok' : 'pill--mute'">{{ value ? 'Activo' : 'Inactivo' }}</span>
+          </template>
+
+          <template #item.actions="{ item }">
+            <div class="row-actions d-flex ga-1 justify-end">
+              <v-btn
+                aria-label="Editar usuario"
+                icon="mdi-pencil-outline"
+                size="x-small"
+                variant="text"
+                @click="abrirEdicion(item)"
+              />
+
+              <v-btn
+                aria-label="Cambiar contraseña"
+                icon="mdi-form-textbox-password"
+                size="x-small"
+                variant="text"
+                @click="abrirPassword(item)"
+              />
+
+              <v-btn
+                :aria-label="item.activo ? 'Desactivar usuario' : 'Activar usuario'"
+                :class="{ 'is-danger': item.activo }"
+                :icon="item.activo ? 'mdi-account-off-outline' : 'mdi-account-check-outline'"
+                size="x-small"
+                variant="text"
+                @click="alternarActivo(item)"
+              />
             </div>
           </template>
 
-          <template v-slot:item.desde="{ value }">
-            <span class="font-mono text-caption" style="color: var(--fg-3);">{{ value }}</span>
-          </template>
-
-          <template v-slot:item.actions="{ item }">
-            <v-select
-              v-model="item.rol"
-              density="compact"
-              hide-details
-              :items="['Administrador', 'Operador', 'Consulta']"
-              class="ml-auto"
-              style="max-width: 170px;"
-              variant="solo-filled"
-            ></v-select>
+          <template #no-data>
+            <div v-if="estadoCarga === 'listo'" class="empty">
+              <span class="font-serif">{{ usuarios.length > 0 ? 'Nadie coincide con el filtro.' : 'Todavía no hay usuarios.' }}</span>
+            </div>
           </template>
         </v-data-table>
-      </v-card>
-    </div>
 
-    <!-- Pestaña: Bitácora -->
-    <div v-else-if="activeTab === 'Bitácora'">
-      <v-card class="pa-4">
-        <div class="text-caption font-mono" style="color: var(--fg-3);">
-          Historial de auditoría y registros de acciones administrativas
+        <div v-if="siguiente !== null" class="more">
+          <v-btn class="btn-ghost" :loading="cargandoMas" @click="cargarMas">Cargar más usuarios</v-btn>
         </div>
       </v-card>
     </div>
 
-    <!-- Pestaña: Configuración -->
-    <div v-else-if="activeTab === 'Configuración'">
-      <v-card class="pa-4">
-        <div class="text-caption font-mono" style="color: var(--fg-3);">
-          Parámetros globales de monitoreo y reintentos SNMP
-        </div>
-      </v-card>
-    </div>
+    <!-- ───────── Pestañas aún sin backend ───────── -->
+    <v-card v-else class="state">
+      <v-icon class="state__icon" icon="mdi-progress-wrench" size="28" />
 
-    <!-- Diálogo Agregar Usuario -->
-    <v-dialog v-model="dialogUsuario" max-width="450">
+      <div class="state__title font-display">
+        {{ activeTab === 'Bitácora' ? 'La bitácora de auditoría todavía no existe.' : 'La configuración todavía no se edita desde aquí.' }}
+      </div>
+
+      <p class="state__text">
+        {{ activeTab === 'Bitácora'
+          ? 'El backend aún no publica un registro de acciones administrativas. Esta pestaña se conectará cuando exista en el contrato de la API.'
+          : 'Los parámetros de monitoreo (intervalo, umbral de alertas, redes permitidas) hoy se definen en las variables de entorno del servidor.' }}
+      </p>
+    </v-card>
+
+    <!-- ───────── Alta / edición ───────── -->
+    <v-dialog v-model="dlgUsuario" max-width="480" :persistent="guardando">
       <v-card>
-        <v-card-title class="pa-4 font-mono text-subtitle-1 border-b text-white">
-          Agregar Nuevo Usuario
-        </v-card-title>
-        <v-card-text class="pa-4">
-          <v-text-field v-model="nuevoUsuario.nombre" label="Nombre completo *" class="mb-3" variant="outlined"></v-text-field>
-          <v-text-field v-model="nuevoUsuario.correo" label="Correo electrónico *" class="mb-3" variant="outlined"></v-text-field>
-          <v-select v-model="nuevoUsuario.rol" :items="['Administrador', 'Operador', 'Consulta']" label="Rol" variant="outlined"></v-select>
+        <v-card-title>{{ editando ? 'Editar usuario' : 'Agregar usuario' }}</v-card-title>
+
+        <v-card-text>
+          <v-form ref="formRef" @submit.prevent="guardar">
+            <v-row dense>
+              <v-col cols="12">
+                <v-text-field v-model="form.nombre" autocomplete="off" label="Nombre *" :rules="[r.requerido]" />
+              </v-col>
+
+              <v-col cols="12">
+                <v-text-field
+                  v-model="form.email"
+                  autocomplete="off"
+                  label="Correo *"
+                  :rules="[r.requerido, r.email]"
+                  type="email"
+                />
+              </v-col>
+
+              <v-col cols="12" :sm="editando ? 6 : 12">
+                <v-select
+                  v-model="form.rol"
+                  :items="[{ title: 'Administrador', value: 'admin' }, { title: 'Lector', value: 'lector' }]"
+                  label="Rol"
+                />
+              </v-col>
+
+              <v-col v-if="editando" class="d-flex align-center" cols="12" sm="6">
+                <v-switch v-model="form.activo" color="success" hide-details :label="form.activo ? 'Cuenta activa' : 'Cuenta inactiva'" />
+              </v-col>
+
+              <v-col v-if="!editando" cols="12">
+                <v-text-field
+                  v-model="form.password"
+                  autocomplete="new-password"
+                  :label="`Contraseña * (mínimo ${PASSWORD_MIN} caracteres)`"
+                  :rules="[r.password]"
+                  type="password"
+                />
+              </v-col>
+            </v-row>
+          </v-form>
+
+          <p v-if="avisoSesionPropia" class="note is-warn">
+            <v-icon icon="mdi-information-outline" size="15" />
+            Cambiar tu correo, rol o estado cierra tus sesiones abiertas; tendrás que volver a entrar.
+          </p>
+
+          <p v-if="errorForm" class="note is-crit">
+            <v-icon icon="mdi-alert-circle-outline" size="15" />{{ errorForm }}
+          </p>
         </v-card-text>
-        <v-divider></v-divider>
-        <v-card-actions class="pa-3">
-          <v-btn  color="secondary" variant="plain" @click="dialogUsuario = false">Cancelar</v-btn>
-          <v-spacer></v-spacer>
-          <v-btn  color="primary" variant="flat" @click="guardarUsuario">Guardar</v-btn>
+
+        <v-card-actions>
+          <v-btn color="secondary" :disabled="guardando" variant="plain" @click="dlgUsuario = false">Cancelar</v-btn>
+          <v-spacer />
+          <v-btn color="primary" :loading="guardando" @click="guardar">{{ editando ? 'Guardar cambios' : 'Crear usuario' }}</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <!-- ───────── Contraseña ───────── -->
+    <v-dialog v-model="dlgPassword" max-width="440" :persistent="guardando">
+      <v-card>
+        <v-card-title>Cambiar contraseña</v-card-title>
+
+        <v-card-text>
+          <p class="dlg-who">{{ objetivo?.nombre }} · <span class="font-mono">{{ objetivo?.email }}</span></p>
+
+          <v-form ref="formPassRef" @submit.prevent="guardarPassword">
+            <v-text-field
+              v-model="pass1"
+              autocomplete="new-password"
+              class="mb-2"
+              label="Nueva contraseña *"
+              :rules="[r.password]"
+              type="password"
+            />
+
+            <v-text-field
+              v-model="pass2"
+              autocomplete="new-password"
+              label="Repítela *"
+              :rules="[v => v === pass1 || 'No coinciden.']"
+              type="password"
+            />
+          </v-form>
+
+          <p class="note is-warn">
+            <v-icon icon="mdi-information-outline" size="15" />
+            {{ objetivo?.id === yo?.id ? 'Se cerrarán todas tus sesiones, incluida esta.' : 'Se cerrarán todas las sesiones abiertas de esta cuenta.' }}
+          </p>
+
+          <p v-if="errorForm" class="note is-crit">
+            <v-icon icon="mdi-alert-circle-outline" size="15" />{{ errorForm }}
+          </p>
+        </v-card-text>
+
+        <v-card-actions>
+          <v-btn color="secondary" :disabled="guardando" variant="plain" @click="dlgPassword = false">Cancelar</v-btn>
+          <v-spacer />
+          <v-btn color="primary" :loading="guardando" @click="guardarPassword">Cambiar contraseña</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
@@ -146,83 +253,444 @@
 </template>
 
 <script lang="ts" setup>
-import AppFrame from '@/components/AppFrame.vue'
-import TabBar from '@/components/TabBar.vue'
-import { ref, computed, onMounted, shallowRef } from 'vue'
-import Swal from '@/lib/swal'
+  import type { Perfil, Rol } from '@/api/auth'
+  import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+  import { useRouter } from 'vue-router'
+  import { ApiError, mensajePorTipo } from '@/api/client'
+  import { type CambiosUsuario, PASSWORD_MIN, usuariosApi, validarPassword } from '@/api/usuarios'
+  import AppFrame from '@/components/AppFrame.vue'
+  import SegmentedControl from '@/components/SegmentedControl.vue'
+  import TabBar from '@/components/TabBar.vue'
+  import { useSesion } from '@/composables/useSesion'
+  import Swal from '@/lib/swal'
 
-interface Usuario {
-  id: number
-  avatar: string
-  nombre: string
-  correo: string
-  rol: 'Administrador' | 'Operador' | 'Consulta'
-  estado: 'Activo' | 'Inactivo'
-  desde: string
-}
+  const sesion = useSesion()
+  const router = useRouter()
+  const yo = computed(() => sesion.usuario.value)
 
-const activeTab = ref('Usuarios')
-const searchUsuario = ref('')
-const dialogUsuario = shallowRef(false)
+  const activeTab = ref('Usuarios')
 
-const nuevoUsuario = ref({
-  nombre: '',
-  correo: '',
-  rol: 'Operador' as const
-})
+  /* ───── Carga con cursor ───── */
+  const usuarios = ref<Perfil[]>([])
+  const siguiente = ref<number | null>(null)
+  const estadoCarga = ref<'cargando' | 'listo' | 'error'>('cargando')
+  const errorCarga = ref('')
+  const cargandoMas = ref(false)
+  let ctrl: AbortController | null = null
 
-const usuarios = ref<Usuario[]>([])
+  const textoError = (e: unknown) => (e instanceof ApiError ? (e.tipo === 'red' || e.tipo === 'no-disponible' ? mensajePorTipo[e.tipo] : e.message) : mensajePorTipo.desconocido)
 
-const headersUsuarios = [
-  { title: 'NOMBRE', key: 'nombre' },
-  { title: 'CORREO', key: 'correo' },
-  { title: 'ROL', key: 'rol' },
-  { title: 'ESTADO', key: 'estado' },
-  { title: 'DESDE', key: 'desde' },
-  { title: '', key: 'actions', sortable: false }
-] as const
+  async function cargar (reintento = false) {
+    ctrl?.abort()
+    ctrl = new AbortController()
+    if (reintento || usuarios.value.length === 0) estadoCarga.value = 'cargando'
+    try {
+      const p = await usuariosApi.listar(null, ctrl.signal)
+      usuarios.value = p.items
+      siguiente.value = p.nextCursor
+      estadoCarga.value = 'listo'
+    } catch (error) {
+      if (ctrl.signal.aborted) return
+      errorCarga.value = textoError(error)
+      estadoCarga.value = 'error'
+    }
+  }
 
-onMounted(() => {
-  usuarios.value = [
-    { id: 1, avatar: 'AS', nombre: 'Admin Sistema', correo: 'admin@empresa.mx', rol: 'Administrador', estado: 'Activo', desde: '01/01/2026' },
-    { id: 2, avatar: 'CM', nombre: 'Carlos Mendoza', correo: 'c.mendoza@empresa.mx', rol: 'Operador', estado: 'Activo', desde: '15/03/2026' },
-    { id: 3, avatar: 'AG', nombre: 'Ana García', correo: 'a.garcia@empresa.mx', rol: 'Operador', estado: 'Activo', desde: '15/03/2026' },
-    { id: 4, avatar: 'LT', nombre: 'Luis Torres', correo: 'l.torres@empresa.mx', rol: 'Operador', estado: 'Activo', desde: '01/06/2026' },
-    { id: 5, avatar: 'MR', nombre: 'María Reyes', correo: 'm.reyes@empresa.mx', rol: 'Consulta', estado: 'Activo', desde: '01/09/2026' },
-    { id: 6, avatar: 'PS', nombre: 'Pedro Soto', correo: 'p.soto@empresa.mx', rol: 'Consulta', estado: 'Inactivo', desde: '01/07/2026' },
+  async function cargarMas () {
+    if (siguiente.value === null) return
+    cargandoMas.value = true
+    try {
+      const p = await usuariosApi.listar(siguiente.value)
+      // Evita duplicados si alguien se creó entre páginas.
+      const vistos = new Set(usuarios.value.map(u => u.id))
+      usuarios.value.push(...p.items.filter(u => !vistos.has(u.id)))
+      siguiente.value = p.nextCursor
+    } catch (error) {
+      Swal.fire({ toast: true, icon: 'error', title: textoError(error) })
+    } finally {
+      cargandoMas.value = false
+    }
+  }
+
+  onMounted(() => cargar())
+  onBeforeUnmount(() => ctrl?.abort())
+
+  /* ───── Filtros (sobre lo cargado) ───── */
+  const busqueda = ref('')
+  const filtroRol = ref<'todos' | Rol>('todos')
+  const filtroEstado = ref<'todos' | 'activos' | 'inactivos'>('todos')
+  const opcionesRol: { label: string, value: 'todos' | Rol }[] = [
+    { label: 'Todos', value: 'todos' },
+    { label: 'Admin', value: 'admin' },
+    { label: 'Lector', value: 'lector' },
   ]
-})
+  const opcionesEstado: { label: string, value: 'todos' | 'activos' | 'inactivos' }[] = [
+    { label: 'Todos', value: 'todos' },
+    { label: 'Activos', value: 'activos' },
+    { label: 'Inactivos', value: 'inactivos' },
+  ]
 
-const filteredUsuarios = computed(() => {
-  if (!searchUsuario.value) return usuarios.value
-  return usuarios.value.filter(u => u.nombre.toLowerCase().includes(searchUsuario.value.toLowerCase()) || u.correo.toLowerCase().includes(searchUsuario.value.toLowerCase()))
-})
-
-const guardarUsuario = () => {
-  if (!nuevoUsuario.value.nombre || !nuevoUsuario.value.correo) return
-
-  const initials = nuevoUsuario.value.nombre.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)
-  usuarios.value.push({
-    id: usuarios.value.length + 1,
-    avatar: initials || 'US',
-    nombre: nuevoUsuario.value.nombre,
-    correo: nuevoUsuario.value.correo,
-    rol: nuevoUsuario.value.rol,
-    estado: 'Activo',
-    desde: '30/09/2026'
+  const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
+  const filtrados = computed(() => {
+    const q = norm(busqueda.value?.trim() ?? '')
+    return usuarios.value.filter(u =>
+      (!q || norm(u.nombre).includes(q) || norm(u.email).includes(q))
+      && (filtroRol.value === 'todos' || u.rol === filtroRol.value)
+      && (filtroEstado.value === 'todos' || (filtroEstado.value === 'activos') === u.activo),
+    )
   })
 
-  dialogUsuario.value = false
-
-  Swal.fire({
-    toast: true,
-    position: 'top-end',
-    icon: 'success',
-    title: 'Usuario registrado',
-    showConfirmButton: false,
-    timer: 2000,
-    background: '#16181F',
-    color: '#C9C3B6'
+  const resumen = computed(() => {
+    const activos = usuarios.value.filter(u => u.activo).length
+    const mas = siguiente.value === null ? '' : '+'
+    return `${usuarios.value.length}${mas} usuarios · ${activos} activos`
   })
-}
+
+  const headers = [
+    { title: 'Usuario', key: 'nombre' },
+    { title: 'Rol', key: 'rol' },
+    { title: 'Estado', key: 'activo' },
+    { title: '', key: 'actions', sortable: false, align: 'end' },
+  ] as const
+
+  function iniciales (n: string) {
+    const p = n.trim().split(/\s+/)
+    return ((p[0]?.[0] ?? '') + (p.length > 1 ? p.at(-1)![0] : (p[0]?.[1] ?? ''))).toUpperCase()
+  }
+
+  /* ───── Reglas de formulario (espejo de las del backend) ───── */
+  const r = {
+    requerido: (v: string) => !!v?.trim() || 'Requerido.',
+    email: (v: string) => /^[^\s@]+@[^\s@][^\s.@]*\.[^\s@]+$/.test(v?.trim() ?? '') || 'Correo no válido.',
+    password: (v: string) => validarPassword(v ?? '') ?? true,
+  }
+
+  /* ───── Alta y edición ───── */
+  const dlgUsuario = shallowRef(false)
+  const dlgPassword = shallowRef(false)
+  const guardando = ref(false)
+  const errorForm = ref<string | null>(null)
+  const formRef = ref<{ validate: () => Promise<{ valid: boolean }> }>()
+  const formPassRef = ref<{ validate: () => Promise<{ valid: boolean }> }>()
+  const editando = ref<Perfil | null>(null)
+  const form = ref({ nombre: '', email: '', rol: 'lector' as Rol, activo: true, password: '' })
+
+  function abrirAlta () {
+    editando.value = null
+    errorForm.value = null
+    form.value = { nombre: '', email: '', rol: 'lector', activo: true, password: '' }
+    dlgUsuario.value = true
+  }
+
+  function abrirEdicion (u: Perfil) {
+    editando.value = u
+    errorForm.value = null
+    form.value = { nombre: u.nombre, email: u.email, rol: u.rol, activo: u.activo, password: '' }
+    dlgUsuario.value = true
+  }
+
+  /** Lo que cambió respecto al perfil original (PATCH parcial). */
+  const cambios = computed<CambiosUsuario>(() => {
+    const u = editando.value
+    if (!u) return {}
+    const c: CambiosUsuario = {}
+    if (form.value.nombre.trim() !== u.nombre) c.nombre = form.value.nombre.trim()
+    if (form.value.email.trim().toLowerCase() !== u.email) c.email = form.value.email.trim()
+    if (form.value.rol !== u.rol) c.rol = form.value.rol
+    if (form.value.activo !== u.activo) c.activo = form.value.activo
+    return c
+  })
+
+  const avisoSesionPropia = computed(() => {
+    const c = cambios.value
+    return editando.value?.id === yo.value?.id && (c.email !== undefined || c.rol !== undefined || c.activo !== undefined)
+  })
+
+  function reemplazar (p: Perfil) {
+    const i = usuarios.value.findIndex(u => u.id === p.id)
+    if (i === -1) usuarios.value.unshift(p)
+    else usuarios.value[i] = p
+  }
+
+  /** Errores del backend en palabras del formulario. */
+  function errorDeGuardado (e: unknown) {
+    if (e instanceof ApiError && e.tipo === 'conflicto') {
+      // 409: correo duplicado o último administrador activo; el backend lo explica.
+      return e.message || 'Ese correo ya está registrado.'
+    }
+    return textoError(e)
+  }
+
+  /** Tras cambiar mi propia cuenta, el servidor cerró mis sesiones. */
+  async function revisarMiSesion () {
+    const estado = await sesion.cargar(true)
+    if (estado !== 'autenticado') router.replace('/login')
+  }
+
+  async function guardar () {
+    errorForm.value = null
+    const { valid } = (await formRef.value?.validate()) ?? { valid: false }
+    if (!valid) return
+    guardando.value = true
+    try {
+      if (editando.value) {
+        const c = cambios.value
+        if (Object.keys(c).length === 0) {
+          dlgUsuario.value = false
+          return
+        }
+        const propio = editando.value.id === yo.value?.id
+        const p = await usuariosApi.actualizar(editando.value.id, c)
+        reemplazar(p)
+        dlgUsuario.value = false
+        Swal.fire({ toast: true, icon: 'success', title: 'Cambios guardados' })
+        if (propio) await revisarMiSesion()
+      } else {
+        const p = await usuariosApi.crear({
+          nombre: form.value.nombre.trim(),
+          email: form.value.email.trim(),
+          rol: form.value.rol,
+          password: form.value.password,
+        })
+        usuarios.value.unshift(p)
+        form.value.password = ''
+        dlgUsuario.value = false
+        Swal.fire({ toast: true, icon: 'success', title: `${p.nombre} ya puede entrar` })
+      }
+    } catch (error) {
+      errorForm.value = errorDeGuardado(error)
+    } finally {
+      guardando.value = false
+    }
+  }
+
+  async function alternarActivo (u: Perfil) {
+    const activar = !u.activo
+    const propio = u.id === yo.value?.id
+    const res = await Swal.fire({
+      title: activar ? `¿Activar a ${u.nombre}?` : `¿Desactivar a ${u.nombre}?`,
+      text: activar
+        ? 'Podrá volver a entrar con su contraseña actual.'
+        : (propio ? 'Es tu propia cuenta: se cerrará tu sesión y no podrás volver a entrar.' : 'Se cerrarán sus sesiones y no podrá entrar hasta que la actives.'),
+      icon: activar ? 'question' : 'warning',
+      showCancelButton: true,
+      confirmButtonText: activar ? 'Sí, activar' : 'Sí, desactivar',
+      cancelButtonText: 'Cancelar',
+      confirmButtonColor: activar ? '#3DCF8E' : '#FF5D73',
+    })
+    if (!res.isConfirmed) return
+    try {
+      reemplazar(await usuariosApi.actualizar(u.id, { activo: activar }))
+      Swal.fire({ toast: true, icon: 'success', title: activar ? 'Cuenta activada' : 'Cuenta desactivada' })
+      if (propio) await revisarMiSesion()
+    } catch (error) {
+      Swal.fire({ title: 'No se pudo cambiar', text: errorDeGuardado(error), icon: 'error', confirmButtonText: 'Entendido' })
+    }
+  }
+
+  /* ───── Contraseña ───── */
+  const objetivo = ref<Perfil | null>(null)
+  const pass1 = ref('')
+  const pass2 = ref('')
+
+  function abrirPassword (u: Perfil) {
+    objetivo.value = u
+    pass1.value = ''
+    pass2.value = ''
+    errorForm.value = null
+    dlgPassword.value = true
+  }
+
+  async function guardarPassword () {
+    errorForm.value = null
+    const { valid } = (await formPassRef.value?.validate()) ?? { valid: false }
+    if (!valid || !objetivo.value) return
+    guardando.value = true
+    const propio = objetivo.value.id === yo.value?.id
+    try {
+      await usuariosApi.cambiarPassword(objetivo.value.id, pass1.value)
+      pass1.value = ''
+      pass2.value = ''
+      dlgPassword.value = false
+      Swal.fire({ toast: true, icon: 'success', title: 'Contraseña actualizada' })
+      if (propio) await revisarMiSesion()
+    } catch (error) {
+      errorForm.value = errorDeGuardado(error)
+    } finally {
+      guardando.value = false
+    }
+  }
 </script>
+
+<style scoped>
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-bottom: 16px;
+}
+
+.toolbar__search {
+  flex: 1 1 260px;
+  max-width: 360px;
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.who__avatar {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius);
+  font: 650 11px / 1 var(--font-display);
+  color: var(--fg-1);
+  background: linear-gradient(140deg, #2a2522, #1c1f28);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.who__avatar.is-off {
+  opacity: 0.45;
+}
+
+.who__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.who__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: -0.015em;
+  color: var(--fg-1);
+}
+
+.who__me {
+  padding: 1px 6px;
+  border-radius: 3px;
+  font: 500 10px / 1.5 var(--font-mono);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.who__mail {
+  font-size: 11.5px;
+  color: var(--fg-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+  padding: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.empty {
+  padding: 28px 0;
+  text-align: center;
+}
+
+.empty .font-serif {
+  font-size: 20px;
+  color: var(--fg-2);
+}
+
+/* Carga: renglones que respiran en vez de un spinner */
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 22px;
+}
+
+.skeleton__row {
+  height: 38px;
+  border-radius: var(--radius);
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.03));
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+  animation-delay: calc(var(--i) * 90ms);
+}
+
+@keyframes shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+/* Estados explícitos: error o sección pendiente */
+.state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 28px !important;
+}
+
+.state__icon {
+  color: var(--fg-3);
+}
+
+.state__icon.is-crit {
+  color: var(--crit);
+}
+
+.state__title {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  color: var(--fg-1);
+}
+
+.state__text {
+  max-width: 560px;
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--fg-3);
+}
+
+.dlg-who {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: var(--fg-2);
+}
+
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 9px 11px;
+  border-radius: var(--radius);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.note .v-icon {
+  margin-top: 1px;
+}
+
+.note.is-warn {
+  color: #f3d3a2;
+  background: var(--warn-soft);
+}
+
+.note.is-crit {
+  color: #ffc2cb;
+  background: var(--crit-soft);
+}
+</style>

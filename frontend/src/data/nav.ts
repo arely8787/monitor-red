@@ -3,6 +3,8 @@ export interface NavItem {
   icono: string
   to: string
   grupo: 'operacion' | 'sistema'
+  /** Solo visible y accesible para administradores (el backend también lo exige). */
+  soloAdmin?: boolean
 }
 
 export const navItems: NavItem[] = [
@@ -12,5 +14,8 @@ export const navItems: NavItem[] = [
   { titulo: 'Tickets', icono: 'mdi-ticket-confirmation-outline', to: '/tickets', grupo: 'operacion' },
   { titulo: 'Reportes', icono: 'mdi-chart-box-outline', to: '/reportes', grupo: 'operacion' },
   { titulo: 'Notificaciones', icono: 'mdi-bell-outline', to: '/notificaciones', grupo: 'sistema' },
-  { titulo: 'Administración', icono: 'mdi-tune-variant', to: '/administracion', grupo: 'sistema' },
+  { titulo: 'Administración', icono: 'mdi-tune-variant', to: '/administracion', grupo: 'sistema', soloAdmin: true },
 ]
+
+/** Secciones visibles para un rol. */
+export const navPara = (esAdmin: boolean) => navItems.filter(n => esAdmin || !n.soloAdmin)

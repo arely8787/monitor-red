@@ -9,6 +9,7 @@
       </div>
 
       <v-btn
+        v-if="esAdmin"
         color="primary"
         density="comfortable"
         style="color: #fff;"
@@ -144,8 +145,9 @@
               </v-card>
             </div>
   
-            <!-- Formulario Agregar Comentario -->
+            <!-- Formulario Agregar Comentario (solo administradores) -->
             <v-textarea
+              v-if="esAdmin"
               v-model="nuevoComentario"
               density="compact"
               hide-details
@@ -157,6 +159,7 @@
   
             <div class="d-flex ga-2">
               <v-btn
+                v-if="esAdmin"
                 color="primary"
                 density="comfortable"
                 variant="flat"
@@ -166,7 +169,7 @@
               </v-btn>
   
               <v-btn
-                v-if="selectedTicket.estado !== 'Cerrado'"
+                v-if="esAdmin && selectedTicket.estado !== 'Cerrado'"
                 class="btn-ghost"
                 density="comfortable"
                 style="color: var(--ok); border: 1px solid var(--ok);"
@@ -228,10 +231,14 @@
 </template>
 
 <script lang="ts" setup>
+import { useSesion } from '@/composables/useSesion'
 import AppFrame from '@/components/AppFrame.vue'
 import { ref, computed, onMounted, shallowRef , nextTick } from 'vue'
 import { scrollToElement } from '@/composables/useSmoothScroll'
 import Swal from '@/lib/swal'
+
+// El lector consulta; solo el administrador modifica (el backend también lo exige).
+const { esAdmin } = useSesion()
 
 interface Comentario {
   autor: string

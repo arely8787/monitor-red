@@ -139,7 +139,8 @@ import UserMenu from '@/components/sidebar/UserMenu.vue'
 import WatchList from '@/components/sidebar/WatchList.vue'
 import { letraDe } from '@/composables/useShortcuts'
 import { alertas } from '@/data/mock'
-import { type NavItem, navItems } from '@/data/nav'
+import { useSesion } from '@/composables/useSesion'
+import { type NavItem, navPara } from '@/data/nav'
 
 const props = defineProps<{ rail: boolean, armed: boolean, mobile: boolean }>()
 const emit = defineEmits<{ toggle: [], search: [], navigate: [] }>()
@@ -148,10 +149,15 @@ const route = useRoute()
 const modKey = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform) ? '⌘' : 'Ctrl'
 const redibujar = ref(0)
 
-const grupos = [
-  { id: 'operacion', label: 'Operación', items: navItems.filter(n => n.grupo === 'operacion') },
-  { id: 'sistema', label: 'Sistema', items: navItems.filter(n => n.grupo === 'sistema') },
-]
+// El lector no ve secciones de administración (el router y el backend también lo impiden).
+const { esAdmin } = useSesion()
+const grupos = computed(() => {
+  const visibles = navPara(esAdmin.value)
+  return [
+    { id: 'operacion', label: 'Operación', items: visibles.filter(n => n.grupo === 'operacion') },
+    { id: 'sistema', label: 'Sistema', items: visibles.filter(n => n.grupo === 'sistema') },
+  ]
+})
 
 const badges = computed<Record<string, { n: number, tone: string } | undefined>>(() => ({
   '/alertas': { n: alertas.filter(a => a.estado === 'abierta').length, tone: 'crit' },

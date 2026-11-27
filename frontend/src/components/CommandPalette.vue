@@ -54,11 +54,13 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { dispositivos } from '@/data/mock'
-import { navItems } from '@/data/nav'
+import { useSesion } from '@/composables/useSesion'
+import { navPara } from '@/data/nav'
 
 interface Item { key: string, label: string, to: string, icon?: string, dot?: string, meta?: string }
 
 const open = defineModel<boolean>({ default: false })
+const { esAdmin } = useSesion()
 const router = useRouter()
 const query = ref('')
 const active = ref(0)
@@ -73,7 +75,7 @@ const groups = computed(() => {
   const q = norm(query.value.trim())
   const match = (...fields: string[]) => !q || fields.some(f => norm(f).includes(q))
 
-  const pantallas: Item[] = navItems
+  const pantallas: Item[] = navPara(esAdmin.value)
     .filter(n => match(n.titulo))
     .map(n => ({ key: n.to, label: n.titulo, to: n.to, icon: n.icono }))
 

@@ -21,6 +21,7 @@
         </v-btn>
 
         <v-btn
+            v-if="esAdmin"
           color="primary"
           density="comfortable"
           style="color: #fff;"
@@ -135,6 +136,7 @@
               variant="text"
             ></v-btn>
             <v-btn
+            v-if="esAdmin"
               aria-label="Editar dispositivo"
               icon="mdi-pencil-outline"
               size="x-small"
@@ -142,6 +144,7 @@
               @click="edit(item.id)"
             ></v-btn>
             <v-btn
+            v-if="esAdmin"
               aria-label="Eliminar dispositivo"
               class="is-danger"
               icon="mdi-delete-outline"
@@ -246,10 +249,14 @@
 </template>
 
 <script lang="ts" setup>
+import { useSesion } from '@/composables/useSesion'
 import AppFrame from '@/components/AppFrame.vue'
 import { ref, shallowRef, computed, toRef, onMounted } from 'vue'
 import { dispositivos as initialDispositivos, type Dispositivo } from '@/data/mock'
 import Swal from '@/lib/swal'
+
+// El lector consulta; solo el administrador modifica (el backend también lo exige).
+const { esAdmin } = useSesion()
 
 const listaDispositivos = ref<Dispositivo[]>([])
 

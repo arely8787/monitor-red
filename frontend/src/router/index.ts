@@ -6,6 +6,7 @@
 
 import { createRouter, createWebHistory } from 'vue-router'
 import { useSesion } from '@/composables/useSesion'
+import Swal from '@/lib/swal'
 import Administracion from '@/pages/Administracion.vue'
 import Alertas from '@/pages/Alertas.vue'
 import Dashboard from '@/pages/Dashboard.vue'
@@ -20,6 +21,8 @@ declare module 'vue-router' {
   interface RouteMeta {
     /** Ruta accesible sin sesión (se muestra sin el marco de la app). */
     publica?: boolean
+    /** Solo administradores. El backend lo exige también; esto evita la pantalla rota. */
+    soloAdmin?: boolean
   }
 }
 
@@ -34,7 +37,7 @@ const router = createRouter({
     { path: '/tickets', component: Tickets },
     { path: '/reportes', component: Reportes },
     { path: '/notificaciones', component: Notificaciones },
-    { path: '/administracion', component: Administracion },
+    { path: '/administracion', component: Administracion, meta: { soloAdmin: true } },
     { path: '/perfil', component: Pronto },
   ],
 })
@@ -44,7 +47,7 @@ const router = createRouter({
  * /api/auth/me. Sin sesión (o sin servidor) se va al login conservando a
  * dónde se quería ir.
  */
-router.beforeEach(async to => {
+router.beforeEach(async (to, from) => {
   const sesion = useSesion()
   const estado = await sesion.cargar()
 
@@ -58,6 +61,11 @@ router.beforeEach(async to => {
   }
 
   if (estado === 'autenticado') {
+    if (to.meta.soloAdmin && !sesion.esAdmin.value) {
+      Swal.fire({ toast: true, icon: 'info', title: 'Esa sección es solo para administradores.' })
+      // Si venía de otra pantalla se queda ahí; en carga directa, al Dashboard.
+      return from.matched.length > 0 ? false : '/dashboard'
+    }
     return true
   }
   return { path: '/login', query: to.fullPath === '/dashboard' ? {} : { redirect: to.fullPath } }

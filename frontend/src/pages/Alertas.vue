@@ -162,7 +162,7 @@
           <v-spacer></v-spacer>
 
           <v-btn
-            v-if="selectedAlerta.estado === 'abierta'"
+            v-if="esAdmin && selectedAlerta.estado === 'abierta'"
             color="success"
             variant="flat"
             @click="marcarResuelta"
@@ -178,10 +178,14 @@
 </template>
 
 <script lang="ts" setup>
+import { useSesion } from '@/composables/useSesion'
 import AppFrame from '@/components/AppFrame.vue'
 import { ref, shallowRef, computed, onMounted } from 'vue'
 import { alertas as initialAlertas, type Alerta } from '@/data/mock'
 import Swal from '@/lib/swal'
+
+// El lector consulta; solo el administrador modifica (el backend también lo exige).
+const { esAdmin } = useSesion()
 
 const listaAlertas = ref<Alerta[]>([])
 
