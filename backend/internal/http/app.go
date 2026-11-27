@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"monitor-red/backend/internal/alerts"
 	"monitor-red/backend/internal/auth"
 	"monitor-red/backend/internal/devices"
 	"monitor-red/backend/internal/monitoring"
@@ -25,7 +26,7 @@ type Handler struct {
 	repository devices.Repository
 }
 
-func New(repository devices.Repository, allowedOrigins string, ping func(context.Context) error, authentication *Authentication, connectivity *Connectivity, availabilityReader monitoring.AvailabilityReader) *fiber.App {
+func New(repository devices.Repository, allowedOrigins string, ping func(context.Context) error, authentication *Authentication, connectivity *Connectivity, availabilityReader monitoring.AvailabilityReader, alertRepository alerts.Repository) *fiber.App {
 	origins := splitValues(allowedOrigins)
 	app := newApp(origins, ping)
 	protectWrite := csrf(origins)
@@ -55,6 +56,13 @@ func New(repository devices.Repository, allowedOrigins string, ping func(context
 	devicesGroup.Put("/:id", adminOnly, protectWrite, h.update)
 	devicesGroup.Delete("/:id", adminOnly, protectWrite, h.delete)
 	devicesGroup.Post("/:id/conectividad", adminOnly, protectWrite, connectivity.test)
+
+	alertsGroup := app.Group("/api/alertas", authentication.require)
+	alertsAPI := alertHandler{repository: alertRepository}
+	alertsGroup.Get("/", alertsAPI.list)
+	alertsGroup.Get("/activas", alertsAPI.active)
+	alertsGroup.Get("/:id", alertsAPI.get)
+	alertsGroup.Patch("/:id", adminOnly, protectWrite, alertsAPI.resolve)
 	return app
 }
 
@@ -184,6 +192,8 @@ func errorHandler(c fiber.Ctx, err error) error {
 	status := fiber.StatusInternalServerError
 	message := "error interno del servidor"
 	switch {
+	case errors.Is(err, alerts.ErrNotFound):
+		status, message = fiber.StatusNotFound, err.Error()
 	case errors.Is(err, auth.ErrNotFound):
 		status, message = fiber.StatusNotFound, err.Error()
 	case errors.Is(err, auth.ErrDuplicateEmail), errors.Is(err, auth.ErrLastAdmin):

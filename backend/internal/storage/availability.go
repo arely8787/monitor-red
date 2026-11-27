@@ -11,16 +11,44 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// The update and insert share one statement. A result for a device edited
-// during the probe must not replace the state of its new configuration.
+// Lock the device by updating it before recording its observation. A result
+// for an edited device is stale. Any alert changes commit with its sample.
 func (s *DeviceStore) RecordAvailability(ctx context.Context, target devices.ProbeTarget, sample monitoring.AvailabilitySample, state string) error {
-	_, err := s.pool.Exec(ctx, `
-WITH observed AS (
-  UPDATE devices SET estado=$3 WHERE id=$1 AND updated_at=$2 RETURNING id
-)
-INSERT INTO metric_samples(device_id,sampled_at,available,diagnostic_code)
-SELECT id,$4,$5,$6 FROM observed`, target.DeviceID, target.UpdatedAt, state, sample.SampledAt, sample.Available, sample.DiagnosticCode)
-	return err
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	var name string
+	err = tx.QueryRow(ctx, `UPDATE devices SET estado=$3
+		WHERE id=$1 AND updated_at=$2 RETURNING nombre`, target.DeviceID, target.UpdatedAt, state).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+
+	var sampleID int64
+	var sampledAt time.Time
+	err = tx.QueryRow(ctx, `INSERT INTO metric_samples(device_id,sampled_at,available,diagnostic_code)
+		VALUES ($1,$2,$3,$4) RETURNING id,sampled_at`,
+		target.DeviceID, sample.SampledAt, sample.Available, sample.DiagnosticCode).Scan(&sampleID, &sampledAt)
+	if err != nil {
+		return err
+	}
+	if s.alertFailureThreshold > 0 && sample.Available != nil {
+		if *sample.Available {
+			err = resolveAvailabilityAlerts(ctx, tx, target.DeviceID, sampledAt)
+		} else {
+			err = openAvailabilityAlert(ctx, tx, target.DeviceID, name, sampledAt, target.UpdatedAt, s.alertFailureThreshold, sampleID)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
 }
 
 func (s *DeviceStore) CurrentAvailability(ctx context.Context, id int64) (monitoring.CurrentAvailability, error) {

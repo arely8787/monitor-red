@@ -14,12 +14,13 @@ import (
 )
 
 type DeviceStore struct {
-	pool   *pgxpool.Pool
-	cipher *devices.CredentialCipher
+	pool                  *pgxpool.Pool
+	cipher                *devices.CredentialCipher
+	alertFailureThreshold int
 }
 
-func NewDeviceStore(pool *pgxpool.Pool, cipher *devices.CredentialCipher) *DeviceStore {
-	return &DeviceStore{pool: pool, cipher: cipher}
+func NewDeviceStore(pool *pgxpool.Pool, cipher *devices.CredentialCipher, alertFailureThreshold int) *DeviceStore {
+	return &DeviceStore{pool: pool, cipher: cipher, alertFailureThreshold: alertFailureThreshold}
 }
 
 var deviceColumns = fmt.Sprintf(`id, nombre, ip, tipo, ubicacion, estado, metodo,

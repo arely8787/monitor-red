@@ -199,6 +199,60 @@ La hora de observación real es `sampledAt`. Usa ese campo para mostrar la
 antigüedad del resultado. El campo `ultimoPing` del CRUD sigue siendo
 provisional.
 
+## Alertas implementadas
+
+| Método y ruta | Acceso | Resultado |
+|---|---|---|
+| GET `/api/alertas` | Admin y lector | 200 con `{items,nextCursor}`. |
+| GET `/api/alertas/activas` | Admin y lector | Mismo formato, restringido a alertas `abierta`. |
+| GET `/api/alertas/:id` | Admin y lector | 200 con la alerta solicitada. |
+| PATCH `/api/alertas/:id` | Solo admin, con `X-CSRF-Protection: 1` | JSON `{"estado":"resuelta"}`. 200 con la alerta actualizada. Repetir la operación conserva la fecha de resolución. |
+
+Las listas aceptan `deviceId`, `severidad=critica|advertencia|info`,
+`estado=abierta|resuelta`, `limit` de 1 a 100 (valor inicial 50) y
+`cursor`. La ruta de activas rechaza `estado=resuelta`. Empieza sin
+cursor y usa el `nextCursor` de la respuesta para avanzar, conservando
+los filtros. El orden es por ID descendente. El cursor es exclusivo.
+
+```http
+GET /api/alertas/activas?deviceId=4&severidad=critica
+```
+
+```json
+{
+  "items": [
+    {
+      "id": 24,
+      "deviceId": 4,
+      "dispositivo": "Router de prueba",
+      "tipo": "caida_disponibilidad",
+      "severidad": "critica",
+      "estado": "abierta",
+      "inicio": "2026-11-27T17:20:00Z",
+      "resolvedAt": null
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+`deviceId` puede ser `null` si el equipo asociado se eliminó. La alerta
+conserva el nombre registrado al abrirla. La API devuelve 400 para filtros,
+IDs o estados inválidos, 401 sin sesión, 403 cuando el rol o CSRF bloquean
+la operación, y 404 si la alerta individual no existe.
+
+Una alerta automática usa `tipo=caida_disponibilidad` y `severidad=critica`.
+Se abre al confirmar el umbral de fallos consecutivos después de una
+muestra disponible de la configuración vigente del equipo. `inicio` es la
+hora de la muestra que confirmó la caída. Los resultados indeterminados
+interrumpen la racha y mantienen abiertas las alertas previas. Una muestra
+disponible resuelve automáticamente la alerta del equipo. Una resolución
+manual se conserva durante la misma caída. Un nuevo episodio requiere
+otra observación disponible y una nueva racha. El estado `offline` del
+dispositivo puede aparecer desde el primer fallo, antes de confirmar una
+alerta. El monitoreo desactivado conserva las alertas y permite consultarlas
+o resolverlas manualmente.
+
 ## Convenciones propuestas
 
 - Mantener JSON y el campo de error `message`. Devolver 401 sin sesión, 403 cuando el rol carezca de permiso y 404 para un recurso inexistente o fuera del alcance del usuario.
@@ -215,8 +269,6 @@ implementar cada módulo.
 |---|---|---|
 | GET `/api/dashboard` | Admin y lector | `periodo=dia|semana|mes`. Devuelve totales por estado, alertas abiertas y series agregadas con fecha y valor. |
 | GET `/api/topologia` | Admin y lector | `{nodos,enlaces}`. Nodos por ID de dispositivo. Enlaces con IDs de extremos, interfaces y estado observado. |
-| GET `/api/alertas` | Admin y lector | Lista con filtros de dispositivo, estado y severidad. Registros con ID, dispositivo, tipo, severidad, inicio y resolución. |
-| PATCH `/api/alertas/:id` | Admin | `{estado:"resuelta"}`. 200 con estado y hora de resolución. |
 | GET `/api/notificaciones` | Admin y lector | Bandeja del usuario autenticado. Filtro de lectura. |
 | PATCH `/api/notificaciones/:id` | Admin y lector, solo propias | `{leida:true}`. 200 con el registro actualizado. |
 | POST `/api/notificaciones/leer-todas` | Admin y lector, solo propias | Marca la bandeja propia como leída. 204. |

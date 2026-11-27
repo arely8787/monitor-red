@@ -150,6 +150,14 @@ Las sondas manuales y periódicas comparten un máximo de cuatro pruebas y
 exclusión por dispositivo dentro del proceso. Activa el colector en una sola
 instancia de backend por inventario. El apagado cancela las sondas en curso.
 
+Las alertas automáticas se confirman después de
+`MONITOR_ALERT_FAILURE_THRESHOLD` fallos consecutivos. El valor inicial
+es 3 y admite de 2 a 100. Se requiere una muestra disponible anterior
+del colector para abrir una caída. El estado, la muestra y la alerta se
+guardan en una transacción. Las muestras y alertas persistidas conservan
+la racha y el episodio entre reinicios. Cambiar la configuración del
+dispositivo requiere una nueva muestra disponible para abrir otro episodio.
+
 CPU y memoria dependen de los OID SNMP o modelos YANG que expongan fabricante,
 firmware y modelo. Interfaces requiere identificadores estables y estado
 operativo. El tráfico se obtiene de dos lecturas de contadores de octetos

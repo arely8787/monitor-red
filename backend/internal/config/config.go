@@ -10,21 +10,22 @@ import (
 )
 
 type Config struct {
-	Port                 string
-	DatabaseURL          string
-	RedisURL             string
-	AllowedOrigins       string
-	SessionTTL           time.Duration
-	SecureCookie         bool
-	RESTCONFKey          string
-	MonitorAllowedCIDRs  string
-	MonitorDeniedCIDRs   string
-	MonitorRESTCONFPorts string
-	MonitorTimeout       time.Duration
-	MonitorEnabled       bool
-	MonitorDeviceIDs     []int64
-	MonitorInterval      time.Duration
-	MonitorConcurrency   int
+	Port                         string
+	DatabaseURL                  string
+	RedisURL                     string
+	AllowedOrigins               string
+	SessionTTL                   time.Duration
+	SecureCookie                 bool
+	RESTCONFKey                  string
+	MonitorAllowedCIDRs          string
+	MonitorDeniedCIDRs           string
+	MonitorRESTCONFPorts         string
+	MonitorTimeout               time.Duration
+	MonitorEnabled               bool
+	MonitorDeviceIDs             []int64
+	MonitorInterval              time.Duration
+	MonitorAlertFailureThreshold int
+	MonitorConcurrency           int
 }
 
 func Load() (Config, error) {
@@ -73,6 +74,7 @@ func (cfg *Config) LoadHTTP() error {
 		return errors.New("MONITOR_ENABLED debe ser true o false")
 	}
 	if !cfg.MonitorEnabled {
+		cfg.MonitorAlertFailureThreshold = 0
 		return nil
 	}
 	if cfg.MonitorAllowedCIDRs == "" {
@@ -86,6 +88,12 @@ func (cfg *Config) LoadHTTP() error {
 	if err != nil || cfg.MonitorConcurrency < 1 || cfg.MonitorConcurrency > 4 {
 		return errors.New("MONITOR_CONCURRENCY debe estar entre 1 y 4")
 	}
+	cfg.MonitorAlertFailureThreshold, err = strconv.Atoi(valueOrDefault("MONITOR_ALERT_FAILURE_THRESHOLD", "3"))
+	if err != nil || cfg.MonitorAlertFailureThreshold < 2 || cfg.MonitorAlertFailureThreshold > 100 {
+		return errors.New("MONITOR_ALERT_FAILURE_THRESHOLD debe estar entre 2 y 100")
+	}
+
+	cfg.MonitorDeviceIDs = nil
 	seen := make(map[int64]bool)
 	for _, value := range strings.Split(os.Getenv("MONITOR_DEVICE_IDS"), ",") {
 		id, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
