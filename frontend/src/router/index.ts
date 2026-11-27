@@ -10,6 +10,7 @@ import Swal from '@/lib/swal'
 import Administracion from '@/pages/Administracion.vue'
 import Alertas from '@/pages/Alertas.vue'
 import Dashboard from '@/pages/Dashboard.vue'
+import DispositivoDetalle from '@/pages/DispositivoDetalle.vue'
 import Dispositivos from '@/pages/Dispositivos.vue'
 import Login from '@/pages/Login.vue'
 import Notificaciones from '@/pages/Notificaciones.vue'
@@ -33,6 +34,7 @@ const router = createRouter({
     { path: '/login', component: Login, meta: { publica: true } },
     { path: '/dashboard', component: Dashboard },
     { path: '/dispositivos', component: Dispositivos },
+    { path: String.raw`/dispositivos/:id(\d+)`, component: DispositivoDetalle },
     { path: '/alertas', component: Alertas },
     { path: '/tickets', component: Tickets },
     { path: '/reportes', component: Reportes },

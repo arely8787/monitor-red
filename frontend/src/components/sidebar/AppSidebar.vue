@@ -70,15 +70,15 @@
         <router-link
           v-for="item in grupo.items"
           :key="item.to"
-          v-slot="{ href, navigate, isActive }"
+          v-slot="{ href, navigate }"
           custom
           :to="item.to"
         >
           <a
-            :ref="el => isActive && (activeEl = el as HTMLElement)"
+            :ref="el => enSeccion(item.to) && (activeEl = el as HTMLElement)"
             :aria-label="item.titulo"
             class="nav__item"
-            :class="{ 'is-active': isActive }"
+            :class="{ 'is-active': enSeccion(item.to) }"
             :href="href"
             @click="navigate($event); cerrarPeek(true); emit('navigate')"
             @focus="enterItem(item, $event)"
@@ -146,6 +146,8 @@ const props = defineProps<{ rail: boolean, armed: boolean, mobile: boolean }>()
 const emit = defineEmits<{ toggle: [], search: [], navigate: [] }>()
 
 const route = useRoute()
+/** Una sección sigue activa en sus subrutas (p. ej. /dispositivos/12). */
+const enSeccion = (to: string) => route.path === to || route.path.startsWith(`${to}/`)
 const modKey = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform) ? '⌘' : 'Ctrl'
 const redibujar = ref(0)
 

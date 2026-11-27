@@ -15,14 +15,14 @@
     <router-link
       v-for="item in items"
       :key="item.to"
-      v-slot="{ href, navigate, isActive }"
+      v-slot="{ href, navigate }"
       custom
       :to="item.to"
     >
       <a
-        :aria-current="isActive ? 'page' : undefined"
+        :aria-current="enSeccion(item.to) ? 'page' : undefined"
         class="bnav__item"
-        :class="{ 'is-active': isActive }"
+        :class="{ 'is-active': enSeccion(item.to) }"
         :data-to="item.to"
         :href="href"
         @click="tap($event, navigate)"
@@ -49,6 +49,8 @@ import { alertas } from '@/data/mock'
 
 const emit = defineEmits<{ more: [] }>()
 const route = useRoute()
+/** Una sección sigue activa en sus subrutas (p. ej. /dispositivos/12). */
+const enSeccion = (to: string) => route.path === to || route.path.startsWith(`${to}/`)
 
 const items = [
   { to: '/dashboard', corto: 'Inicio', icono: 'mdi-pulse' },

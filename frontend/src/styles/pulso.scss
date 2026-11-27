@@ -1473,3 +1473,87 @@ textarea {
     transform: none;
   }
 }
+
+/* ───────────────────────── Estados de datos reales ─────────────────────────
+   Carga, error y vacío son estados distintos y se ven distintos: un error
+   nunca se disfraza de "no hay nada".
+*/
+.state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 28px !important;
+}
+
+.state__icon {
+  color: var(--fg-3);
+}
+
+.state__icon.is-crit {
+  color: var(--crit);
+}
+
+.state__title {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  color: var(--fg-1);
+}
+
+.state__text {
+  max-width: 600px;
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--fg-3);
+}
+
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 22px;
+}
+
+.skeleton__row {
+  height: 38px;
+  border-radius: var(--radius);
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.03));
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * 90ms);
+}
+
+@keyframes shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: var(--radius);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--fg-3);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.note.is-warn {
+  color: #f3d3a2;
+  background: var(--warn-soft);
+}
+
+.note.is-crit {
+  color: #ffc2cb;
+  background: var(--crit-soft);
+}
+
+.note.is-ok {
+  color: #b5ecd3;
+  background: var(--ok-soft);
+}
