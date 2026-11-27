@@ -13,7 +13,7 @@
           class="btn-ghost"
           density="comfortable"
           style="color: var(--accent);"
-          to="/dispositivos/topologia"
+          to="/dashboard#topologia"
           variant="flat"
         >
           <v-icon icon="mdi-sitemap-outline" start size="16"></v-icon>
@@ -93,10 +93,10 @@
         :search="search"
       >
         <template v-slot:item.nombre="{ item }">
-          <router-link class="device-link" :to="`/dispositivos/${item.id}`">
+          <div class="device-link">
             <span class="device-link__name">{{ item.nombre }}</span>
             <span class="device-link__loc">{{ item.ubicacion }}</span>
-          </router-link>
+          </div>
         </template>
 
         <template v-slot:item.ip="{ value }">
@@ -128,10 +128,10 @@
         <template v-slot:item.actions="{ item }">
           <div class="row-actions d-flex ga-1 justify-end">
             <v-btn
-              aria-label="Ver dispositivo"
+              aria-label="Detalle del dispositivo no disponible"
+              disabled
               icon="mdi-eye-outline"
               size="x-small"
-              :to="`/dispositivos/${item.id}`"
               variant="text"
             ></v-btn>
             <v-btn
@@ -429,10 +429,6 @@ const save = async () => {
 .device-link__loc {
   font-size: 12px;
   color: var(--fg-4);
-}
-
-.device-link:hover .device-link__name {
-  color: var(--accent);
 }
 
 .cpu-cell {

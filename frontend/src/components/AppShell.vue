@@ -54,7 +54,9 @@
 
       <router-view v-slot="{ Component, route }">
         <Transition mode="out-in" name="page">
-          <component :is="Component" :key="route.path" />
+          <div v-if="Component" :key="route.path">
+            <component :is="Component" />
+          </div>
         </Transition>
       </router-view>
     </v-main>

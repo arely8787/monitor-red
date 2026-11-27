@@ -24,7 +24,7 @@
     <PulseStrip class="rise" style="--i: 1" />
 
     <!-- ───────── 03 · Escena principal: topología + signos vitales ───────── -->
-    <section ref="stageRef" class="stage rise" style="--i: 2">
+    <section id="topologia" ref="stageRef" class="stage rise" style="--i: 2">
       <div class="stage__map lit">
         <div class="stage__map-head">
           <div>
@@ -210,7 +210,8 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
+  import { useRoute } from 'vue-router'
 import AppFrame from '@/components/AppFrame.vue'
 import IncidentSpotlight from '@/components/dashboard/IncidentSpotlight.vue'
 import LiveLog from '@/components/dashboard/LiveLog.vue'
@@ -244,6 +245,13 @@ const linked = ref<string | null>(null)
 /* "Ver en el mapa": baja a la topología y deja fijo el equipo del incidente. */
 const located = ref<string | null>(null)
 const stageRef = ref<HTMLElement>()
+  const route = useRoute()
+
+  onMounted(() => {
+    if (route.hash === '#topologia' && stageRef.value) {
+      scrollToElement(stageRef.value)
+    }
+  })
 function locate (nombre: string) {
   // Se reinicia para que "Ver en el mapa" funcione aunque sea el mismo equipo.
   located.value = null
