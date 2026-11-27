@@ -35,7 +35,7 @@
           <p class="page-sub detail-sub">
             <span class="font-mono">{{ d.ip }}</span>
             <span v-if="d.ubicacion"> · {{ d.ubicacion }}</span>
-            <span v-if="d.fabricante || d.modelo"> · {{ [d.fabricante, d.modelo].filter(Boolean).join(' ') }}</span>
+            <span v-if="limpio(d.fabricante) || limpio(d.modelo)"> · {{ [limpio(d.fabricante), limpio(d.modelo)].filter(Boolean).join(' ') }}</span>
           </p>
         </div>
 
@@ -221,6 +221,7 @@
     dispositivosApi,
     estadoInfo,
     explicarCodigo,
+    limpio,
     metodoLabel,
     type Muestra,
     type ResultadoConectividad,

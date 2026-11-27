@@ -1,24 +1,32 @@
 <template>
   <!--
-    Treinta días, ocho equipos, un cuadro por día. Un vistazo dice qué equipo
-    es frágil y qué día fue malo para toda la red. El hover lee el cuadro,
-    ilumina su fila, su columna y el equipo en el mapa.
+    Disponibilidad por hora, últimas 24 horas: un cuadro por equipo y por
+    hora, calculado con las muestras reales. Gris = sin medición en esa hora
+    (no se pinta como caída). El hover lee el cuadro e ilumina el equipo.
   -->
   <section class="mx lit" @mouseleave="clear">
     <header class="mx__head">
       <div>
-        <div class="eyebrow">07 · Disponibilidad, 30 días</div>
-        <div class="mx__sub">Un cuadro por día y por equipo.</div>
-        <div class="mx__mobile-note">Últimos 15 días · toca un cuadro</div>
+        <div class="eyebrow">07 · Disponibilidad, 24 horas</div>
+        <div class="mx__sub">Un cuadro por hora y por equipo.</div>
+        <div class="mx__mobile-note">Últimas 12 horas · toca un cuadro</div>
       </div>
+
       <div class="mx__scale">
-        <span class="text-faint">Menos</span>
+        <span class="text-faint">Sin medición</span>
+        <i class="mx__swatch t-none" />
+        <span class="text-faint">Peor</span>
         <i v-for="t in escala" :key="t" class="mx__swatch" :class="`t-${t}`" />
-        <span class="text-faint">Más</span>
+        <span class="text-faint">Mejor</span>
       </div>
     </header>
 
-    <div class="mx__grid" :style="{ '--cols': dias }">
+    <p v-if="filas.length === 0" class="note">
+      <v-icon icon="mdi-information-outline" size="15" />
+      No hay equipos en el inventario.
+    </p>
+
+    <div v-else class="mx__grid" :style="{ '--cols': 24 }">
       <template v-for="(fila, r) in filas" :key="fila.dispositivo.id">
         <div
           class="mx__name"
@@ -31,11 +39,11 @@
 
         <div class="mx__cells" :class="{ 'is-dim': hoverRow !== null && hoverRow !== r }">
           <button
-            v-for="(d, c) in fila.dias"
+            v-for="(h, c) in fila.horas"
             :key="c"
-            :aria-label="`${fila.dispositivo.nombre}, ${fechaLarga(d.fecha)}: ${d.uptime.toFixed(2)} por ciento`"
+            :aria-label="`${fila.dispositivo.nombre}, ${rango(h.inicio)}: ${h.pct === null ? 'sin medición' : `${h.pct.toFixed(1)} por ciento`}`"
             class="mx__cell"
-            :class="[`t-${nivel(d.uptime)}`, { 'is-col': hoverCol === c, 'is-hit': hoverRow === r && hoverCol === c, 'is-today': c === dias - 1 }]"
+            :class="[`t-${nivel(h.pct)}`, { 'is-col': hoverCol === c, 'is-hit': hoverRow === r && hoverCol === c, 'is-today': c === 23 }]"
             :style="{ '--d': `${(r + c) * 14}ms` }"
             type="button"
             @focus="enterCell(r, c, $event)"
@@ -44,29 +52,34 @@
         </div>
 
         <div class="mx__avg font-mono tabular" :class="{ 'is-on': hoverRow === r }">
-          {{ fila.promedio.toFixed(2) }}<span>%</span>
+          <template v-if="fila.promedio === null">—</template>
+          <template v-else>{{ fila.promedio.toFixed(1) }}<span>%</span></template>
         </div>
       </template>
 
-      <!-- Eje de días -->
+      <!-- Eje de horas -->
       <div />
+
       <div class="mx__axis font-mono">
         <span
-          v-for="(d, c) in filas[0]!.dias"
+          v-for="(h, c) in filas[0]!.horas"
           :key="c"
-          :class="{ 'is-on': hoverCol === c, 'is-mark': c % 5 === 4 || c === dias - 1 }"
-        >{{ c === dias - 1 ? 'hoy' : d.fecha.getDate() }}</span>
+          :class="{ 'is-on': hoverCol === c, 'is-mark': c % 6 === 0 || c === 23 }"
+        >{{ c === 23 ? 'ahora' : horaDe(h.inicio) }}</span>
       </div>
+
       <div />
     </div>
 
     <Transition name="tip">
       <div v-if="tip" class="mx__tip" :style="{ left: `${tip.x}px`, top: `${tip.y}px` }">
-        <div class="eyebrow">{{ tip.fecha }}</div>
+        <div class="eyebrow">{{ tip.rango }}</div>
         <div class="mx__tip-name">{{ tip.nombre }}</div>
+
         <div class="mx__tip-row">
-          <span class="font-display tabular mx__tip-pct">{{ tip.uptime }}<small>%</small></span>
-          <span class="text-muted">{{ tip.caido }}</span>
+          <span v-if="tip.pct === null" class="mx__tip-pct is-none">Sin medición</span>
+          <span v-else class="font-display tabular mx__tip-pct">{{ tip.pct.toFixed(1) }}<small>%</small></span>
+          <span class="text-muted">{{ tip.detalle }}</span>
         </div>
       </div>
     </Transition>
@@ -74,65 +87,75 @@
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue'
-import { historialUptime } from '@/data/history'
+  import type { Dispositivo } from '@/api/dispositivos'
+  import { ref } from 'vue'
 
-const emit = defineEmits<{ hover: [dispositivo: string | null] }>()
+  interface Hora { inicio: string, pct: number | null, medidas: number, indeterminadas: number }
+  interface Fila { dispositivo: Dispositivo, horas: Hora[], promedio: number | null }
 
-const dias = 30
-const filas = historialUptime(dias)
-const escala = [0, 1, 2, 3, 4]
-const tonoEstado = { online: 'ok', warning: 'warn', offline: 'crit' } as const
+  const props = defineProps<{ filas: Fila[] }>()
+  const emit = defineEmits<{ hover: [dispositivo: string | null] }>()
 
-/** 4 = día perfecto; 0 = día muy malo. */
-function nivel (u: number) {
-  if (u >= 99.99) return 4
-  if (u >= 99.5) return 3
-  if (u >= 98) return 2
-  if (u >= 90) return 1
-  return 0
-}
+  const escala = [0, 1, 2, 3, 4]
+  const tonoEstado = { online: 'ok', warning: 'warn', offline: 'crit', desconocido: 'info' } as const
 
-const fechaLarga = (d: Date) => d.toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' })
-
-const hoverRow = ref<number | null>(null)
-const hoverCol = ref<number | null>(null)
-const tip = ref<{ x: number, y: number, fecha: string, nombre: string, uptime: string, caido: string } | null>(null)
-
-function enterRow (r: number) {
-  hoverRow.value = r
-  hoverCol.value = null
-  tip.value = null
-  emit('hover', filas[r]!.dispositivo.nombre)
-}
-
-function enterCell (r: number, c: number, e: Event) {
-  hoverRow.value = r
-  hoverCol.value = c
-  const fila = filas[r]!
-  const d = fila.dias[c]!
-  const cell = e.currentTarget as HTMLElement
-  const host = cell.closest('.mx') as HTMLElement
-  const cr = cell.getBoundingClientRect()
-  const hr = host.getBoundingClientRect()
-  const min = d.minutosCaido
-  tip.value = {
-    x: Math.min(hr.width - 190, Math.max(10, cr.left - hr.left + cr.width / 2 - 90)),
-    y: cr.top - hr.top - 12,
-    fecha: c === dias - 1 ? 'Hoy, hasta ahora' : fechaLarga(d.fecha),
-    nombre: fila.dispositivo.nombre,
-    uptime: d.uptime.toFixed(2),
-    caido: min === 0 ? 'sin cortes' : min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min caído` : `${min} min caído`,
+  /** 4 = hora perfecta; 0 = hora muy mala; 'none' = sin medición. */
+  function nivel (u: number | null) {
+    if (u === null) return 'none'
+    if (u >= 99.99) return 4
+    if (u >= 99.5) return 3
+    if (u >= 98) return 2
+    if (u >= 90) return 1
+    return 0
   }
-  emit('hover', fila.dispositivo.nombre)
-}
 
-function clear () {
-  hoverRow.value = null
-  hoverCol.value = null
-  tip.value = null
-  emit('hover', null)
-}
+  const horaDe = (iso: string) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit', hour12: false })
+  function rango (iso: string) {
+    const a = new Date(iso)
+    const b = new Date(a.getTime() + 3600 * 1000)
+    const f = (d: Date) => d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: false })
+    return `${f(a)}–${f(b)}`
+  }
+
+  const hoverRow = ref<number | null>(null)
+  const hoverCol = ref<number | null>(null)
+  const tip = ref<{ x: number, y: number, rango: string, nombre: string, pct: number | null, detalle: string } | null>(null)
+
+  function enterRow (r: number) {
+    hoverRow.value = r
+    hoverCol.value = null
+    tip.value = null
+    emit('hover', props.filas[r]!.dispositivo.nombre)
+  }
+
+  function enterCell (r: number, c: number, e: Event) {
+    hoverRow.value = r
+    hoverCol.value = c
+    const fila = props.filas[r]!
+    const h = fila.horas[c]!
+    const cell = e.currentTarget as HTMLElement
+    const host = cell.closest('.mx') as HTMLElement
+    const cr = cell.getBoundingClientRect()
+    const hr = host.getBoundingClientRect()
+    const partes = [`${h.medidas} medidas`]
+    if (h.indeterminadas) partes.push(`${h.indeterminadas} indeterminadas`)
+    tip.value = {
+      x: Math.min(hr.width - 190, Math.max(10, cr.left - hr.left + cr.width / 2 - 90)),
+      y: cr.top - hr.top - 12,
+      rango: c === 23 ? `${rango(h.inicio)} · en curso` : rango(h.inicio),
+      nombre: fila.dispositivo.nombre,
+      pct: h.pct,
+      detalle: h.medidas || h.indeterminadas ? partes.join(' · ') : 'sin muestras',
+    }
+    emit('hover', fila.dispositivo.nombre)
+  }
+
+  function clear () {
+    hoverRow.value = null
+    hoverCol.value = null
+    tip.value = null
+    emit('hover', null)
+  }
 </script>
 
 <style scoped>
@@ -260,6 +283,12 @@ function clear () {
 .t-2 { background: rgba(230, 162, 60, 0.55); }
 .t-1 { background: rgba(255, 93, 115, 0.55); }
 .t-0 { background: var(--crit); }
+.t-none { background: rgba(243, 239, 230, 0.06); }
+
+.mx__tip-pct.is-none {
+  font-size: 14px;
+  color: var(--fg-3);
+}
 
 .mx__cell.is-col {
   filter: brightness(1.35);
@@ -293,7 +322,7 @@ function clear () {
 
 .mx__axis {
   display: grid;
-  grid-template-columns: repeat(30, 1fr);
+  grid-template-columns: repeat(24, 1fr);
   gap: 3px;
   margin-top: 6px;
   font-size: 9.5px;
@@ -394,11 +423,11 @@ function clear () {
 
   /* En el teléfono: las últimas dos semanas, con cuadros que se pueden tocar. */
   .mx__cells {
-    grid-template-columns: repeat(15, 1fr);
+    grid-template-columns: repeat(12, 1fr);
     gap: 4px;
   }
 
-  .mx__cell:nth-child(-n + 15) {
+  .mx__cell:nth-child(-n + 12) {
     display: none;
   }
 

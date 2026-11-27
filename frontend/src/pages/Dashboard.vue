@@ -1,201 +1,282 @@
 <template>
   <AppFrame>
-    <!-- ───────── Titular: el estado de la red dicho como lo diría una persona ───────── -->
+    <!-- ───────── 01 · Titular: el estado real de la red dicho como persona ───────── -->
     <header class="hero-head rise">
       <div>
         <div class="eyebrow mb-3">
-          <span :key="lastPoll" class="poll-dot" />
-          01 · {{ saludo }} · {{ fechaHoy }} · actualizado hace <span class="tabular">{{ secondsSincePoll }}</span> s
+          <span v-if="t.actualizado.value" :key="t.actualizado.value" class="poll-dot" />
+          01 · {{ saludo }} · {{ fechaHoy }}
+          <template v-if="t.actualizado.value"> · actualizado {{ hace(new Date(t.actualizado.value).toISOString(), ahora) }}</template>
         </div>
+
         <h1 class="headline">
-          <!-- El titular se escribe palabra por palabra: nada aparece porque sí. -->
-          <span class="headline__main" :aria-label="titular.main">
-            <span v-for="(w, i) in titular.main.split(' ')" :key="`m${i}${w}`" aria-hidden="true" class="w" :style="{ '--i': i }">{{ w }}</span>
+          <span :aria-label="titular.main" class="headline__main">
+            <span
+              v-for="(w, i) in titular.main.split(' ')"
+              :key="`m${i}${w}`"
+              aria-hidden="true"
+              class="w"
+              :style="{ '--i': i }"
+            >{{ w }}</span>
           </span>
-          <span class="headline__aside font-serif" :aria-label="titular.aside">
-            <span v-for="(w, i) in titular.aside.split(' ')" :key="`a${i}${w}`" aria-hidden="true" class="w" :style="{ '--i': i + 3 }">{{ w }}</span>
+
+          <span :aria-label="titular.aside" class="headline__aside font-serif">
+            <span
+              v-for="(w, i) in titular.aside.split(' ')"
+              :key="`a${i}${w}`"
+              aria-hidden="true"
+              class="w"
+              :style="{ '--i': i + 3 }"
+            >{{ w }}</span>
           </span>
         </h1>
       </div>
-      <SegmentedControl v-model="periodo" :options="periodos" />
+
+      <SegmentedControl v-if="t.estado.value === 'listo' && hayEquipos" v-model="periodo" :options="periodos" />
     </header>
 
-    <!-- ───────── 02 · Pulso de tráfico ───────── -->
-    <PulseStrip class="rise" style="--i: 1" />
+    <!-- Una actualización falló: se conserva lo último bueno y se avisa. -->
+    <p v-if="t.errorRefresco.value" class="note is-warn refresh-warn">
+      <v-icon icon="mdi-sync-alert" size="15" />
+      No pudimos actualizar: {{ t.errorRefresco.value }} Mostramos los últimos datos recibidos.
+    </p>
 
-    <!-- ───────── 03 · Escena principal: topología + signos vitales ───────── -->
-    <section id="topologia" ref="stageRef" class="stage rise" style="--i: 2">
-      <div class="stage__map lit">
-        <div class="stage__map-head">
-          <div>
-            <div class="eyebrow mb-2">03 · Topología</div>
-            <div class="panel-title">Así está conectada tu red</div>
-            <div class="text-muted text-caption">
-              <span class="hint-mouse">Señala un equipo para ver su ruta a Internet; clic para acercarte.</span>
-              <span class="hint-touch">Toca un equipo para acercarte y ver su ruta.</span>
+    <!-- Cargando -->
+    <div v-if="t.estado.value === 'cargando'" class="skeleton" style="padding: 0;">
+      <span v-for="i in 4" :key="i" class="skeleton__row" :style="{ '--i': i, height: i === 1 ? '220px' : '140px' }" />
+    </div>
+
+    <!-- Error de carga inicial -->
+    <v-card v-else-if="t.estado.value === 'error'" class="state">
+      <v-icon class="state__icon is-crit" icon="mdi-cloud-alert-outline" size="28" />
+      <div class="state__title">No pudimos cargar el tablero.</div>
+      <p class="state__text">{{ t.error.value }}</p>
+      <v-btn class="btn-ghost" @click="t.reintentar()">Reintentar</v-btn>
+    </v-card>
+
+    <!-- Sin equipos -->
+    <v-card v-else-if="!hayEquipos" class="state">
+      <v-icon class="state__icon" icon="mdi-router-network" size="28" />
+      <div class="state__title">Todavía no hay equipos que vigilar.</div>
+      <p class="state__text">El tablero se llena con el inventario y las muestras del sondeo. Empieza agregando equipos.</p>
+      <v-btn class="btn-ghost" to="/dispositivos">Ir a Dispositivos</v-btn>
+    </v-card>
+
+    <template v-else>
+      <!-- ───────── 02 · Disponibilidad medida ───────── -->
+      <section class="trends">
+        <TrendChart
+          v-if="serieActual.values.length >= 2"
+          class="rise"
+          color="#3DCF8E"
+          eyebrow="02 · Disponibilidad medida"
+          :labels="serieActual.labels"
+          :periodo-label="periodoLabel"
+          style="--i: 1"
+          titulo="Equipos que respondieron al sondeo"
+          :values="serieActual.values"
+        />
+
+        <v-card v-else class="state rise" style="--i: 1">
+          <div class="eyebrow">02 · Disponibilidad medida</div>
+          <div class="state__title">Aún no hay suficientes mediciones.</div>
+
+          <p class="state__text">
+            La gráfica necesita muestras del sondeo en al menos dos intervalos ({{ periodoLabel.toLowerCase() }}).
+            Si el monitoreo periódico está desactivado en el servidor, aquí no habrá datos.
+          </p>
+        </v-card>
+
+        <v-card class="state rise unmeasured" style="--i: 2">
+          <div class="eyebrow">Carga</div>
+          <div class="state__title">CPU y memoria aún no se miden.</div>
+
+          <p class="state__text">
+            El servidor todavía no recolecta estas métricas. La gráfica aparecerá cuando exista la recolección por RESTCONF.
+          </p>
+        </v-card>
+      </section>
+
+      <!-- ───────── 03 · Equipos + signos vitales ───────── -->
+      <section id="topologia" ref="stageRef" class="stage rise" style="--i: 3">
+        <div class="stage__map lit">
+          <div class="stage__map-head">
+            <div>
+              <div class="eyebrow mb-2">03 · Equipos</div>
+              <div class="panel-title">Así está tu red ahora</div>
+
+              <div class="text-muted text-caption">
+                <span class="hint-mouse">Señala un equipo para ver su ficha; clic para fijarla.</span>
+                <span class="hint-touch">Toca un equipo para ver su ficha.</span>
+              </div>
             </div>
           </div>
-          <div class="legend">
-            <span><i class="lg lg--router" />Router</span>
-            <span><i class="lg lg--switch" />Switch</span>
-            <span><i class="lg lg--server" />Servidor</span>
-          </div>
-        </div>
-        <NetworkTopology :devices="devices" :focus="located" :highlight="linked" @hover="onMapHover" />
-      </div>
 
-      <aside class="vitals">
-        <div class="vital vital--hero lit">
-          <div class="eyebrow">Disponibilidad · {{ periodoLabel }}</div>
-          <div class="vital__big font-display tabular">
-            <RollingNumber :decimals="1" :value="dispActual" /><span class="vital__unit">%</span>
-          </div>
-          <div class="cells" :aria-label="`${enLinea} de ${totalDispositivos} equipos en línea`">
-            <span
-              v-for="(d, i) in dispositivosOrdenados"
-              :key="d.id"
-              class="cell"
-              :class="[`cell--${tone[d.estado]}`, { 'is-linked': linked === d.nombre, 'is-dim': linked && linked !== d.nombre }]"
-              :style="{ '--i': i }"
-              :title="`${d.nombre} · ${estadoLabel[d.estado]}`"
-              @mouseenter="linked = d.nombre"
-              @mouseleave="linked = null"
-            />
-          </div>
-          <div class="cells-legend">
-            <span><i class="dot dot--ok" />{{ enLinea }} en línea</span>
-            <span><i class="dot dot--warn" />{{ advertencias }} al límite</span>
-            <span><i class="dot dot--crit" />{{ caidos }} caído</span>
-          </div>
+          <MapaEquipos
+            :dispositivos="t.dispositivos.value"
+            :focus="located"
+            :highlight="linked"
+            :muestras="t.muestras.value"
+            @hover="linked = $event"
+          />
         </div>
 
-        <div class="vital-grid">
-          <router-link class="vital vital--link lit" to="/alertas">
-            <div class="eyebrow">Alertas activas</div>
-            <div class="vital__mid font-display tabular" :class="{ 'is-crit': alertasActivas > 0 }"><RollingNumber :value="alertasActivas" /></div>
-            <div class="vital__note">{{ alertasCriticas }} críticas</div>
-          </router-link>
-          <router-link class="vital vital--link lit" to="/dispositivos">
-            <div class="eyebrow">CPU promedio</div>
-            <div class="vital__mid font-display tabular"><RollingNumber :decimals="1" :value="cpuPromedio" /><small>%</small></div>
-            <div class="vital__note">pico {{ cpuPico }}% en {{ cpuPicoEquipo }}</div>
-          </router-link>
-        </div>
-      </aside>
-    </section>
+        <aside class="vitals">
+          <div class="vital vital--hero lit">
+            <div class="eyebrow">Disponibilidad · últimas 24 horas</div>
 
-    <!-- ───────── 04 · Incidente en curso + 05 · Bitácora ───────── -->
-    <section class="ops">
-      <IncidentSpotlight class="rise" style="--i: 3" @hover="linked = $event" @locate="locate" />
-      <LiveLog class="rise" :devices="devices" style="--i: 4" @hover="linked = $event" />
-    </section>
-
-    <!-- ───────── 06 · Tendencias ───────── -->
-    <div class="section-label eyebrow">06 · Tendencias</div>
-    <section class="trends">
-      <TrendChart
-        class="rise"
-        color="#3DCF8E"
-        eyebrow="Disponibilidad"
-        :labels="etiquetas[periodo]"
-        :periodo-label="periodoLabel"
-        :referencia="{ valor: 90, etiqueta: 'Objetivo', resumen: 'Bajo el objetivo' }"
-        style="--i: 2"
-        titulo="Disponibilidad general"
-        :values="datasetDisponibilidad[periodo]"
-      />
-      <TrendChart
-        class="rise"
-        color="#9EB6FF"
-        eyebrow="Carga"
-        :labels="etiquetas[periodo]"
-        :mejor-alto="false"
-        :periodo-label="periodoLabel"
-        :referencia="{ valor: 80, etiqueta: 'Umbral', resumen: 'Sobre el umbral' }"
-        style="--i: 3"
-        titulo="CPU promedio de la red"
-        :values="cpuSerie"
-      />
-    </section>
-
-    <!-- ───────── 07 · Disponibilidad de 30 días ───────── -->
-    <UptimeMatrix class="rise" style="--i: 5" @hover="linked = $event" />
-
-    <!-- ───────── 08 · Lo que pide atención + inventario rápido ───────── -->
-    <div class="section-label eyebrow">08 · Atención e inventario</div>
-    <section class="lists">
-      <v-card class="list-card rise" style="--i: 4">
-        <div class="panel-head">
-          <div>
-            <div class="panel-title">Pide tu atención</div>
-            <div class="text-muted text-caption">Alertas abiertas, de la más grave a la menos.</div>
-          </div>
-          <router-link class="link-arrow" to="/alertas">Ver todas <v-icon icon="mdi-arrow-right" size="14" /></router-link>
-        </div>
-
-        <router-link
-          v-for="a in alertasAbiertas"
-          :key="a.id"
-          class="row"
-          :class="{ 'is-linked': linked === a.dispositivo }"
-          to="/alertas"
-          @mouseenter="linked = a.dispositivo"
-          @mouseleave="linked = null"
-        >
-          <span class="row__sev" :class="`row__sev--${sevTone[a.severidad]}`" />
-          <div class="row__body">
-            <div class="row__title">
-              <span>{{ a.dispositivo }}</span>
-              <span class="pill pill--plain" :class="`pill--${sevTone[a.severidad]}`">{{ a.tipo }}</span>
+            <div v-if="disp24.pct !== null" class="vital__big font-display tabular">
+              <RollingNumber :decimals="1" :value="disp24.pct" /><span class="vital__unit">%</span>
             </div>
-            <div class="row__desc">{{ a.descripcion }}</div>
+
+            <div v-else class="vital__big vital__big--none font-display">Sin medir</div>
+
+            <div class="vital__note vital__note--under">
+              {{ disp24.medidas ? `${disp24.medidas.toLocaleString('es-MX')} muestras medidas` : 'El sondeo no ha registrado muestras' }}
+            </div>
+
+            <div :aria-label="`${t.conteo.value.online} de ${t.dispositivos.value.length} equipos en línea`" class="cells">
+              <span
+                v-for="(d, i) in ordenados"
+                :key="d.id"
+                class="cell"
+                :class="[`cell--${estadoInfo[d.estado].tono}`, { 'is-linked': linked === d.nombre, 'is-dim': linked && linked !== d.nombre }]"
+                :style="{ '--i': i }"
+                :title="`${d.nombre} · ${estadoInfo[d.estado].label}`"
+                @mouseenter="linked = d.nombre"
+                @mouseleave="linked = null"
+              />
+            </div>
+
+            <div class="cells-legend">
+              <span><i class="dot dot--ok" />{{ t.conteo.value.online }} en línea</span>
+              <span v-if="t.conteo.value.warning"><i class="dot dot--warn" />{{ t.conteo.value.warning }} advertencia</span>
+              <span v-if="t.conteo.value.offline"><i class="dot dot--crit" />{{ t.conteo.value.offline }} {{ t.conteo.value.offline === 1 ? 'caído' : 'caídos' }}</span>
+              <span v-if="t.conteo.value.desconocido"><i class="dot" />{{ t.conteo.value.desconocido }} sin medición</span>
+            </div>
           </div>
-          <div class="row__time font-mono">{{ hace(a.inicio) }}</div>
-          <v-icon class="row__go" icon="mdi-arrow-right" size="16" />
-        </router-link>
 
-        <div v-if="!alertasAbiertas.length" class="empty">
-          <span class="font-serif">Nada pendiente.</span>
-          <span class="text-muted">Disfruta el silencio.</span>
-        </div>
-      </v-card>
+          <div class="vital-grid">
+            <router-link class="vital vital--link lit" to="/alertas">
+              <div class="eyebrow">Alertas activas</div>
+              <div class="vital__mid font-display tabular" :class="{ 'is-crit': criticas > 0 }"><RollingNumber :value="t.alertasActivas.value.length" /></div>
+              <div class="vital__note">{{ criticas }} {{ criticas === 1 ? 'crítica' : 'críticas' }}</div>
+            </router-link>
 
-      <v-card class="list-card rise" style="--i: 5">
-        <div class="panel-head">
-          <div>
-            <div class="panel-title">Equipos</div>
-            <div class="text-muted text-caption">Ordenados por carga de CPU.</div>
+            <router-link class="vital vital--link lit" to="/tickets">
+              <div class="eyebrow">Tickets abiertos</div>
+              <div class="vital__mid font-display tabular"><RollingNumber :value="t.tickets.value.length" /></div>
+              <div class="vital__note">{{ sinAsignar }} sin asignar</div>
+            </router-link>
           </div>
-          <router-link class="link-arrow" to="/dispositivos">Inventario <v-icon icon="mdi-arrow-right" size="14" /></router-link>
-        </div>
+        </aside>
+      </section>
 
-        <TransitionGroup class="dev-list" name="dev" tag="div">
-          <div
-            v-for="d in dispositivosPorCarga"
-            :key="d.id"
-            class="dev"
-            :class="{ 'is-linked': linked === d.nombre }"
-            @mouseenter="linked = d.nombre"
+      <!-- ───────── 04 · Incidente + 05 · Actividad ───────── -->
+      <section class="ops">
+        <IncidentSpotlight
+          :alertas="t.alertasActivas.value"
+          class="rise"
+          :dispositivos="t.dispositivos.value"
+          style="--i: 4"
+          @hover="linked = $event"
+          @locate="locate"
+        />
+
+        <LiveLog
+          :actualizado="t.actualizado.value"
+          class="rise"
+          :eventos="t.actividad.value"
+          :intervalo="t.intervalo"
+          style="--i: 5"
+          :ultima-muestra="t.ultimaMuestra.value?.sampledAt ?? null"
+          @hover="linked = $event"
+        />
+      </section>
+
+      <!-- ───────── 06 · Disponibilidad por hora ───────── -->
+      <UptimeMatrix class="rise" :filas="t.matriz.value" style="--i: 6" @hover="linked = $event" />
+
+      <!-- ───────── 07 · Atención e inventario ───────── -->
+      <div class="section-label eyebrow">07 · Atención e inventario</div>
+
+      <section class="lists">
+        <v-card class="list-card rise" style="--i: 7">
+          <div class="panel-head">
+            <div>
+              <div class="panel-title">Pide tu atención</div>
+              <div class="text-muted text-caption">Alertas abiertas, de la más grave a la menos.</div>
+            </div>
+
+            <router-link class="link-arrow" to="/alertas">Ver todas <v-icon icon="mdi-arrow-right" size="14" /></router-link>
+          </div>
+
+          <router-link
+            v-for="a in t.alertasActivas.value.slice(0, 6)"
+            :key="a.id"
+            class="row"
+            :class="{ 'is-linked': linked === a.dispositivo }"
+            to="/alertas"
+            @mouseenter="linked = a.dispositivo"
             @mouseleave="linked = null"
           >
-          <span class="dot" :class="`dot--${tone[d.estado]}`" />
-          <div class="dev__name">
-            <div>{{ d.nombre }}</div>
-            <div class="font-mono text-faint">{{ d.ip }}</div>
-          </div>
-          <div class="dev__load">
-            <div class="meter">
-              <span :class="`meter--${d.estado === 'offline' ? 'none' : d.cpu >= 85 ? 'crit' : d.cpu >= 70 ? 'warn' : 'ok'}`" :style="{ width: `${d.estado === 'offline' ? 0 : d.cpu}%` }" />
+            <span class="row__sev" :class="`row__sev--${severidadInfo[a.severidad].tono}`" />
+
+            <div class="row__body">
+              <div class="row__title">
+                <span>{{ a.dispositivo }}</span>
+                <span class="pill pill--plain" :class="`pill--${severidadInfo[a.severidad].tono}`">{{ severidadInfo[a.severidad].label }}</span>
+              </div>
+
+              <div class="row__desc">{{ tipoAlerta(a.tipo) }}</div>
             </div>
-            <span class="font-mono tabular dev__pct">
-              <template v-if="d.estado === 'offline'">—</template>
-              <template v-else><RollingNumber :value="d.cpu" />%</template>
-            </span>
+
+            <div class="row__time font-mono">{{ hace(a.inicio, ahora) }}</div>
+            <v-icon class="row__go" icon="mdi-arrow-right" size="16" />
+          </router-link>
+
+          <div v-if="t.alertasActivas.value.length === 0" class="empty">
+            <span class="font-serif">Nada pendiente.</span>
+            <span class="text-muted">No hay alertas abiertas.</span>
           </div>
+        </v-card>
+
+        <v-card class="list-card rise" style="--i: 8">
+          <div class="panel-head">
+            <div>
+              <div class="panel-title">Equipos</div>
+              <div class="text-muted text-caption">Primero los que no están bien.</div>
+            </div>
+
+            <router-link class="link-arrow" to="/dispositivos">Inventario <v-icon icon="mdi-arrow-right" size="14" /></router-link>
           </div>
-        </TransitionGroup>
-      </v-card>
-    </section>
+
+          <TransitionGroup class="dev-list" name="dev" tag="div">
+            <router-link
+              v-for="d in ordenados.slice(0, 8)"
+              :key="d.id"
+              class="dev"
+              :class="{ 'is-linked': linked === d.nombre }"
+              :to="`/dispositivos/${d.id}`"
+              @mouseenter="linked = d.nombre"
+              @mouseleave="linked = null"
+            >
+              <span class="dot" :class="`dot--${estadoInfo[d.estado].tono}`" />
+
+              <div class="dev__name">
+                <div>{{ d.nombre }}</div>
+                <div class="font-mono text-faint">{{ d.ip }}</div>
+              </div>
+
+              <div class="dev__obs">
+                <span class="pill" :class="`pill--${estadoInfo[d.estado].tono}`">{{ estadoInfo[d.estado].label }}</span>
+                <span class="text-faint">{{ ultimaDe(d.id) }}</span>
+              </div>
+            </router-link>
+          </TransitionGroup>
+        </v-card>
+      </section>
+    </template>
 
     <!-- Firma -->
     <footer class="signature">
@@ -204,151 +285,134 @@
       <span class="signature__sep" />
       <span class="font-serif signature__line">Hecho con calma y criterio.</span>
       <v-spacer />
-      <span class="font-mono text-faint">v1.0 · Fase 1 · sondeo cada 4 s</span>
+      <span class="font-mono text-faint">se actualiza cada {{ Math.round(t.intervalo / 1000) }} s</span>
     </footer>
   </AppFrame>
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, onMounted, ref } from 'vue'
+  import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
   import { useRoute } from 'vue-router'
-import AppFrame from '@/components/AppFrame.vue'
-import IncidentSpotlight from '@/components/dashboard/IncidentSpotlight.vue'
-import LiveLog from '@/components/dashboard/LiveLog.vue'
-import PulseStrip from '@/components/dashboard/PulseStrip.vue'
-import TrendChart from '@/components/dashboard/TrendChart.vue'
-import UptimeMatrix from '@/components/dashboard/UptimeMatrix.vue'
-import NetworkTopology from '@/components/NetworkTopology.vue'
-import PulseMark from '@/components/PulseMark.vue'
-import SegmentedControl from '@/components/SegmentedControl.vue'
-import RollingNumber from '@/components/RollingNumber.vue'
-import { useLiveNetwork } from '@/composables/useLiveNetwork'
-import { scrollToElement } from '@/composables/useSmoothScroll'
-import { alertas } from '@/data/mock'
+  import { severidadInfo, tipoAlerta } from '@/api/alertas'
+  import { type EstadoDispositivo, estadoInfo } from '@/api/dispositivos'
+  import AppFrame from '@/components/AppFrame.vue'
+  import IncidentSpotlight from '@/components/dashboard/IncidentSpotlight.vue'
+  import LiveLog from '@/components/dashboard/LiveLog.vue'
+  import MapaEquipos from '@/components/dashboard/MapaEquipos.vue'
+  import TrendChart from '@/components/dashboard/TrendChart.vue'
+  import UptimeMatrix from '@/components/dashboard/UptimeMatrix.vue'
+  import PulseMark from '@/components/PulseMark.vue'
+  import RollingNumber from '@/components/RollingNumber.vue'
+  import SegmentedControl from '@/components/SegmentedControl.vue'
+  import { scrollToElement } from '@/composables/useSmoothScroll'
+  import { useTablero } from '@/composables/useTablero'
+  import { hace } from '@/lib/tiempo'
 
-
-type Periodo = 'dia' | 'semana' | 'mes'
-const periodo = ref<Periodo>('dia')
-const periodos: { label: string, value: Periodo }[] = [
-  { label: 'Día', value: 'dia' },
-  { label: 'Semana', value: 'semana' },
-  { label: 'Mes', value: 'mes' },
-]
-const periodoLabel = computed(() => ({ dia: 'Últimas 24 horas', semana: 'Últimos 7 días', mes: 'Últimos 30 días' })[periodo.value])
-
-const { devices, lastPoll, secondsSincePoll, cpuPromedio } = useLiveNetwork()
-const dispositivos = devices
-
-/* Hover enlazado: lo que señalas en una lista se ilumina en el mapa, y al revés. */
-const linked = ref<string | null>(null)
-
-/* "Ver en el mapa": baja a la topología y deja fijo el equipo del incidente. */
-const located = ref<string | null>(null)
-const stageRef = ref<HTMLElement>()
+  const t = useTablero()
   const route = useRoute()
 
-  onMounted(() => {
-    if (route.hash === '#topologia' && stageRef.value) {
+  /* Reloj para los "hace X" */
+  const ahora = ref(Date.now())
+  let reloj: number | undefined
+  onMounted(() => (reloj = window.setInterval(() => (ahora.value = Date.now()), 5000)))
+  onBeforeUnmount(() => clearInterval(reloj))
+
+  /* Saludo */
+  const hora = new Date().getHours()
+  const saludo = hora < 12 ? 'Buenos días' : (hora < 19 ? 'Buenas tardes' : 'Buenas noches')
+  const fechaHoy = new Date().toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })
+
+  const hayEquipos = computed(() => t.dispositivos.value.length > 0)
+
+  /* El titular sale del estado real de la red */
+  const plural = (n: number, s: string, p: string) => `${n} ${n === 1 ? s : p}`
+  const titular = computed(() => {
+    if (t.estado.value !== 'listo') {
+      return { main: 'Revisando la red.', aside: 'Un momento.' }
+    }
+    if (!hayEquipos.value) {
+      return { main: 'Aún no hay red.', aside: 'Agrega tu primer equipo.' }
+    }
+    const c = t.conteo.value
+    const partes: string[] = []
+    if (c.offline) {
+      partes.push(plural(c.offline, 'equipo no responde', 'equipos no responden'))
+    }
+    if (c.warning) {
+      partes.push(plural(c.warning, 'tiene advertencia', 'tienen advertencia'))
+    }
+    if (partes.length > 0) {
+      return { main: 'La red respira.', aside: `Pero ${partes.join(' y ')}.` }
+    }
+    if (c.desconocido === t.dispositivos.value.length) {
+      return { main: 'Sin medición todavía.', aside: 'El sondeo aún no registra estos equipos.' }
+    }
+    if (c.desconocido) {
+      return { main: 'Todo en calma.', aside: `Aunque ${plural(c.desconocido, 'equipo sigue', 'equipos siguen')} sin medición.` }
+    }
+    return { main: 'Todo en calma.', aside: 'Todos los equipos responden.' }
+  })
+
+  /* Periodo de la gráfica de disponibilidad (solo hay 24 h de muestras) */
+  type Periodo = '1h' | '6h' | '24h'
+  const periodo = ref<Periodo>('6h')
+  const periodos: { label: string, value: Periodo }[] = [
+    { label: '1 h', value: '1h' },
+    { label: '6 h', value: '6h' },
+    { label: '24 h', value: '24h' },
+  ]
+  const periodoLabel = computed(() => ({ '1h': 'Última hora', '6h': 'Últimas 6 horas', '24h': 'Últimas 24 horas' })[periodo.value])
+  const ventanas: Record<Periodo, number> = { '1h': 3600e3, '6h': 6 * 3600e3, '24h': 24 * 3600e3 }
+
+  // Dependen de las muestras: se recalculan en cada actualización del tablero.
+  const serieActual = computed(() => {
+    void t.muestras.value
+    return t.serie(ventanas[periodo.value], 12)
+  })
+  const disp24 = computed(() => {
+    void t.muestras.value
+    return t.disponibilidad(Date.now() - 24 * 3600e3)
+  })
+
+  const orden: Record<EstadoDispositivo, number> = { offline: 0, warning: 1, desconocido: 2, online: 3 }
+  // Copia + sort: el tsconfig del proyecto aún no incluye ES2023 (toSorted).
+  // eslint-disable-next-line unicorn/no-array-sort
+  const ordenados = computed(() => [...t.dispositivos.value].sort((a, b) => orden[a.estado] - orden[b.estado] || a.nombre.localeCompare(b.nombre)))
+
+  const criticas = computed(() => t.alertasActivas.value.filter(a => a.severidad === 'critica').length)
+  const sinAsignar = computed(() => t.tickets.value.filter(x => x.asignadoA === null).length)
+
+  function ultimaDe (id: number) {
+    const m = t.muestras.value[id]?.at(-1)
+    return m ? hace(m.sampledAt, ahora.value) : 'sin muestras'
+  }
+
+  /* Hover enlazado y "Ver en el mapa" */
+  const linked = ref<string | null>(null)
+  const located = ref<string | null>(null)
+  const stageRef = ref<HTMLElement>()
+
+  function locate (nombre: string) {
+    located.value = null
+    nextTick(() => (located.value = nombre))
+    if (stageRef.value) {
       scrollToElement(stageRef.value)
     }
-  })
-function locate (nombre: string) {
-  // Se reinicia para que "Ver en el mapa" funcione aunque sea el mismo equipo.
-  located.value = null
-  nextTick(() => (located.value = nombre))
-  if (stageRef.value) scrollToElement(stageRef.value)
-}
-
-function onMapHover (id: string | null) {
-  linked.value = id
-}
-
-/* Bienvenida: la hora del día y la fecha, dichas como persona. */
-const hora = new Date().getHours()
-const saludo = hora < 12 ? 'Buenos días' : hora < 19 ? 'Buenas tardes' : 'Buenas noches'
-const fechaHoy = new Date().toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })
-
-const tone = { online: 'ok', warning: 'warn', offline: 'crit' } as const
-const sevTone = { critica: 'crit', advertencia: 'warn', info: 'info' } as const
-const estadoLabel = { online: 'En línea', warning: 'Advertencia', offline: 'Caído' } as const
-
-/* Métricas */
-const totalDispositivos = computed(() => dispositivos.length)
-const enLinea = computed(() => dispositivos.filter(d => d.estado === 'online').length)
-const advertencias = computed(() => dispositivos.filter(d => d.estado === 'warning').length)
-const caidos = computed(() => dispositivos.filter(d => d.estado === 'offline').length)
-const alertasActivas = computed(() => alertas.filter(a => a.estado === 'abierta').length)
-const alertasCriticas = computed(() => alertas.filter(a => a.estado === 'abierta' && a.severidad === 'critica').length)
-
-const orden = { offline: 0, warning: 1, online: 2 } as const
-const dispositivosOrdenados = computed(() => [...dispositivos].sort((a, b) => orden[b.estado] - orden[a.estado]))
-const dispositivosPorCarga = computed(() => [...dispositivos].sort((a, b) => {
-  if (a.estado === 'offline') return -1
-  if (b.estado === 'offline') return 1
-  return b.cpu - a.cpu
-}))
-
-const pico = computed(() => dispositivos.filter(d => d.estado !== 'offline').reduce((m, d) => (d.cpu > m.cpu ? d : m)))
-const cpuPico = computed(() => pico.value.cpu)
-const cpuPicoEquipo = computed(() => pico.value.nombre)
-
-const sevOrden = { critica: 0, advertencia: 1, info: 2 } as const
-const alertasAbiertas = computed(() =>
-  alertas.filter(a => a.estado === 'abierta').sort((a, b) => sevOrden[a.severidad] - sevOrden[b.severidad]),
-)
-
-/* El titular cambia según lo que pasa en la red. */
-const plural = (n: number, s: string, p: string) => `${n} ${n === 1 ? s : p}`
-const titular = computed(() => {
-  if (!caidos.value && !advertencias.value) {
-    return { main: 'Todo en calma.', aside: 'Los equipos contestan y nadie va forzado.' }
   }
-  const partes: string[] = []
-  if (caidos.value) partes.push(`${plural(caidos.value, 'equipo no contesta', 'equipos no contestan')}`)
-  if (advertencias.value) partes.push(`${plural(advertencias.value, 'va', 'van')} al límite`)
-  return { main: 'La red respira.', aside: `Pero ${partes.join(' y ')}.` }
-})
 
-/* Series */
-const etiquetas: Record<Periodo, string[]> = {
-  dia: ['00:00', '03:00', '06:00', '09:00', '12:00', '15:00', '18:00', '21:00', 'Ahora'],
-  semana: ['Vie', 'Sáb', 'Dom', 'Lun', 'Mar', 'Mié', 'Hoy'],
-  mes: ['S1', 'S2', 'S3', 'S4', 'Hoy'],
-}
-
-const datasetDisponibilidad: Record<Periodo, number[]> = {
-  dia: [96, 94, 68, 81, 92, 75, 88, 90, 92.4],
-  semana: [85, 88, 91, 90, 89, 93, 92.4],
-  mes: [90, 91, 89, 93, 92.4],
-}
-
-const datasetCpu: Record<Periodo, number[]> = {
-  dia: [15, 12, 62, 48, 38, 44, 55, 51, 47.2],
-  semana: [40, 36, 31, 50, 42, 60, 47.2],
-  mes: [35, 45, 52, 48, 47.2],
-}
-
-const dispActual = computed(() => datasetDisponibilidad[periodo.value].at(-1)!)
-
-// El último punto de CPU es el promedio en vivo: la gráfica respira con el sondeo.
-const cpuSerie = computed(() => {
-  const serie = [...datasetCpu[periodo.value]]
-  serie[serie.length - 1] = Math.round(cpuPromedio.value * 10) / 10
-  return serie
-})
-
-/* "hace 2 h 37 min" relativo al momento de los datos de ejemplo */
-const ahora = new Date(2026, 8, 29, 11, 47)
-function hace (fecha: string) {
-  const [d, h] = fecha.split(' ')
-  const [dd, mm, yy] = d!.split('/').map(Number)
-  const [hh, mi] = h!.split(':').map(Number)
-  const min = Math.max(0, Math.round((ahora.getTime() - new Date(yy!, mm! - 1, dd, hh, mi).getTime()) / 60_000))
-  if (min < 60) return `hace ${min} min`
-  const hrs = Math.floor(min / 60)
-  if (hrs < 24) return `hace ${hrs} h ${min % 60 ? `${min % 60} min` : ''}`.trim()
-  return `hace ${Math.floor(hrs / 24)} d`
-}
+  onMounted(() => {
+    if (route.hash !== '#topologia') {
+      return
+    }
+    // Espera a que el tablero termine de cargar para bajar a los equipos.
+    const esperar = window.setInterval(() => {
+      if (stageRef.value) {
+        scrollToElement(stageRef.value)
+        clearInterval(esperar)
+      }
+    }, 200)
+    window.setTimeout(() => clearInterval(esperar), 8000)
+  })
 </script>
 
 <style scoped>
@@ -590,11 +654,6 @@ function hace (fecha: string) {
   gap: 16px;
   margin-bottom: 16px;
 }
-
-
-
-
-
 
 /* ── Listas ── */
 .lists {
@@ -861,8 +920,6 @@ function hace (fecha: string) {
   vertical-align: baseline;
 }
 
-
-
 /* ── Titular por palabras ── */
 .headline__main,
 .headline__aside {
@@ -975,6 +1032,54 @@ function hace (fecha: string) {
   }
 
   .legend {
+    display: none;
+  }
+}
+/* ── Datos reales: estados y piezas sin medición ── */
+.refresh-warn {
+  margin: -10px 0 18px;
+}
+
+.trends {
+  grid-template-columns: 1.6fr 1fr;
+}
+
+.unmeasured {
+  justify-content: center;
+}
+
+.vital__big--none {
+  font-size: clamp(34px, 3.6vw, 48px) !important;
+  color: var(--fg-3) !important;
+  padding-bottom: 6px !important;
+}
+
+.vital__note--under {
+  margin: -14px 0 16px;
+}
+
+.cell--mute {
+  background: rgba(243, 239, 230, 0.16);
+}
+
+.dev {
+  text-decoration: none;
+  color: inherit;
+}
+
+.dev__obs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+
+@media (max-width: 960px) {
+  .trends {
+    grid-template-columns: 1fr;
+  }
+
+  .dev__obs .text-faint {
     display: none;
   }
 }

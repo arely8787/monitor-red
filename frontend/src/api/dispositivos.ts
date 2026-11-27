@@ -98,6 +98,9 @@ export const dispositivosApi = {
   probar: (id: number) => api<ResultadoConectividad>(`/api/dispositivos/${id}/conectividad`, { method: 'POST', timeout: 30_000 }),
 }
 
+/** El backend devuelve "—" en fabricante/modelo vacíos: se trata como vacío. */
+export const limpio = (v: string | null | undefined) => (!v || v.trim() === '—' ? '' : v)
+
 /* ───── Lenguaje compartido ───── */
 
 export const tipoLabel: Record<TipoDispositivo, string> = { router: 'Router', switch: 'Switch', servidor: 'Servidor' }

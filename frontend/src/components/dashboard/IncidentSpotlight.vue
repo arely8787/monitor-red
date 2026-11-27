@@ -1,8 +1,8 @@
 <template>
   <!--
-    Incidente en curso. Lo más grave, al frente y con reloj: cuánto lleva,
-    cuánto le queda al objetivo de respuesta y qué está afectando.
-    Las flechas (o ← →) recorren los demás incidentes abiertos.
+    Incidente en curso: la alerta abierta más grave (y más antigua), con el
+    tiempo real que lleva abierta y su ticket vinculado. Las flechas (o ← →)
+    recorren las demás alertas abiertas.
   -->
   <section
     class="inc lit"
@@ -10,18 +10,21 @@
     tabindex="0"
     @keydown.left.prevent="mover(-1)"
     @keydown.right.prevent="mover(1)"
-    @mouseenter="emit('hover', actual?.alerta.dispositivo ?? null)"
+    @mouseenter="emit('hover', actual?.dispositivo ?? null)"
     @mouseleave="emit('hover', null)"
   >
     <span class="inc__edge" />
 
     <header class="inc__top">
       <div class="eyebrow">04 · Incidente en curso</div>
-      <div v-if="lista.length > 1" class="inc__nav">
-        <span class="inc__count font-mono tabular">{{ String(indice + 1).padStart(2, '0') }} / {{ String(lista.length).padStart(2, '0') }}</span>
+
+      <div v-if="alertas.length > 1" class="inc__nav">
+        <span class="inc__count font-mono tabular">{{ String(indice + 1).padStart(2, '0') }} / {{ String(alertas.length).padStart(2, '0') }}</span>
+
         <button aria-label="Incidente anterior" class="inc__arrow" type="button" @click="mover(-1)">
           <v-icon icon="mdi-chevron-left" size="18" />
         </button>
+
         <button aria-label="Incidente siguiente" class="inc__arrow" type="button" @click="mover(1)">
           <v-icon icon="mdi-chevron-right" size="18" />
         </button>
@@ -30,68 +33,71 @@
 
     <div v-if="!actual" class="inc__calm">
       <span class="font-serif">Sin incidentes abiertos.</span>
-      <span class="text-muted">La red está haciendo su trabajo.</span>
+      <span class="text-muted">No hay alertas abiertas en este momento.</span>
     </div>
 
-    <Transition v-else :name="dir > 0 ? 'inc-next' : 'inc-prev'" mode="out-in">
-      <div :key="actual.alerta.id" class="inc__body">
+    <Transition v-else mode="out-in" :name="dir > 0 ? 'inc-next' : 'inc-prev'">
+      <div :key="actual.id" class="inc__body">
         <div class="inc__title-row">
-          <span class="pill" :class="`pill--${tono}`">{{ sevLabel[actual.alerta.severidad] }} · {{ actual.alerta.tipo }}</span>
+          <span class="pill" :class="`pill--${tono}`">{{ severidadInfo[actual.severidad].label }} · {{ tipoAlerta(actual.tipo) }}</span>
         </div>
 
-        <h3 class="inc__device font-display">{{ actual.alerta.dispositivo }}</h3>
-        <p class="inc__desc font-serif">{{ actual.alerta.descripcion }}.</p>
+        <h3 class="inc__device font-display">{{ actual.dispositivo }}</h3>
+        <p class="inc__desc font-serif">Abierta {{ hace(actual.inicio, ahora) }}.</p>
 
-        <!-- Cronógrafo -->
-        <div class="chrono" :aria-label="`Lleva ${h} horas ${m} minutos ${s} segundos`">
+        <!-- Cronógrafo: tiempo real desde que se abrió la alerta -->
+        <div :aria-label="`Lleva ${h} horas ${m} minutos ${s} segundos`" class="chrono">
           <div class="chrono__seg">
             <span class="chrono__num font-display"><RollingNumber :min-digits="2" :value="h" /></span>
             <span class="chrono__lbl">horas</span>
           </div>
+
           <span class="chrono__colon">:</span>
+
           <div class="chrono__seg">
             <span class="chrono__num font-display"><RollingNumber :min-digits="2" :value="m" /></span>
             <span class="chrono__lbl">min</span>
           </div>
-          <span class="chrono__colon">:</span>
-          <div class="chrono__seg">
-            <span class="chrono__num chrono__num--s font-display"><RollingNumber :min-digits="2" :value="s" /></span>
-            <span class="chrono__lbl">seg</span>
-          </div>
-        </div>
 
-        <!-- Objetivo de respuesta: una regla, no una barra de carga -->
-        <div class="sla">
-          <div class="sla__row">
-            <span class="text-muted">Objetivo de respuesta · {{ actual.slaMin / 60 }} h</span>
-            <span class="sla__state" :class="`is-${slaTono}`">{{ slaTexto }}</span>
-          </div>
-          <div class="sla__rule">
-            <span v-for="t in 9" :key="t" class="sla__tick" :class="{ 'is-major': (t - 1) % 4 === 0 }" :style="{ left: `${((t - 1) / 8) * 100}%` }" />
-            <span class="sla__fill" :class="`is-${slaTono}`" :style="{ transform: `scaleX(${Math.min(1, slaRatio)})` }" />
-            <span class="sla__needle" :style="{ left: `${Math.min(100, slaRatio * 100)}%` }" />
+          <span class="chrono__colon">:</span>
+
+          <div class="chrono__seg">
+            <span class="chrono__num chrono__num--s font-display"><RollingNumber :duration="450" :min-digits="2" :value="s" /></span>
+            <span class="chrono__lbl">seg</span>
           </div>
         </div>
 
         <dl class="inc__facts">
           <div>
-            <dt class="eyebrow">Impacto</dt>
-            <dd>{{ actual.impacto }}</dd>
-          </div>
-          <div>
             <dt class="eyebrow">Equipo</dt>
-            <dd class="font-mono">{{ actual.dispositivo?.ip ?? '—' }} · {{ actual.dispositivo?.ubicacion ?? '—' }}</dd>
+            <dd class="font-mono">{{ equipo ? `${equipo.ip}${equipo.ubicacion ? ` · ${equipo.ubicacion}` : ''}` : (actual.deviceId === null ? 'Equipo eliminado' : '—') }}</dd>
           </div>
+
           <div>
             <dt class="eyebrow">Inicio</dt>
-            <dd class="font-mono">{{ actual.alerta.inicio }}</dd>
+            <dd class="font-mono">{{ fechaCorta(actual.inicio) }}</dd>
+          </div>
+
+          <div>
+            <dt class="eyebrow">Ticket</dt>
+
+            <dd>
+              <template v-if="ticket === undefined">…</template>
+
+              <router-link v-else-if="ticket" class="tk" :to="`/tickets?ticket=${ticket.id}`">
+                #{{ ticket.id }} · {{ ticket.estado }}{{ ticket.asignadoNombre ? ` · ${ticket.asignadoNombre}` : ' · sin asignar' }}
+              </router-link>
+
+              <template v-else>Sin ticket vinculado</template>
+            </dd>
           </div>
         </dl>
 
         <div class="inc__actions">
-          <v-btn class="btn-ghost" prepend-icon="mdi-crosshairs-gps" @click="emit('locate', actual.alerta.dispositivo)">
+          <v-btn v-if="actual.deviceId !== null" class="btn-ghost" prepend-icon="mdi-crosshairs-gps" @click="emit('locate', actual.dispositivo)">
             Ver en el mapa
           </v-btn>
+
           <router-link class="link-arrow" to="/alertas">
             Gestionar alerta <v-icon icon="mdi-arrow-right" size="14" />
           </router-link>
@@ -102,50 +108,57 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import RollingNumber from '@/components/RollingNumber.vue'
-import { AHORA_DATOS, incidentesAbiertos } from '@/data/history'
+  import type { Dispositivo } from '@/api/dispositivos'
+  import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+  import { type Alerta, severidadInfo, tipoAlerta } from '@/api/alertas'
+  import { type Ticket, ticketsApi } from '@/api/tickets'
+  import RollingNumber from '@/components/RollingNumber.vue'
+  import { fechaCorta, hace } from '@/lib/tiempo'
 
-const emit = defineEmits<{ locate: [dispositivo: string], hover: [dispositivo: string | null] }>()
+  const props = defineProps<{ alertas: Alerta[], dispositivos: Dispositivo[] }>()
+  const emit = defineEmits<{ locate: [dispositivo: string], hover: [dispositivo: string | null] }>()
 
-const lista = incidentesAbiertos()
-const indice = ref(0)
-const dir = ref(1)
-const actual = computed(() => lista[indice.value])
+  const indice = ref(0)
+  const dir = ref(1)
+  const actual = computed(() => props.alertas[Math.min(indice.value, props.alertas.length - 1)] ?? null)
+  const equipo = computed(() => props.dispositivos.find(d => d.id === actual.value?.deviceId) ?? null)
+  const tono = computed(() => (actual.value ? severidadInfo[actual.value.severidad].tono : 'info'))
 
-const sevLabel = { critica: 'Crítica', advertencia: 'Advertencia', info: 'Info' } as const
-const tono = computed(() => (actual.value?.alerta.severidad === 'critica' ? 'crit' : actual.value?.alerta.severidad === 'advertencia' ? 'warn' : 'info'))
+  function mover (d: number) {
+    const n = props.alertas.length
+    if (n < 2) return
+    dir.value = d
+    indice.value = (indice.value + d + n) % n
+  }
 
-function mover (d: number) {
-  if (lista.length < 2) return
-  dir.value = d
-  indice.value = (indice.value + d + lista.length) % lista.length
-}
+  // Si la lista cambia (se resolvió una alerta), el índice se mantiene en rango.
+  watch(() => props.alertas.length, n => {
+    if (indice.value >= n) indice.value = Math.max(0, n - 1)
+  })
 
-/* Reloj: los datos son de ejemplo, así que el tiempo corre desde su "ahora". */
-const montado = Date.now()
-const ahora = ref(Date.now())
-let timer: number | undefined
-onMounted(() => (timer = window.setInterval(() => (ahora.value = Date.now()), 1000)))
-onBeforeUnmount(() => clearInterval(timer))
+  /* Ticket vinculado (uno por alerta, según el contrato) */
+  const ticket = ref<Ticket | null | undefined>(undefined)
+  watch(() => actual.value?.id, async id => {
+    ticket.value = undefined
+    if (!id) return
+    try {
+      const p = await ticketsApi.pagina({ alertId: id, limit: 1 })
+      if (actual.value?.id === id) ticket.value = p.items[0] ?? null
+    } catch {
+      if (actual.value?.id === id) ticket.value = null
+    }
+  }, { immediate: true })
 
-const transcurrido = computed(() => {
-  if (!actual.value) return 0
-  const base = AHORA_DATOS.getTime() - actual.value.inicio.getTime()
-  return Math.max(0, Math.floor((base + (ahora.value - montado)) / 1000))
-})
-const h = computed(() => Math.floor(transcurrido.value / 3600))
-const m = computed(() => Math.floor((transcurrido.value % 3600) / 60))
-const s = computed(() => transcurrido.value % 60)
+  /* Reloj real */
+  const ahora = ref(Date.now())
+  let timer: number | undefined
+  onMounted(() => (timer = window.setInterval(() => (ahora.value = Date.now()), 1000)))
+  onBeforeUnmount(() => clearInterval(timer))
 
-const slaRatio = computed(() => (actual.value ? transcurrido.value / 60 / actual.value.slaMin : 0))
-const slaTono = computed(() => (slaRatio.value >= 1 ? 'crit' : slaRatio.value >= 0.6 ? 'warn' : 'ok'))
-const slaTexto = computed(() => {
-  if (!actual.value) return ''
-  const restante = Math.round(actual.value.slaMin - transcurrido.value / 60)
-  const fmt = (min: number) => (min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`)
-  return restante >= 0 ? `quedan ${fmt(restante)}` : `vencido hace ${fmt(-restante)}`
-})
+  const transcurrido = computed(() => (actual.value ? Math.max(0, Math.floor((ahora.value - Date.parse(actual.value.inicio)) / 1000)) : 0))
+  const h = computed(() => Math.floor(transcurrido.value / 3600))
+  const m = computed(() => Math.floor((transcurrido.value % 3600) / 60))
+  const s = computed(() => transcurrido.value % 60)
 </script>
 
 <style scoped>
@@ -443,5 +456,14 @@ const slaTexto = computed(() => {
   .inc__facts > div:first-child {
     grid-column: 1 / -1;
   }
+}
+
+.tk {
+  color: var(--info);
+  text-decoration: none;
+}
+
+.tk:hover {
+  text-decoration: underline;
 }
 </style>

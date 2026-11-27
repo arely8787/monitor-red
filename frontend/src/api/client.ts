@@ -54,7 +54,8 @@ function tipoPorStatus (s: number): TipoError {
   if (s === 429) {
     return 'limite'
   }
-  if (s === 503) {
+  // 502/504: el proxy (Vite o el de producción) no alcanzó al backend.
+  if ([502, 503, 504].includes(s)) {
     return 'no-disponible'
   }
   if (s >= 500) {

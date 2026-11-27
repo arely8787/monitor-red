@@ -1,89 +1,77 @@
 <template>
   <!--
-    Bitácora en vivo: lo que el sondeo va encontrando, renglón por renglón.
-    Al señalarla se pausa (para poder leer) y el equipo de cada renglón se
-    ilumina en el mapa. Al soltarla, sigue donde se quedó.
+    Actividad reciente, toda real: cambios en el resultado del sondeo (no
+    cada muestra), alertas abiertas o resueltas y tickets creados. Señalar
+    un renglón ilumina su equipo en el mapa.
   -->
-  <section
-    class="log lit"
-    @mouseenter="pausa = true"
-    @mouseleave="pausa = false; emit('hover', null)"
-  >
+  <section class="log lit" @mouseleave="emit('hover', null)">
     <header class="log__head">
       <div>
-        <div class="eyebrow">05 · Bitácora en vivo</div>
-        <div class="log__sub">Lo que el sondeo va encontrando.</div>
+        <div class="eyebrow">05 · Actividad reciente</div>
+        <div class="log__sub">Lo que cambió en la red.</div>
       </div>
-      <Transition mode="out-in" name="state">
-        <span :key="String(pausa)" class="log__state" :class="{ 'is-paused': pausa }">
-          <i />{{ pausa ? 'En pausa' : 'Escuchando' }}
-        </span>
-      </Transition>
+
+      <span class="log__state" :class="{ 'is-paused': !ultimaMuestra }">
+        <i />{{ ultimaMuestra ? `Sondeo ${hace(ultimaMuestra, ahora)}` : 'Sin sondeo activo' }}
+      </span>
     </header>
 
-    <TransitionGroup class="log__list" name="log" tag="ol">
+    <TransitionGroup v-if="eventos.length > 0" class="log__list" name="log" tag="ol">
       <li
         v-for="e in eventos"
-        :key="e.id"
+        :key="e.clave"
         class="log__row"
         :class="`is-${e.tipo}`"
-        @mouseenter="emit('hover', e.dispositivo)"
+        @mouseenter="emit('hover', e.deviceId !== null ? e.dispositivo : null)"
       >
-        <span class="log__time font-mono tabular">{{ hora(e.t) }}</span>
+        <span class="log__time font-mono tabular" :title="fechaCorta(e.t)">{{ horaCorta(e.t) }}</span>
         <span class="log__mark" />
+
         <span class="log__text">
           <b>{{ e.dispositivo }}</b> {{ e.texto }}
         </span>
-        <span v-if="e.dato" class="log__dato font-mono tabular">{{ e.dato }}</span>
+
+        <span v-if="e.dato" class="log__dato font-mono">{{ e.dato }}</span>
       </li>
     </TransitionGroup>
 
+    <div v-else class="log__empty">
+      <span class="font-serif">Sin actividad en las últimas 24 horas.</span>
+      <span class="text-muted">Aparecerá aquí cuando el sondeo registre cambios o se abran alertas.</span>
+    </div>
+
     <footer class="log__foot">
-      <span class="font-mono tabular">{{ total }}</span> eventos en esta sesión
+      Actualizado <span class="font-mono tabular">{{ actualizado ? hace(new Date(actualizado).toISOString(), ahora) : '—' }}</span>
+      · cada {{ Math.round(intervalo / 1000) }} s
     </footer>
   </section>
 </template>
 
 <script lang="ts" setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { crearBitacora, type Evento } from '@/data/history'
-import type { Dispositivo } from '@/data/mock'
+  import type { EventoActividad } from '@/composables/useTablero'
+  import { onBeforeUnmount, onMounted, ref } from 'vue'
+  import { fechaCorta, hace } from '@/lib/tiempo'
 
-const props = defineProps<{ devices: Dispositivo[] }>()
-const emit = defineEmits<{ hover: [dispositivo: string | null] }>()
+  defineProps<{
+    eventos: EventoActividad[]
+    ultimaMuestra: string | null
+    actualizado: number | null
+    intervalo: number
+  }>()
+  const emit = defineEmits<{ hover: [dispositivo: string | null] }>()
 
-const MAX = 7
-const gen = crearBitacora(11)
-const eventos = ref<Evento[]>([])
-const pausa = ref(false)
-const total = ref(0)
+  function horaCorta (iso: string) {
+    const d = new Date(iso)
+    const hoy = new Date().toDateString() === d.toDateString()
+    return hoy
+      ? d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: false })
+      : d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })
+  }
 
-// Arranca con unos renglones ya escritos, escalonados en el tiempo.
-const semilla: Evento[] = []
-for (let i = 0; i < MAX - 1; i++) {
-  const e = gen(props.devices)
-  e.t = new Date(Date.now() - (MAX - i) * 3100)
-  semilla.unshift(e)
-}
-eventos.value = semilla
-total.value = semilla.length
-
-const hora = (d: Date) => d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
-
-let timer: number | undefined
-function programar () {
-  // Ritmo irregular: una red real no habla con metrónomo.
-  timer = window.setTimeout(() => {
-    if (!pausa.value && !document.hidden) {
-      eventos.value = [gen(props.devices), ...eventos.value].slice(0, MAX)
-      total.value++
-    }
-    programar()
-  }, 1800 + Math.random() * 2600)
-}
-
-onMounted(programar)
-onBeforeUnmount(() => clearTimeout(timer))
+  const ahora = ref(Date.now())
+  let timer: number | undefined
+  onMounted(() => (timer = window.setInterval(() => (ahora.value = Date.now()), 5000)))
+  onBeforeUnmount(() => clearInterval(timer))
 </script>
 
 <style scoped>
@@ -261,6 +249,21 @@ onBeforeUnmount(() => clearTimeout(timer))
 }
 
 .log__foot .font-mono {
+  color: var(--fg-2);
+}
+
+.log__empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: 20px 0;
+  font-size: 12.5px;
+}
+
+.log__empty .font-serif {
+  font-size: 20px;
   color: var(--fg-2);
 }
 </style>
