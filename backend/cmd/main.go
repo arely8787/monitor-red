@@ -9,50 +9,110 @@ import (
 	"syscall"
 	"time"
 
+	"monitor-red/backend/internal/auth"
 	"monitor-red/backend/internal/config"
 	api "monitor-red/backend/internal/http"
 	"monitor-red/backend/internal/storage"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/redis/go-redis/v9"
 )
 
 func main() {
-	migrateOnly := len(os.Args) == 2 && os.Args[1] == "migrate"
-	if len(os.Args) > 1 && !migrateOnly {
-		log.Fatal("uso: app [migrate]")
+	command := ""
+	if len(os.Args) == 2 {
+		command = os.Args[1]
 	}
+	if len(os.Args) > 1 && command != "migrate" && command != "bootstrap-admin" {
+		log.Fatal("uso: app [migrate|bootstrap-admin]")
+	}
+	if err := run(command); err != nil {
+		log.Fatal(err)
+	}
+}
 
+func run(command string) error {
 	cfg, err := config.Load()
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
-	if migrateOnly {
+	if command == "migrate" {
 		if err := storage.Migrate(ctx, cfg.DatabaseURL); err != nil {
-			log.Fatalf("aplicar migraciones: %v", err)
+			return errors.New("falló la ejecución de migraciones de PostgreSQL")
 		}
-		log.Println("migraciones aplicadas")
-		return
+		log.Println("migraciones al día")
+		return nil
 	}
-
+	if command == "" {
+		if err := cfg.LoadHTTP(); err != nil {
+			return err
+		}
+	}
 	pool, err := storage.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
-		log.Fatalf("conectar a PostgreSQL: %v", err)
+		return errors.New("no se pudo conectar a PostgreSQL")
 	}
 	defer pool.Close()
 
-	app := api.New(storage.NewDeviceStore(pool), cfg.AllowedOrigins, pool.Ping)
-	go func() {
-		if err := app.Listen(":" + cfg.Port); err != nil {
-			log.Fatalf("servidor detenido: %v", err)
-		}
-	}()
-
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
-	<-stop
-	if err := app.Shutdown(); err != nil && !errors.Is(err, context.Canceled) {
-		log.Printf("cerrar servidor: %v", err)
+	users := storage.NewUserStore(pool)
+	if command == "bootstrap-admin" {
+		return bootstrapAdmin(ctx, users)
 	}
+
+	options, err := redis.ParseURL(cfg.RedisURL)
+	if err != nil {
+		return errors.New("REDIS_URL no es válida")
+	}
+	options.DialTimeout = 2 * time.Second
+	options.ReadTimeout = 2 * time.Second
+	options.WriteTimeout = 2 * time.Second
+	options.ContextTimeoutEnabled = true
+	client := redis.NewClient(options)
+	defer client.Close()
+	if err := client.Ping(ctx).Err(); err != nil {
+		return errors.New("no se pudo conectar a Redis")
+	}
+	authentication, err := api.NewAuthentication(users, auth.NewRedisSessions(client), cfg.SessionTTL, cfg.SecureCookie)
+	if err != nil {
+		return err
+	}
+	ping := func(ctx context.Context) error {
+		if err := pool.Ping(ctx); err != nil {
+			return err
+		}
+		return client.Ping(ctx).Err()
+	}
+	app := api.New(storage.NewDeviceStore(pool), cfg.AllowedOrigins, ping, authentication)
+	stop, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stopSignals()
+	return app.Listen(":"+cfg.Port, fiber.ListenConfig{GracefulContext: stop, ShutdownTimeout: 5 * time.Second})
+}
+
+func bootstrapAdmin(ctx context.Context, users auth.Users) error {
+	email, err := auth.Email(os.Getenv("BOOTSTRAP_ADMIN_EMAIL"))
+	if err != nil {
+		return errors.New("BOOTSTRAP_ADMIN_EMAIL requiere un correo válido")
+	}
+	name, err := auth.Name(os.Getenv("BOOTSTRAP_ADMIN_NAME"))
+	if err != nil {
+		return errors.New("BOOTSTRAP_ADMIN_NAME requiere un nombre válido")
+	}
+	password := os.Getenv("BOOTSTRAP_ADMIN_PASSWORD")
+	os.Unsetenv("BOOTSTRAP_ADMIN_PASSWORD")
+	hash, err := auth.HashPassword(password)
+	if err != nil {
+		return err
+	}
+	if _, err := users.Create(ctx, auth.User{Email: email, Name: name, Role: auth.Admin}, hash, true); err != nil {
+		if errors.Is(err, auth.ErrAdminExists) || errors.Is(err, auth.ErrDuplicateEmail) {
+			return err
+		}
+		return errors.New("no se pudo crear el administrador inicial")
+	}
+	log.Println("administrador inicial creado")
+	return nil
 }

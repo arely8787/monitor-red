@@ -1,0 +1,301 @@
+package http
+
+import (
+	"errors"
+	"math"
+	"mime"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"monitor-red/backend/internal/auth"
+
+	"github.com/gofiber/fiber/v3"
+	"golang.org/x/crypto/bcrypt"
+)
+
+type Authentication struct {
+	Users        auth.Users
+	Sessions     auth.Sessions
+	TTL          time.Duration
+	SecureCookie bool
+	dummyHash    []byte
+}
+
+func NewAuthentication(users auth.Users, sessions auth.Sessions, ttl time.Duration, secureCookie bool) (*Authentication, error) {
+	dummyHash, err := bcrypt.GenerateFromPassword([]byte("unused dummy for timing"), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, err
+	}
+	return &Authentication{Users: users, Sessions: sessions, TTL: ttl, SecureCookie: secureCookie, dummyHash: dummyHash}, nil
+}
+
+const sessionCookie = "monitor_red_session"
+
+type currentUserKey struct{}
+
+func csrf(origins []string) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		origin := c.Get("Origin")
+		if c.Get("X-CSRF-Protection") != "1" || (origin != "" && !slices.Contains(origins, origin)) {
+			return fiber.NewError(fiber.StatusForbidden, "solicitud CSRF rechazada")
+		}
+		return c.Next()
+	}
+}
+
+func jsonBody(c fiber.Ctx, dst any) error {
+	typ, _, err := mime.ParseMediaType(c.Get("Content-Type"))
+	if err != nil || typ != "application/json" {
+		return fiber.ErrUnsupportedMediaType
+	}
+	if err := c.Bind().JSON(dst); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "el cuerpo JSON no es válido")
+	}
+	return nil
+}
+
+func (a *Authentication) cookie(c fiber.Ctx, token string, age int) {
+	c.Cookie(&fiber.Cookie{
+		Name: sessionCookie, Value: token, Path: "/", HTTPOnly: true,
+		Secure: a.SecureCookie, SameSite: fiber.CookieSameSiteLaxMode, MaxAge: age,
+	})
+}
+
+func (a *Authentication) login(c fiber.Ctx) error {
+	var input struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}
+	if err := jsonBody(c, &input); err != nil {
+		return err
+	}
+	ip := c.RequestCtx().RemoteIP().String()
+	email, emailErr := auth.Email(input.Email)
+	allowed, err := a.Sessions.AllowLogin(c.Context(), ip, email)
+	if err != nil {
+		return fiber.ErrServiceUnavailable
+	}
+	if !allowed {
+		c.Set("Retry-After", "60")
+		return fiber.NewError(fiber.StatusTooManyRequests, "demasiados intentos de inicio de sesión")
+	}
+	hash := a.dummyHash
+	var user auth.User
+	found := false
+	if emailErr == nil {
+		var stored string
+		user, stored, err = a.Users.FindLogin(c.Context(), email)
+		if err != nil && !errors.Is(err, auth.ErrNotFound) {
+			return err
+		}
+		if err == nil && user.Active && auth.ValidRole(user.Role) {
+			cost, hashErr := bcrypt.Cost([]byte(stored))
+			if hashErr == nil && cost >= bcrypt.MinCost && cost <= 14 {
+				hash, found = []byte(stored), true
+			}
+		}
+	}
+	validLength := len(input.Password) > 0 && len(input.Password) <= 72
+	password := input.Password
+	if !validLength {
+		password = ""
+	}
+	if err := bcrypt.CompareHashAndPassword(hash, []byte(password)); err != nil || !found || !validLength {
+		return fiber.NewError(fiber.StatusUnauthorized, "correo o contraseña incorrectos")
+	}
+	if previous := c.Cookies(sessionCookie); previous != "" {
+		if err := a.Sessions.Delete(c.Context(), previous); err != nil {
+			return fiber.ErrServiceUnavailable
+		}
+	}
+	token, err := a.Sessions.Create(c.Context(), auth.Session{UserID: user.ID, Version: user.Version}, a.TTL)
+	if err != nil {
+		return fiber.ErrServiceUnavailable
+	}
+	a.cookie(c, token, int(math.Ceil(a.TTL.Seconds())))
+	return c.JSON(user)
+}
+
+func (a *Authentication) require(c fiber.Ctx) error {
+	c.Set("Cache-Control", "no-store")
+	token := c.Cookies(sessionCookie)
+	if token == "" {
+		return fiber.ErrUnauthorized
+	}
+	session, err := a.Sessions.Get(c.Context(), token)
+	if errors.Is(err, auth.ErrNoSession) {
+		return fiber.ErrUnauthorized
+	}
+	if err != nil {
+		return fiber.ErrServiceUnavailable
+	}
+	user, err := a.Users.Get(c.Context(), session.UserID)
+	if errors.Is(err, auth.ErrNotFound) {
+		return fiber.ErrUnauthorized
+	}
+	if err != nil {
+		return err
+	}
+	if !user.Active || user.Version != session.Version || !auth.ValidRole(user.Role) {
+		return fiber.ErrUnauthorized
+	}
+	c.Locals(currentUserKey{}, user)
+	return c.Next()
+}
+
+func adminOnly(c fiber.Ctx) error {
+	if c.Locals(currentUserKey{}).(auth.User).Role != auth.Admin {
+		return fiber.ErrForbidden
+	}
+	return c.Next()
+}
+
+func (a *Authentication) logout(c fiber.Ctx) error {
+	if err := a.Sessions.Delete(c.Context(), c.Cookies(sessionCookie)); err != nil {
+		return fiber.ErrServiceUnavailable
+	}
+	a.cookie(c, "", -1)
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
+func me(c fiber.Ctx) error { return c.JSON(c.Locals(currentUserKey{})) }
+
+func userPatch(c fiber.Ctx) (auth.Changes, error) {
+	var patch auth.Changes
+	if err := jsonBody(c, &patch); err != nil {
+		return patch, err
+	}
+	if patch.Email == nil && patch.Name == nil && patch.Role == nil && patch.Active == nil {
+		return patch, fiber.NewError(fiber.StatusBadRequest, "indica al menos un campo editable")
+	}
+	if patch.Email != nil {
+		email, err := auth.Email(*patch.Email)
+		if err != nil {
+			return patch, badRequest(err)
+		}
+		patch.Email = &email
+	}
+	if patch.Name != nil {
+		name, err := auth.Name(*patch.Name)
+		if err != nil {
+			return patch, badRequest(err)
+		}
+		patch.Name = &name
+	}
+	if patch.Role != nil && !auth.ValidRole(*patch.Role) {
+		return patch, fiber.NewError(fiber.StatusBadRequest, "rol inválido")
+	}
+	return patch, nil
+}
+
+func (a *Authentication) updateUser(c fiber.Ctx) error {
+	id, err := userID(c)
+	if err != nil {
+		return err
+	}
+	patch, err := userPatch(c)
+	if err != nil {
+		return err
+	}
+	user, err := a.Users.Update(c.Context(), id, patch, nil)
+	if err != nil {
+		return err
+	}
+	return c.JSON(user)
+}
+
+func (a *Authentication) changePassword(c fiber.Ctx) error {
+	id, err := userID(c)
+	if err != nil {
+		return err
+	}
+	var input struct {
+		Password string `json:"password"`
+	}
+	if err := jsonBody(c, &input); err != nil {
+		return err
+	}
+	hash, err := auth.HashPassword(input.Password)
+	if err != nil {
+		return badRequest(err)
+	}
+	if _, err := a.Users.Update(c.Context(), id, auth.Changes{}, &hash); err != nil {
+		return err
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
+func (a *Authentication) createUser(c fiber.Ctx) error {
+	var input struct {
+		Email    string `json:"email"`
+		Name     string `json:"nombre"`
+		Role     string `json:"rol"`
+		Password string `json:"password"`
+	}
+	if err := jsonBody(c, &input); err != nil {
+		return err
+	}
+	email, err := auth.Email(input.Email)
+	if err != nil {
+		return badRequest(err)
+	}
+	name, err := auth.Name(input.Name)
+	if err != nil {
+		return badRequest(err)
+	}
+	if !auth.ValidRole(input.Role) {
+		return fiber.NewError(fiber.StatusBadRequest, "rol inválido")
+	}
+	hash, err := auth.HashPassword(input.Password)
+	if err != nil {
+		return badRequest(err)
+	}
+	user, err := a.Users.Create(c.Context(), auth.User{Email: email, Name: name, Role: input.Role}, hash, false)
+	if err != nil {
+		return err
+	}
+	return c.Status(fiber.StatusCreated).JSON(user)
+}
+
+func (a *Authentication) getUser(c fiber.Ctx) error {
+	id, err := userID(c)
+	if err != nil {
+		return err
+	}
+	user, err := a.Users.Get(c.Context(), id)
+	if err != nil {
+		return err
+	}
+	return c.JSON(user)
+}
+
+func userID(c fiber.Ctx) (int64, error) {
+	id, err := strconv.ParseInt(c.Params("id"), 10, 64)
+	if err != nil || id < 1 {
+		return 0, fiber.NewError(fiber.StatusBadRequest, "id de usuario inválido")
+	}
+	return id, nil
+}
+
+func (a *Authentication) listUsers(c fiber.Ctx) error {
+	cursor, err := strconv.ParseInt(strings.TrimSpace(c.Query("cursor", "0")), 10, 64)
+	if err != nil || cursor < 0 {
+		return fiber.NewError(fiber.StatusBadRequest, "cursor inválido")
+	}
+	limit, err := strconv.Atoi(c.Query("limit", "50"))
+	if err != nil || limit < 1 || limit > 100 {
+		return fiber.NewError(fiber.StatusBadRequest, "limit debe estar entre 1 y 100")
+	}
+	list, err := a.Users.List(c.Context(), cursor, limit+1)
+	if err != nil {
+		return err
+	}
+	var next *int64
+	if len(list) > limit {
+		list = list[:limit]
+		next = &list[limit-1].ID
+	}
+	return c.JSON(fiber.Map{"items": list, "nextCursor": next})
+}

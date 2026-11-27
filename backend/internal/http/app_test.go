@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"monitor-red/backend/internal/devices"
+
+	"github.com/gofiber/fiber/v3"
 )
 
 type memoryRepository struct {
@@ -72,7 +74,7 @@ func deviceFromInput(id int64, input devices.Input) devices.Device {
 }
 
 func TestCreateDeviceReturnsFrontendContractWithoutSNMPCommunity(t *testing.T) {
-	app := New(newMemoryRepository(), "http://localhost:5173", func(context.Context) error { return nil })
+	app := testDevices(newMemoryRepository())
 	body := `{"nombre":"Router principal","ip":"10.0.0.1","tipo":"router","ubicacion":"Sala","metodo":"snmp","descripcion":"Borde","comunidadSnmp":"secret"}`
 	request := httptest.NewRequest("POST", "/api/dispositivos", strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
@@ -102,7 +104,7 @@ func TestCreateDeviceReturnsFrontendContractWithoutSNMPCommunity(t *testing.T) {
 }
 
 func TestHandlerErrors(t *testing.T) {
-	app := New(newMemoryRepository(), "http://localhost:5173", func(context.Context) error { return nil })
+	app := testDevices(newMemoryRepository())
 	cases := []struct {
 		name, method, path, body string
 		status                   int
@@ -137,7 +139,7 @@ func TestHandlerErrors(t *testing.T) {
 func TestDuplicateIPReturnsConflict(t *testing.T) {
 	repository := newMemoryRepository()
 	_, _ = repository.Create(context.Background(), devices.Input{Nombre: "uno", IP: "10.0.0.1", Tipo: "router", Metodo: "ping"})
-	app := New(repository, "http://localhost:5173", func(context.Context) error { return nil })
+	app := testDevices(repository)
 	request := httptest.NewRequest("POST", "/api/dispositivos", strings.NewReader(`{"nombre":"dos","ip":"10.0.0.1","tipo":"router","metodo":"ping"}`))
 	request.Header.Set("Content-Type", "application/json")
 	response, err := app.Test(request)
@@ -163,7 +165,7 @@ func TestReadiness(t *testing.T) {
 		{name: "unavailable", pingError: errors.New("internal database error"), wantStatus: 503, wantBody: `{"status":"unavailable"}`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			app := New(newMemoryRepository(), "http://localhost:3000", func(ctx context.Context) error {
+			app := newApp([]string{"http://localhost:3000"}, func(ctx context.Context) error {
 				if _, ok := ctx.Deadline(); !ok {
 					t.Error("database check requires a deadline")
 				}
@@ -192,4 +194,14 @@ func TestReadiness(t *testing.T) {
 			}
 		})
 	}
+}
+
+func testDevices(repository devices.Repository) *fiber.App {
+	app := newApp([]string{"http://localhost:3000"}, func(context.Context) error { return nil })
+	h := Handler{repository: repository}
+	app.Post("/api/dispositivos", h.create)
+	app.Put("/api/dispositivos/:id", h.update)
+	app.Get("/api/dispositivos/:id", h.get)
+	app.Delete("/api/dispositivos/:id", h.delete)
+	return app
 }

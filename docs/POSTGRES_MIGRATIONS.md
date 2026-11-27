@@ -12,6 +12,11 @@ el orden histórico original.
 | 00004 | Crea muestras, su índice temporal y alertas. | Elimina alertas y muestras. |
 | 00005 | Crea notificaciones, tickets, asignaciones y comentarios. | Elimina primero los comentarios y luego tickets y notificaciones. |
 
+La versión `00006` es posterior a la reconstrucción. Agrega `active` y
+`session_version` a usuarios, con valores iniciales `true` y `1` para las
+cuentas existentes. Respalda y verifica un clon antes de aplicarla a una
+base recuperada.
+
 Las migraciones usan las transacciones de Goose. Los Down evitan `DROP CASCADE`
 y son destructivos para las tablas o columnas retiradas. Úsalos solamente en
 bases descartables. Para corregir una base recuperada después de una
@@ -27,8 +32,7 @@ comprueba las versiones aplicadas en lectura. Un no-op de Goose no valida el
 DDL registrado.
 
 La comparación de estructura puede reproducirse importando solo el volcado
-estructural en una base descartable y comparándolo con el resultado de
-`app migrate` en una segunda base. Genera ambos volcados con la misma versión
+estructural en una base descartable y comparándolo con una segunda base migrada por Goose hasta la versión 5. Genera ambos volcados con la misma versión
 de `pg_dump --schema-only --no-owner --no-privileges --no-comments`. Excluye
 las líneas de control `\\restrict` y `\\unrestrict` que contienen un valor
 aleatorio o fija el mismo `--restrict-key` para ambos volcados. PostgreSQL
@@ -38,5 +42,5 @@ operador y los valores de los CHECK de estado, método y tipo de dispositivos,
 y de rol de usuarios.
 
 Para ensayar el comportamiento con versiones 1–5 aplicadas sin
-datos privados, clona la base de prueba migrada con `createdb --template` y
-comprueba que una segunda ejecución de `app migrate` deja intacto su historial.
+datos privados, clona la base de prueba migrada a 5 con `createdb --template` y
+comprueba que `app migrate` conserva las filas de 1–5 y agrega la versión 6.

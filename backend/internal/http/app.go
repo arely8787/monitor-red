@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"monitor-red/backend/internal/auth"
 	"monitor-red/backend/internal/devices"
 
 	"github.com/gofiber/fiber/v3"
@@ -23,19 +24,47 @@ type Handler struct {
 	repository devices.Repository
 }
 
-func New(repository devices.Repository, allowedOrigins string, ping func(context.Context) error) *fiber.App {
+func New(repository devices.Repository, allowedOrigins string, ping func(context.Context) error, authentication *Authentication) *fiber.App {
+	origins := splitValues(allowedOrigins)
+	app := newApp(origins, ping)
+	protectWrite := csrf(origins)
+	app.Post("/api/auth/login", func(c fiber.Ctx) error {
+		c.Set("Cache-Control", "no-store")
+		return c.Next()
+	}, protectWrite, authentication.login)
+	app.Get("/api/auth/me", authentication.require, me)
+	app.Post("/api/auth/logout", authentication.require, protectWrite, authentication.logout)
+
+	users := app.Group("/api/usuarios", authentication.require, adminOnly)
+	users.Get("/", authentication.listUsers)
+	users.Get("/:id", authentication.getUser)
+	users.Post("/", protectWrite, authentication.createUser)
+	users.Patch("/:id", protectWrite, authentication.updateUser)
+	users.Put("/:id/password", protectWrite, authentication.changePassword)
+
+	h := Handler{repository: repository}
+	devicesGroup := app.Group("/api/dispositivos", authentication.require)
+	devicesGroup.Get("/", h.list)
+	devicesGroup.Get("/:id", h.get)
+	devicesGroup.Post("/", adminOnly, protectWrite, h.create)
+	devicesGroup.Put("/:id", adminOnly, protectWrite, h.update)
+	devicesGroup.Delete("/:id", adminOnly, protectWrite, h.delete)
+	return app
+}
+
+func newApp(origins []string, ping func(context.Context) error) *fiber.App {
 	app := fiber.New(fiber.Config{ErrorHandler: errorHandler})
 	app.Use(recoverer.New(recoverer.Config{PanicHandler: func(_ fiber.Ctx, _ any) error {
 		return fiber.ErrInternalServerError
 	}}))
 	app.Use(logger.New())
 	app.Use(cors.New(cors.Config{
-		AllowOrigins: splitValues(allowedOrigins),
-		AllowHeaders: []string{"Origin", "Content-Type", "Accept"},
-		AllowMethods: []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
+		AllowOrigins:     origins,
+		AllowCredentials: true,
+		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "X-CSRF-Protection"},
+		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 	}))
 
-	h := Handler{repository: repository}
 	app.Get("/healthz", func(c fiber.Ctx) error { return c.JSON(fiber.Map{"status": "ok"}) })
 	app.Get("/readyz", func(c fiber.Ctx) error {
 		ctx, cancel := context.WithTimeout(c.Context(), 2*time.Second)
@@ -45,12 +74,6 @@ func New(repository devices.Repository, allowedOrigins string, ping func(context
 		}
 		return c.JSON(fiber.Map{"status": "ok"})
 	})
-	devicesGroup := app.Group("/api/dispositivos")
-	devicesGroup.Get("/", h.list)
-	devicesGroup.Get("/:id", h.get)
-	devicesGroup.Post("/", h.create)
-	devicesGroup.Put("/:id", h.update)
-	devicesGroup.Delete("/:id", h.delete)
 	return app
 }
 
@@ -151,6 +174,10 @@ func errorHandler(c fiber.Ctx, err error) error {
 	status := fiber.StatusInternalServerError
 	message := "error interno del servidor"
 	switch {
+	case errors.Is(err, auth.ErrNotFound):
+		status, message = fiber.StatusNotFound, err.Error()
+	case errors.Is(err, auth.ErrDuplicateEmail), errors.Is(err, auth.ErrLastAdmin):
+		status, message = fiber.StatusConflict, err.Error()
 	case errors.Is(err, devices.ErrNotFound):
 		status, message = fiber.StatusNotFound, "no se encontró el dispositivo solicitado"
 	case errors.Is(err, devices.ErrDuplicateIP):

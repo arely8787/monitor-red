@@ -22,10 +22,14 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       PORT: ${PORT:-8080}
       DATABASE_URL: ${DATABASE_URL:?Define DATABASE_URL}
-      REDIS_URL: ${REDIS_URL:-}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      SESSION_TTL: ${SESSION_TTL:-8h}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
       CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-http://localhost:3000}
     ports:
       - "127.0.0.1:${BACKEND_HOST_PORT:-8081}:${PORT:-8080}"
@@ -38,7 +42,6 @@ services:
 
   redis:
     image: docker.io/library/redis:8-alpine
-    profiles: ["sessions"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s

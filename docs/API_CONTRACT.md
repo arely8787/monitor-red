@@ -5,14 +5,81 @@
 | Método | Ruta | Resultado |
 |---|---|---|
 | GET | `/healthz` | 200 con `{"status":"ok"}` si responde el proceso. |
-| GET | `/readyz` | 200 con `{"status":"ok"}` si PostgreSQL responde al ping. 503 con `{"status":"unavailable"}` si falla o vence el plazo. |
+| GET | `/readyz` | 200 con `{"status":"ok"}` si PostgreSQL y Redis responden al ping. 503 con `{"status":"unavailable"}` si falla o vence el plazo. |
 | GET | `/api/dispositivos` | 200 con un arreglo. Actualmente devuelve el catálogo completo. |
 | GET | `/api/dispositivos/:id` | 200 con un dispositivo. |
 | POST | `/api/dispositivos` | 201 con el dispositivo creado. |
 | PUT | `/api/dispositivos/:id` | 200 con el dispositivo actualizado. Recibe los campos editables completos. |
 | DELETE | `/api/dispositivos/:id` | 204 sin cuerpo. La FK recuperada elimina las muestras por cascada. |
 
-La API actual carece de control de acceso. Mantenerla en un entorno de desarrollo o una red privada. Los errores se devuelven como `{"message":"…"}`. El CRUD usa 400 para entradas inválidas, 404 para IDs inexistentes, 409 para IP o hostname duplicado y 500 para errores inesperados.
+Las lecturas de dispositivos requieren una sesión de `admin` o `lector`.
+Crear, editar y eliminar requiere `admin` y la cabecera de protección CSRF.
+Los errores tienen la forma `{"message":"…"}`. El CRUD usa 400 para entradas
+inválidas, 404 para IDs inexistentes, 409 para IP o hostname duplicado y
+500 para errores inesperados.
+
+## Autenticación y usuarios implementados
+
+| Método y ruta | Acceso | Entrada y resultado |
+|---|---|---|
+| POST `/api/auth/login` | Público, con protección CSRF | JSON `{email,password}`. 200 con el perfil y cookie de sesión. 401 genérico para credenciales inválidas o cuenta inactiva. 429 al superar el límite. |
+| POST `/api/auth/logout` | Admin y lector, con protección CSRF | Invalida la sesión en Redis y expira la cookie. 204. |
+| GET `/api/auth/me` | Admin y lector | 200 con el perfil vigente. |
+| GET `/api/usuarios?cursor=0&limit=50` | Admin | 200 con `{items,nextCursor}`. El límite acepta 1–100. `nextCursor` es un ID o `null`. |
+| GET `/api/usuarios/:id` | Admin | 200 con el perfil consultado. |
+| POST `/api/usuarios` | Admin, con protección CSRF | JSON `{email,nombre,rol,password}`. 201 con el perfil. |
+| PATCH `/api/usuarios/:id` | Admin, con protección CSRF | JSON con al menos uno de `email`, `nombre`, `rol` o `activo`. 200 con el perfil actualizado. |
+| PUT `/api/usuarios/:id/password` | Admin, con protección CSRF | JSON `{password}`. Reemplaza el hash e invalida sesiones. 204. |
+
+El perfil es `{id,email,nombre,rol,activo}`. Los roles válidos son `admin`
+y `lector`. Se devuelven 401 al faltar una sesión vigente y 403 por rol
+insuficiente o rechazo CSRF. La API devuelve 409 para correos duplicados y al
+intentar desactivar o degradar al último administrador activo. El correo se
+normaliza a minúsculas. Las contraseñas nuevas se almacenan con bcrypt y
+requieren al menos 12 caracteres y un máximo de 72 bytes. Cambiar el correo,
+rol, contraseña o estado invalida todas las sesiones anteriores de esa cuenta.
+Un cambio de nombre conserva la sesión. El límite de login es de 20 intentos
+por IP y 5 por combinación de IP y correo cada 60 segundos.
+
+La cookie `monitor_red_session` es `HttpOnly`, `SameSite=Lax`, de alcance
+`/` y `Secure` con HTTPS de producción. Redis conserva la sesión durante
+`SESSION_TTL` sin renovarla en cada petición. Envía
+`X-CSRF-Protection: 1` en login, logout y todas las escrituras autenticadas.
+Cuando el navegador envía `Origin`, debe coincidir con un origen de
+`CORS_ALLOW_ORIGINS`. Usa `credentials: 'include'` al consumir la API
+desde el puerto de Vite y el mismo hostname en ambas URLs. En producción
+sirve Pulso y la API bajo el mismo sitio HTTPS.
+
+Ejemplo de login con valores ilustrativos.
+
+```http
+POST /api/auth/login
+Content-Type: application/json
+X-CSRF-Protection: 1
+Origin: http://localhost:3000
+
+{"email":"admin@example.test","password":"<contraseña de prueba>"}
+```
+
+```json
+{"id":1,"email":"admin@example.test","nombre":"Admin de prueba","rol":"admin","activo":true}
+```
+
+Ejemplo de actualización con la cookie establecida por el navegador.
+
+```http
+PATCH /api/usuarios/2
+Content-Type: application/json
+X-CSRF-Protection: 1
+
+{"nombre":"Lectura de prueba","activo":false}
+```
+
+```json
+{"id":2,"email":"lector@example.test","nombre":"Lectura de prueba","rol":"lector","activo":false}
+```
+
+## Dispositivos
 
 La escritura de dispositivos acepta `nombre`, `ip`, `tipo`, `ubicacion`, `metodo`, `descripcion`, `fabricante` y `modelo`. `tipo` admite `router|switch|servidor` y `metodo` admite `ping|snmp|restconf`. Se acepta `comunidadSnmp` por compatibilidad y se descarta. La respuesta devuelve `id`, `nombre`, `ip`, `tipo`, `ubicacion`, `estado`, `cpu`, `memoria`, `uptime`, `metodo`, `fabricante`, `modelo` y `ultimoPing`. Hoy las métricas se devuelven como cero y `ultimoPing` contiene la fecha de edición. Pulso debe tratarlos como valores provisionales hasta que haya sondeo real.
 
@@ -21,21 +88,15 @@ La escritura de dispositivos acepta `nombre`, `ip`, `tipo`, `ubicacion`, `metodo
 - Mantener JSON y el campo de error `message`. Devolver 401 sin sesión, 403 cuando el rol carezca de permiso y 404 para un recurso inexistente o fuera del alcance del usuario.
 - Usar IDs numéricos y fechas ISO 8601 UTC. Las listas nuevas aceptan `limit` y `cursor`, con respuesta `{items,nextCursor}`. Mantener el arreglo actual de dispositivos hasta acordar el cambio de contrato.
 - Representar mediciones ausentes con `null` y separar la hora de observación de la fecha de edición. Acotar el tamaño de las respuestas, el rango temporal y la granularidad.
-- Aplicar los permisos en el servidor. La sesión propuesta usa una cookie segura y revocable. Las operaciones de escritura autenticadas requieren protección CSRF. Las respuestas excluyen hashes, contraseñas y credenciales de sondas.
+- Aplicar los permisos en el servidor. Reutilizar la sesión revocable y los controles CSRF de las rutas actuales. Las respuestas excluyen hashes, contraseñas y credenciales de sondas.
 
 ## Endpoints previstos
 
-Salvo el CRUD indicado arriba, las rutas de esta tabla son propuestas. Los permisos se aplicarán al implementar autenticación.
+Las rutas siguientes siguen propuestas. Los permisos se aplicarán al
+implementar cada módulo.
 
 | Método y ruta | Permiso propuesto | Entrada y resultado |
 |---|---|---|
-| POST `/api/auth/login` | Público | `{email,password}`. 200 con perfil `{id,email,nombre,rol}` y cookie de sesión. 401 para credenciales inválidas y 429 para solicitudes limitadas. |
-| POST `/api/auth/logout` | Admin y lector | Revoca la sesión y limpia la cookie. 204. |
-| GET `/api/auth/me` | Admin y lector | 200 con el perfil de la sesión. |
-| GET / POST `/api/usuarios` | Admin | Lista perfiles o crea un usuario con `{email,nombre,password,rol}`. 200 o 201. 409 para email duplicado. |
-| PATCH `/api/usuarios/:id` | Admin | Campos de perfil y rol editables. 200 con perfil actualizado. Los cambios de rol deben invalidar las sesiones afectadas. |
-| GET `/api/dispositivos` y `/api/dispositivos/:id` | Admin y lector | CRUD existente. Se propone incluir `descripcion`, `sampledAt` y métricas anulables cuando haya telemetría. |
-| POST `/api/dispositivos`, PUT y DELETE `/api/dispositivos/:id` | Admin | CRUD existente. Acordar archivo de dispositivos antes de cambiar la semántica de borrado. |
 | GET `/api/dispositivos/:id/metricas` | Admin y lector | `desde`, `hasta`, `resolucion`, paginación. Muestras `{sampledAt,available,cpuPercent,memoryPercent,interfaces}`. |
 | GET `/api/dashboard` | Admin y lector | `periodo=dia|semana|mes`. Devuelve totales por estado, alertas abiertas y series agregadas con fecha y valor. |
 | GET `/api/topologia` | Admin y lector | `{nodos,enlaces}`. Nodos por ID de dispositivo. Enlaces con IDs de extremos, interfaces y estado observado. |
