@@ -1,23 +1,33 @@
 /**
  * router/index.ts
  *
- * Manual routes for ./src/pages/*.vue
+ * Rutas manuales de ./src/pages/*.vue y guarda de sesión.
  */
 
 import { createRouter, createWebHistory } from 'vue-router'
-import Dashboard from '@/pages/Dashboard.vue'
-import Pronto from '@/pages/Pronto.vue'
-import Dispositivos from '@/pages/Dispositivos.vue'
-import Alertas from '@/pages/Alertas.vue'
-import Tickets from '@/pages/Tickets.vue'
-import Reportes from '@/pages/Reportes.vue'
+import { useSesion } from '@/composables/useSesion'
 import Administracion from '@/pages/Administracion.vue'
+import Alertas from '@/pages/Alertas.vue'
+import Dashboard from '@/pages/Dashboard.vue'
+import Dispositivos from '@/pages/Dispositivos.vue'
+import Login from '@/pages/Login.vue'
 import Notificaciones from '@/pages/Notificaciones.vue'
+import Pronto from '@/pages/Pronto.vue'
+import Reportes from '@/pages/Reportes.vue'
+import Tickets from '@/pages/Tickets.vue'
+
+declare module 'vue-router' {
+  interface RouteMeta {
+    /** Ruta accesible sin sesión (se muestra sin el marco de la app). */
+    publica?: boolean
+  }
+}
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     { path: '/', redirect: '/dashboard' },
+    { path: '/login', component: Login, meta: { publica: true } },
     { path: '/dashboard', component: Dashboard },
     { path: '/dispositivos', component: Dispositivos },
     { path: '/alertas', component: Alertas },
@@ -27,6 +37,30 @@ const router = createRouter({
     { path: '/administracion', component: Administracion },
     { path: '/perfil', component: Pronto },
   ],
+})
+
+/*
+ * Guarda de sesión. La autoridad es el backend: cada carga en frío consulta
+ * /api/auth/me. Sin sesión (o sin servidor) se va al login conservando a
+ * dónde se quería ir.
+ */
+router.beforeEach(async to => {
+  const sesion = useSesion()
+  const estado = await sesion.cargar()
+
+  if (to.meta.publica) {
+    // Con sesión vigente no tiene caso ver el login: se sigue a donde iba.
+    if (estado !== 'autenticado') {
+      return true
+    }
+    const r = to.query.redirect
+    return typeof r === 'string' && r.startsWith('/') && !r.startsWith('//') && !r.startsWith('/login') ? r : '/dashboard'
+  }
+
+  if (estado === 'autenticado') {
+    return true
+  }
+  return { path: '/login', query: to.fullPath === '/dashboard' ? {} : { redirect: to.fullPath } }
 })
 
 export default router

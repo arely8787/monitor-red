@@ -46,6 +46,15 @@ export default defineConfig({
   },
   server: {
     port: 3000,
+    // La API se consume con rutas relativas (/api, /readyz) desde el mismo
+    // origen que Pulso: la cookie de sesión queda en localhost:3000 y el
+    // backend recibe el Origin del navegador, que debe estar en
+    // CORS_ALLOW_ORIGINS. VITE_API_PROXY permite apuntar a otro backend.
+    proxy: {
+      '/api': { target: process.env.VITE_API_PROXY ?? 'http://127.0.0.1:8081' },
+      '/readyz': { target: process.env.VITE_API_PROXY ?? 'http://127.0.0.1:8081' },
+      '/healthz': { target: process.env.VITE_API_PROXY ?? 'http://127.0.0.1:8081' },
+    },
   },
   build: {
     outDir: '../internal/web/dist',

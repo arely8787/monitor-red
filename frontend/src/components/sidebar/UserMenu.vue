@@ -14,12 +14,12 @@
     <template #activator="{ props: act }">
       <button class="me" :class="{ 'is-rail': rail, 'is-open': open }" type="button" v-bind="act">
         <span class="me__avatar">
-          AS
+          {{ sesion.iniciales.value }}
           <i class="me__presence" />
         </span>
         <span class="me__text fade">
-          <span class="me__name">Admin Sistema</span>
-          <span class="me__role">Administrador · en turno</span>
+          <span class="me__name">{{ sesion.usuario.value?.nombre }}</span>
+          <span class="me__role">{{ sesion.rolLabel.value }}</span>
         </span>
         <v-icon class="me__chev fade" icon="mdi-unfold-more-horizontal" size="16" />
       </button>
@@ -27,15 +27,15 @@
 
     <div class="me-menu">
       <header class="me-menu__head">
-        <span class="me__avatar me__avatar--lg">AS</span>
+        <span class="me__avatar me__avatar--lg">{{ sesion.iniciales.value }}</span>
         <div>
-          <div class="me-menu__name">Admin Sistema</div>
-          <div class="me-menu__mail font-mono">admin@empresa.mx</div>
+          <div class="me-menu__name">{{ sesion.usuario.value?.nombre }}</div>
+          <div class="me-menu__mail font-mono">{{ sesion.usuario.value?.email }}</div>
         </div>
       </header>
 
       <div class="me-menu__shift">
-        <span class="eyebrow">Turno</span>
+        <span class="eyebrow">{{ sesion.rolLabel.value }} · en esta sesión</span>
         <span class="me-menu__shift-val font-mono tabular">{{ turno }}</span>
       </div>
 
@@ -67,9 +67,9 @@
         </label>
       </nav>
 
-      <button class="me-menu__item me-menu__item--out" type="button" @click="salir">
+      <button class="me-menu__item me-menu__item--out" :disabled="saliendo" type="button" @click="salir">
         <v-icon icon="mdi-logout-variant" size="17" />
-        <span>Cerrar sesión</span>
+        <span>{{ saliendo ? 'Cerrando sesión…' : 'Cerrar sesión' }}</span>
       </button>
     </div>
   </v-menu>
@@ -77,6 +77,8 @@
 
 <script lang="ts" setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { useSesion } from '@/composables/useSesion'
 import { useSidebar } from '@/composables/useSidebar'
 import Swal from '@/lib/swal'
 
@@ -85,7 +87,11 @@ defineProps<{ rail: boolean }>()
 const { collapsed, reduceMotion, shortcutsOpen, toggle } = useSidebar()
 const open = ref(false)
 
-/* Tiempo en turno desde que se abrió la app: un reloj de guardia. */
+const sesion = useSesion()
+const router = useRouter()
+const saliendo = ref(false)
+
+/* Tiempo desde que se abrió la app en esta pestaña. */
 const inicio = Date.now()
 const ahora = ref(Date.now())
 let timer: number | undefined
@@ -104,13 +110,18 @@ function atajos () {
   shortcutsOpen.value = true
 }
 
-function salir () {
-  open.value = false
-  Swal.fire({
-    toast: true,
-    icon: 'info',
-    title: 'En la Fase 1 no hay sesiones: esto es una demo.',
-  })
+async function salir () {
+  saliendo.value = true
+  try {
+    await sesion.salir()
+  } catch {
+    // Si el servidor no contestó, la sesión local ya se descartó; se avisa.
+    Swal.fire({ toast: true, icon: 'warning', title: 'Saliste en este navegador, pero el servidor no confirmó el cierre.' })
+  } finally {
+    saliendo.value = false
+    open.value = false
+    router.replace('/login')
+  }
 }
 </script>
 
