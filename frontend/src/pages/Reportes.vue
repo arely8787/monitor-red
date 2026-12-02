@@ -300,7 +300,8 @@
         a.id, a.dispositivo, a.deviceId ?? '', a.tipo, a.severidad, a.estado, a.inicio, a.resolvedAt ?? '', Math.round(ms / 1000),
       ]),
     ]
-    const csv = '﻿' + filas.map(f => f.map(v => campo(v)).join(',')).join('\r\n')
+    // Marca BOM para que Excel abra bien los acentos.
+    const csv = String.fromCodePoint(0xFE_FF) + filas.map(f => f.map(v => campo(v)).join(',')).join('\r\n')
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
     const a = document.createElement('a')
     const fecha = new Date(corte.value).toISOString().slice(0, 10)

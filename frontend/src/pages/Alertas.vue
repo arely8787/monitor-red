@@ -156,7 +156,10 @@
         </template>
 
         <template #item.inicio="{ item }">
-          <span class="when__main font-mono">{{ fechaCorta(item.inicio) }}</span>
+          <!-- Si falta espacio, la hora baja a un segundo renglón (nunca se parte la fecha). -->
+          <span class="when__main font-mono">
+            <span class="nw">{{ fechaCorta(item.inicio).split(', ')[0] }},</span> <span class="nw">{{ fechaCorta(item.inicio).split(', ')[1] }}</span>
+          </span>
         </template>
 
         <template #item.duracion="{ item }">
@@ -670,7 +673,7 @@
   })
 
   const headers = [
-    { title: 'Equipo', key: 'dispositivo', sortable: false },
+    { title: 'Equipo', key: 'dispositivo', sortable: false, minWidth: '150px' },
     { title: 'Severidad', key: 'severidad', sortable: false },
     { title: 'Inicio', key: 'inicio', sortable: false },
     { title: 'Duración', key: 'duracion', sortable: false },
@@ -961,14 +964,20 @@
   color: var(--fg-2);
 }
 
+.nw {
+  white-space: nowrap;
+}
+
 .when__sub {
   font-size: 11px;
   color: var(--fg-4);
+  white-space: nowrap;
 }
 
 .dur {
   font-size: 12.5px;
   color: var(--fg-3);
+  white-space: nowrap;
 }
 
 .dur.is-live,
@@ -980,6 +989,15 @@
   font-size: 12.5px;
   color: var(--info);
   text-decoration: none;
+  white-space: nowrap;
+}
+
+/* Tableta: celdas más juntas para que todo quepa sin partir fechas. */
+@media (min-width: 600px) and (max-width: 1100px) {
+  .alert-table :deep(th),
+  .alert-table :deep(td) {
+    padding-inline: 8px !important;
+  }
 }
 
 .tk:hover {
