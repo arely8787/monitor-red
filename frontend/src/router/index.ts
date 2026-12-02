@@ -14,7 +14,7 @@ import DispositivoDetalle from '@/pages/DispositivoDetalle.vue'
 import Dispositivos from '@/pages/Dispositivos.vue'
 import Login from '@/pages/Login.vue'
 import Notificaciones from '@/pages/Notificaciones.vue'
-import Pronto from '@/pages/Pronto.vue'
+import Perfil from '@/pages/Perfil.vue'
 import Reportes from '@/pages/Reportes.vue'
 import Tickets from '@/pages/Tickets.vue'
 
@@ -40,7 +40,7 @@ const router = createRouter({
     { path: '/reportes', component: Reportes },
     { path: '/notificaciones', component: Notificaciones },
     { path: '/administracion', component: Administracion, meta: { soloAdmin: true } },
-    { path: '/perfil', component: Pronto },
+    { path: '/perfil', component: Perfil },
   ],
 })
 
