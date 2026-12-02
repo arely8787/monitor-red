@@ -1,91 +1,77 @@
-# frontend
+# Pulso · frontend de monitor-red
 
-Scaffolded with Vuetify CLI.
+Interfaz web de monitor-red: Vue 3, Vuetify 4, TypeScript y Vite. Todo lo que
+muestra sale de la API del backend (`docs/API_CONTRACT.md`). Si la API no da un
+dato, la pantalla lo dice ("aún no se mide", "pendiente de API") en lugar de
+inventarlo.
 
-## ❗️ Documentation
+## Requisitos
 
-- Primary docs: https://vuetifyjs.com/
-- Getting started guide: https://vuetifyjs.com/en/getting-started/installation/
-- Community support: https://community.vuetifyjs.com/
-- Issue tracker: https://issues.vuetifyjs.com/
+- Node 22 o más reciente (probado con Node 24).
+- El backend corriendo en `http://127.0.0.1:8081` (ver `docs/handoff/00_ARRANQUE.md`).
+- `yarn` no hace falta instalarlo: el binario viene en `.yarn/releases/`.
 
-## 🧱 Stack
-
-- Framework: Vue 3 + Vite
-- UI Library: Vuetify
-- Language: TypeScript
-- Package manager: yarn
-
-## 🧭 Start Here
-
-- Main entry: `src/main.ts`
-- Main app component: `src/App.vue`
-- Main styles: `src/styles/`
-- Plugin setup: `src/plugins/`
-
-## 📁 Project Structure
-
-- `src/main.ts` — application entry point
-- `src/App.vue` — root component
-- `src/components/` — reusable Vue components
-- `src/plugins/` — plugin registration and setup
-- `src/styles/` — global styles and theme settings
-- `public/` — static public files
-
-## ✨ Enabled Features
-
-- Vuetify MCP
-- ESLint
-- Vue I18n
-- Vue Router
-
-## 💿 Install
-
-Use your selected package manager (yarn) to install dependencies:
+## Correr en local
 
 ```bash
-yarn install
+cd frontend
+node .yarn/releases/yarn-4.14.1.cjs install
+node .yarn/releases/yarn-4.14.1.cjs dev        # http://localhost:3000
 ```
 
-## 🚀 Quick Start
+Vite reenvía `/api`, `/readyz` y `/healthz` al backend. Para otro destino:
+`VITE_API_PROXY=http://host:puerto`. El origen de Vite (por ejemplo
+`http://localhost:3000`) debe estar en `CORS_ALLOW_ORIGINS` del backend.
+
+## Verificar antes de subir
 
 ```bash
-yarn install
-yarn dev
+node .yarn/releases/yarn-4.14.1.cjs type-check
+node .yarn/releases/yarn-4.14.1.cjs build-only
+node .yarn/releases/yarn-4.14.1.cjs eslint <archivos que tocaste>
 ```
 
-## 🏗️ Build
+El proyecto arrastra muchos avisos de lint antiguos: corre `eslint --fix` solo
+en los archivos que crees o reescribas.
+
+Búsqueda de datos simulados (debe quedar vacía):
 
 ```bash
-yarn build
+cd src
+grep -rn "data/mock\|data/history\|useLiveNetwork\|Math.random" --include=*.vue --include=*.ts .
 ```
 
-## 🧪 Available Scripts
+## Probar de punta a punta
 
-- `yarn dev`
-- `yarn build`
-- `yarn preview`
-- `yarn build-only`
-- `yarn type-check`
-- `yarn lint`
-- `yarn lint:fix`
+1. Sigue la receta "Datos reales en local" de `docs/handoff/02_PLAN_RESTANTE.md`
+   (monitoreo activado y un contenedor de prueba que se puede apagar).
+2. Entra como **admin** y como **lector** (cada rol ve y puede hacer cosas
+   distintas; el backend también lo exige).
+3. Apaga el contenedor: en menos de un minuto aparece la alerta en Alertas, la
+   insignia del menú, "Bajo vigilancia" y un ticket automático en Tickets, sin
+   recargar. Al encenderlo, la alerta se resuelve sola.
+4. Revisa a 375 px (teléfono) y en escritorio.
+5. Detén el backend: las pantallas muestran un error con "Reintentar", distinto
+   de "no hay datos".
 
-## 🤖 Vuetify MCP Server
+## Pantallas y de dónde sale cada dato
 
-This project is configured with the Vuetify Model Context Protocol (MCP) server.
-To install and configure the MCP server for your favorite IDE (Cursor, Trae, Windsurf, VS Code, Claude Desktop, etc.) run:
+| Pantalla | Fuente |
+|---|---|
+| Dashboard | Equipos, muestras de disponibilidad, alertas y tickets (`useTablero`) |
+| Dispositivos y ficha | `/api/dispositivos` y sus muestras |
+| Alertas | `/api/alertas` y `/api/alertas/activas` (resolver: solo admin) |
+| Tickets | `/api/tickets` y comentarios (crear, cambiar y comentar: solo admin) |
+| Reportes | Incidentes calculados con alertas reales; CSV local |
+| Notificaciones | Actividad reciente de alertas y tickets |
+| Administración | `/api/usuarios` (solo admin) |
+| Perfil | `/api/auth/me` |
+| Menú, barra inferior, buscador | Resumen compartido (`useResumenRed`, una consulta cada 30 s) |
 
-```bash
-yarn dlx @vuetify/mcp-cli
-```
+## Pendiente del backend
 
-This will open an interactive setup wizard to help you connect your AI assistant to the Vuetify ecosystem.
-
-## 💪 Support Vuetify Development
-
-This project uses Vuetify - an MIT licensed Open Source project. We are glad to welcome contributors and any support for ongoing development:
-
-- Contribute to Vuetify and ecosystem projects: https://github.com/vuetifyjs
-- Request enterprise support: https://support.vuetifyjs.com/
-- Sponsor on GitHub: https://github.com/sponsors/vuetifyjs
-- Support on Open Collective: https://opencollective.com/vuetify
+- `/api/notificaciones`: hoy Notificaciones muestra actividad reciente, sin
+  leído o no leído. Migrar cuando exista.
+- `/api/reportes`: hoy Reportes calcula en el navegador. Migrar cuando exista.
+- CPU, RAM, interfaces y enlaces de topología: se muestran como "aún no se mide".
+- Bitácora de auditoría y configuración: pestañas marcadas "sin API".

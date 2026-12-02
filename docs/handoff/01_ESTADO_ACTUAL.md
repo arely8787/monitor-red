@@ -1,5 +1,37 @@
 # 01 · Estado actual (corte: 2 de diciembre de 2026)
 
+## Actualización: F5–F8 hechas (2 de diciembre de 2026, tarde)
+
+En `integracion-frontend`, sobre `95dd902`:
+
+| Fase | Resultado |
+|---|---|
+| F5 | `Alertas.vue` real: cursor, filtros al backend en la URL, resumen de abiertas (todas las páginas), detalle `?alerta=ID` con 404, resolver solo admin, sondeo 30 s. |
+| F6 | `Tickets.vue` real: cursor, filtros (estado, prioridad, responsable, alerta), detalle `?ticket=ID`, crear, editar, estado, prioridad, responsable y comentarios (solo admin). |
+| F7 | Sin datos simulados en el marco: `useResumenRed` (una consulta compartida), insignias reales, "Bajo vigilancia" real, buscador real. Borrados `data/mock`, `data/history`, `useLiveNetwork`, `SideMonitor`, `NetworkTopology`, `PulseStrip`, `pages/index.vue`, `Pronto.vue`. |
+| F8 | Notificaciones = actividad reciente real (sin leído/no leído). Reportes = incidentes calculados con alertas reales + CSV. `/perfil` con datos de la sesión. |
+
+La búsqueda de `data/mock|data/history|useLiveNetwork|Math.random` en
+`frontend/src` queda vacía. Verificado con caídas reales (alerta → ticket
+automático → resolución sola y manual), admin y lector, 375 px y escritorio,
+backend caído, `type-check` y `build-only`.
+
+Huecos del contrato observados (para Arely):
+
+1. `GET /api/alertas` no trae el ticket vinculado: hace falta una petición por
+   alerta (`GET /api/tickets?alertId=`). Propuesta: agregar `ticketId`.
+2. La alerta no distingue resolución automática de manual. Propuesta:
+   `resueltaPor` u `origenResolucion`.
+3. Los 403 responden `{"message":"Forbidden"}` en inglés.
+4. El plan decía que tras resolver a mano "el monitoreo puede abrir otra
+   alerta" si el equipo sigue caído. El contrato y lo observado dicen lo
+   contrario: no se reabre durante la misma caída. La UI explica lo observado.
+5. Siguen sin implementar `/api/notificaciones`, `/api/reportes`,
+   `/api/dashboard` y `/api/topologia` (ver `frontend/README.md`).
+
+Los apartados de abajo son el corte anterior (F1–F4) y se conservan como
+referencia.
+
 ## Git: ramas y commits
 
 Remoto: `origin = https://github.com/arely8787/monitor-red.git`. Verificado con `git fetch --all`
