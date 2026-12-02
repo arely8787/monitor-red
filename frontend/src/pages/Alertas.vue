@@ -350,6 +350,7 @@
   import { type Ticket, ticketsApi } from '@/api/tickets'
   import AppFrame from '@/components/AppFrame.vue'
   import SegmentedControl from '@/components/SegmentedControl.vue'
+  import { refrescarResumenRed } from '@/composables/useResumenRed'
   import { useSesion } from '@/composables/useSesion'
   import Swal from '@/lib/swal'
   import { duracion, fechaCorta, hace } from '@/lib/tiempo'
@@ -813,6 +814,7 @@
       activas.value = activas.value.filter(x => x.id !== a.id)
       if (detalle.alerta?.id === a.id) detalle.alerta = nueva
       Swal.fire({ toast: true, icon: 'success', title: 'Alerta resuelta' })
+      refrescarResumenRed()
     } catch (error_) {
       if (error_ instanceof ApiError && error_.tipo === 'prohibido') {
         Swal.fire({

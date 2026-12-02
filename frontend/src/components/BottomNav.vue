@@ -45,21 +45,23 @@
 <script lang="ts" setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { alertas } from '@/data/mock'
+import { useResumenRed } from '@/composables/useResumenRed'
 
 const emit = defineEmits<{ more: [] }>()
 const route = useRoute()
 /** Una sección sigue activa en sus subrutas (p. ej. /dispositivos/12). */
 const enSeccion = (to: string) => route.path === to || route.path.startsWith(`${to}/`)
 
-const items = [
-  { to: '/dashboard', corto: 'Inicio', icono: 'mdi-pulse' },
-  { to: '/dispositivos', corto: 'Equipos', icono: 'mdi-router-network' },
-  { to: '/alertas', corto: 'Alertas', icono: 'mdi-alert-octagon-outline', badge: alertas.filter(a => a.estado === 'abierta').length },
-  { to: '/tickets', corto: 'Tickets', icono: 'mdi-ticket-confirmation-outline' },
-]
+// La insignia de alertas es el número real de alertas abiertas (0 = sin insignia).
+const resumen = useResumenRed()
+const items = computed(() => [
+  { to: '/dashboard', corto: 'Inicio', icono: 'mdi-pulse', badge: 0 },
+  { to: '/dispositivos', corto: 'Equipos', icono: 'mdi-router-network', badge: 0 },
+  { to: '/alertas', corto: 'Alertas', icono: 'mdi-alert-octagon-outline', badge: resumen.alertasActivas.value.length },
+  { to: '/tickets', corto: 'Tickets', icono: 'mdi-ticket-confirmation-outline', badge: 0 },
+])
 
-const masActivo = computed(() => !items.some(i => route.path.startsWith(i.to)))
+const masActivo = computed(() => !items.value.some(i => route.path.startsWith(i.to)))
 
 /* ── Indicador deslizante ── */
 const root = ref<HTMLElement>()

@@ -36,19 +36,26 @@
           </Transition>
         </div>
 
-        <span class="sample-tag" title="Los datos de esta versión son simulados">Datos de ejemplo</span>
-
         <v-spacer />
 
-        <div class="live">
-          <span class="live__dot" />
+        <!-- El punto refleja la conexión real con el servidor, no un adorno. -->
+        <div class="live" :title="conexion.titulo">
+          <span class="live__dot" :class="`is-${conexion.tono}`" />
           <span class="font-mono tabular">{{ reloj }}</span>
         </div>
 
         <v-btn v-if="isMobile" aria-label="Buscar" class="topbar__btn" icon="mdi-magnify" variant="text" @click="palette = true" />
-        <v-btn aria-label="Notificaciones" class="bell topbar__btn" icon to="/notificaciones" variant="text">
+
+        <v-btn
+          :aria-label="alertasAbiertas > 0 ? `Actividad: ${alertasAbiertas} alertas abiertas` : 'Actividad reciente'"
+          class="bell topbar__btn"
+          icon
+          to="/notificaciones"
+          variant="text"
+        >
           <v-icon icon="mdi-bell-outline" size="19" />
-          <span class="bell__dot" />
+          <!-- Solo hay punto si algo real pide atención: una alerta abierta. -->
+          <span v-if="alertasAbiertas > 0" class="bell__dot" />
         </v-btn>
       </header>
 
@@ -78,6 +85,7 @@ import PulseMark from '@/components/PulseMark.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
 import AppSidebar from '@/components/sidebar/AppSidebar.vue'
 import ShortcutsDialog from '@/components/sidebar/ShortcutsDialog.vue'
+import { detenerResumenRed, iniciarResumenRed, useResumenRed } from '@/composables/useResumenRed'
 import { useShortcuts } from '@/composables/useShortcuts'
 import { useSidebar } from '@/composables/useSidebar'
 import { useSmoothScroll } from '@/composables/useSmoothScroll'
@@ -143,16 +151,38 @@ function onPointer (e: PointerEvent) {
   el.style.setProperty('--my', `${e.clientY - r.top}px`)
 }
 
+/* Resumen compartido de la red (una sola consulta para todo el marco). */
+const resumen = useResumenRed()
+const alertasAbiertas = computed(() => resumen.alertasActivas.value.length)
+const ahora = ref(Date.now())
+const conexion = computed(() => {
+  const t = resumen.actualizado.value
+  if (t === null) {
+    return resumen.estado.value === 'error'
+      ? { tono: 'mute', titulo: 'Sin conexión con el servidor' }
+      : { tono: 'mute', titulo: 'Conectando…' }
+  }
+  // Más de dos vueltas sin respuesta: los datos ya no son recientes.
+  return ahora.value - t > 75_000
+    ? { tono: 'warn', titulo: 'Sin respuesta reciente del servidor; los datos pueden estar desactualizados' }
+    : { tono: 'ok', titulo: 'Conectado al servidor' }
+})
+
 let t1: number | undefined
 onMounted(() => {
   window.addEventListener('pointermove', onPointer, { passive: true })
   tick()
-  t1 = window.setInterval(tick, 1000)
+  t1 = window.setInterval(() => {
+    tick()
+    ahora.value = Date.now()
+  }, 1000)
+  iniciarResumenRed()
 })
 
 onBeforeUnmount(() => {
   clearInterval(t1)
   window.removeEventListener('pointermove', onPointer)
+  detenerResumenRed()
 })
 </script>
 
@@ -228,16 +258,6 @@ onBeforeUnmount(() => {
   filter: blur(3px);
 }
 
-.sample-tag {
-  font: 500 9.5px/1 var(--font-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--fg-4);
-  padding: 4px 7px;
-  border-radius: var(--radius);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-}
-
 .live {
   display: flex;
   align-items: center;
@@ -252,6 +272,17 @@ onBeforeUnmount(() => {
   border-radius: 50%;
   background: var(--ok);
   box-shadow: 0 0 0 3px rgba(61, 207, 142, 0.15);
+  transition: background-color 0.4s, box-shadow 0.4s;
+}
+
+.live__dot.is-warn {
+  background: var(--warn);
+  box-shadow: 0 0 0 3px var(--warn-soft);
+}
+
+.live__dot.is-mute {
+  background: var(--fg-4);
+  box-shadow: none;
 }
 
 .bell {
@@ -383,8 +414,7 @@ onBeforeUnmount(() => {
     right: 11px;
   }
 
-  .live,
-  .sample-tag {
+  .live {
     display: none;
   }
 }

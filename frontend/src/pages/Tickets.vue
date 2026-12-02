@@ -369,6 +369,7 @@
   import { usuariosApi } from '@/api/usuarios'
   import AppFrame from '@/components/AppFrame.vue'
   import SegmentedControl from '@/components/SegmentedControl.vue'
+  import { refrescarResumenRed } from '@/composables/useResumenRed'
   import { useSesion } from '@/composables/useSesion'
   import { scrollToElement } from '@/composables/useSmoothScroll'
   import Swal from '@/lib/swal'
@@ -788,6 +789,7 @@
     try {
       const [a, p] = await Promise.all([ticketsApi.todos({ estado: 'Abierto' }), ticketsApi.todos({ estado: 'En progreso' })])
       conteos.value = { abiertos: a.length, enProgreso: p.length }
+      refrescarResumenRed()
     } catch {
       // El próximo sondeo lo intentará de nuevo.
     }
@@ -935,6 +937,17 @@
 .note.is-info {
   color: var(--info);
   background: var(--info-soft);
+}
+
+/* Cuatro opciones de estado: en el teléfono no se parten en dos líneas. */
+.toolbar :deep(.seg__opt) {
+  white-space: nowrap;
+}
+
+@media (max-width: 599px) {
+  .toolbar :deep(.seg__opt) {
+    padding: 0 11px;
+  }
 }
 
 .filter-chip__x {

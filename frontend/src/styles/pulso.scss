@@ -623,6 +623,7 @@ h3,
 .dot--warn { background: var(--warn); }
 .dot--crit { background: var(--crit); }
 .dot--info { background: var(--info); }
+.dot--mute { background: var(--fg-4); }
 
 @keyframes pulso-beat {
   0% { box-shadow: 0 0 0 0 rgba(255, 93, 115, 0.55); }

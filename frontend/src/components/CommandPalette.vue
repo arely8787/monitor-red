@@ -43,7 +43,10 @@
 
         <div v-if="!flat.length" class="cmdk__empty">
           <span class="font-serif">Nada por aquí.</span>
-          <span class="text-muted">Prueba con una IP como 10.0.3.</span>
+
+          <span class="text-muted">
+            {{ resumen.dispositivos.value.length > 0 ? 'Prueba con el nombre o la IP de un equipo, o con un número de ticket.' : 'Todavía no hay equipos en el inventario.' }}
+          </span>
         </div>
       </div>
     </div>
@@ -53,7 +56,8 @@
 <script lang="ts" setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { dispositivos } from '@/data/mock'
+import { tipoAlerta } from '@/api/alertas'
+import { useResumenRed } from '@/composables/useResumenRed'
 import { useSesion } from '@/composables/useSesion'
 import { navPara } from '@/data/nav'
 
@@ -67,24 +71,48 @@ const active = ref(0)
 const inputRef = ref<HTMLInputElement>()
 const listRef = ref<HTMLElement>()
 
-const estadoDot = { online: 'ok', warning: 'warn', offline: 'crit' } as const
+/*
+ * Equipos y alertas salen del resumen compartido de la red (se actualiza
+ * cada 30 s), así que buscar no dispara peticiones nuevas por tecla.
+ */
+const resumen = useResumenRed()
+
+const estadoDot = { online: 'ok', warning: 'warn', offline: 'crit', desconocido: 'mute' } as const
 
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
 const groups = computed(() => {
-  const q = norm(query.value.trim())
-  const match = (...fields: string[]) => !q || fields.some(f => norm(f).includes(q))
+  const crudo = query.value.trim()
+  const q = norm(crudo)
+  const match = (...fields: (string | null | undefined)[]) => !q || fields.some(f => norm(f ?? '').includes(q))
 
   const pantallas: Item[] = navPara(esAdmin.value)
     .filter(n => match(n.titulo))
     .map(n => ({ key: n.to, label: n.titulo, to: n.to, icon: n.icono }))
 
-  const equipos: Item[] = dispositivos
-    .filter(d => match(d.nombre, d.ip, d.tipo, d.ubicacion))
-    .map(d => ({ key: `d${d.id}`, label: d.nombre, to: '/dispositivos', dot: estadoDot[d.estado], meta: d.ip }))
+  const equipos: Item[] = resumen.dispositivos.value
+    .filter(d => match(d.nombre, d.ip, d.tipo, d.ubicacion, d.fabricante, d.modelo))
+    .slice(0, 8)
+    .map(d => ({ key: `d${d.id}`, label: d.nombre, to: `/dispositivos/${d.id}`, dot: estadoDot[d.estado], meta: d.ip }))
+
+  const alertas: Item[] = resumen.alertasActivas.value
+    .filter(a => match(a.dispositivo, tipoAlerta(a.tipo), `#${a.id}`))
+    .slice(0, 5)
+    .map(a => ({ key: `a${a.id}`, label: `${a.dispositivo} · ${tipoAlerta(a.tipo)}`, to: `/alertas?alerta=${a.id}`, dot: 'crit', meta: `#${a.id}` }))
+
+  // "#12" o "12": salto directo a ese ticket o alerta (la pantalla confirma si existe).
+  const numero = /^#?(\d{1,9})$/.exec(crudo)?.[1]
+  const saltos: Item[] = numero
+    ? [
+        { key: `t${numero}`, label: `Ticket #${numero}`, to: `/tickets?ticket=${numero}`, icon: 'mdi-ticket-confirmation-outline' },
+        { key: `x${numero}`, label: `Alerta #${numero}`, to: `/alertas?estado=todas&alerta=${numero}`, icon: 'mdi-alert-octagon-outline' },
+      ]
+    : []
 
   return [
     { label: 'Ir a', items: pantallas },
+    { label: 'Abrir', items: saltos },
+    { label: 'Alertas abiertas', items: alertas },
     { label: 'Equipos', items: equipos },
   ]
 })

@@ -110,7 +110,6 @@
 
     <!-- ───────── Pie ───────── -->
     <div class="foot">
-      <SideMonitor :rail="rail" />
       <UserMenu :rail="rail" />
     </div>
 
@@ -134,12 +133,11 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { useRoute } from 'vue-router'
 import PulseMark from '@/components/PulseMark.vue'
 import NavPeek from '@/components/sidebar/NavPeek.vue'
-import SideMonitor from '@/components/sidebar/SideMonitor.vue'
 import UserMenu from '@/components/sidebar/UserMenu.vue'
 import WatchList from '@/components/sidebar/WatchList.vue'
-import { letraDe } from '@/composables/useShortcuts'
-import { alertas } from '@/data/mock'
+import { useResumenRed } from '@/composables/useResumenRed'
 import { useSesion } from '@/composables/useSesion'
+import { letraDe } from '@/composables/useShortcuts'
 import { type NavItem, navPara } from '@/data/nav'
 
 const props = defineProps<{ rail: boolean, armed: boolean, mobile: boolean }>()
@@ -161,10 +159,12 @@ const grupos = computed(() => {
   ]
 })
 
-const badges = computed<Record<string, { n: number, tone: string } | undefined>>(() => ({
-  '/alertas': { n: alertas.filter(a => a.estado === 'abierta').length, tone: 'crit' },
-  '/notificaciones': { n: 3, tone: 'mute' },
-}))
+// Insignias con datos reales: solo se muestran si hay algo que contar.
+const resumen = useResumenRed()
+const badges = computed<Record<string, { n: number, tone: string } | undefined>>(() => {
+  const abiertas = resumen.alertasActivas.value.length
+  return { '/alertas': abiertas > 0 ? { n: abiertas, tone: 'crit' } : undefined }
+})
 
 /* ── Indicador activo que se desliza con resorte ── */
 const navRef = ref<HTMLElement>()

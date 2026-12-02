@@ -28,25 +28,34 @@
             <p class="peek__tag font-serif">{{ info.tag }}</p>
 
             <!-- Contenido por sección -->
-            <div v-if="item.to === '/dashboard'" class="peek__block">
-              <div class="peek__cells">
+            <div v-if="sinDatos && ['/dashboard', '/dispositivos', '/alertas', '/tickets'].includes(item.to)" class="peek__block">
+              <div class="peek__empty font-serif">{{ resumen.estado.value === 'error' ? 'Sin conexión con el servidor.' : 'Cargando…' }}</div>
+            </div>
+
+            <div v-else-if="item.to === '/dashboard'" class="peek__block">
+              <div v-if="devices.length > 0" class="peek__cells">
                 <i v-for="d in ordenados" :key="d.id" :class="`c-${tono[d.estado]}`" />
               </div>
               <div class="peek__row">
-                <span>Disponibilidad</span><b class="font-mono">92.4 %</b>
+                <span>Equipos en línea</span><b class="font-mono">{{ enLinea }} / {{ devices.length }}</b>
               </div>
               <div class="peek__row">
-                <span>CPU promedio</span><b class="font-mono tabular">{{ cpuPromedio.toFixed(1) }} %</b>
+                <span>Alertas abiertas</span><b class="font-mono tabular">{{ resumen.alertasActivas.value.length }}</b>
               </div>
             </div>
 
             <div v-else-if="item.to === '/dispositivos'" class="peek__block">
-              <div v-for="t in porTipo" :key="t.tipo" class="peek__row">
-                <span>{{ t.label }}</span>
-                <span class="peek__mini">
-                  <i v-for="d in t.equipos" :key="d.id" class="dot" :class="`dot--${tono[d.estado]}`" />
-                </span>
-              </div>
+              <template v-for="t in porTipo" :key="t.tipo">
+                <div v-if="t.equipos.length > 0" class="peek__row">
+                  <span>{{ t.label }}</span>
+
+                  <span class="peek__mini">
+                    <i v-for="d in t.equipos" :key="d.id" class="dot" :class="`dot--${tono[d.estado]}`" />
+                  </span>
+                </div>
+              </template>
+
+              <div v-if="devices.length === 0" class="peek__empty font-serif">Sin equipos todavía.</div>
               <div class="peek__row peek__row--total">
                 <span>En línea</span><b class="font-mono">{{ enLinea }} / {{ devices.length }}</b>
               </div>
@@ -57,7 +66,7 @@
                 <span class="peek__sev" :class="`is-${a.severidad}`" />
                 <div>
                   <div class="peek__alert-name">{{ a.dispositivo }}</div>
-                  <div class="peek__alert-desc">{{ a.tipo }} · {{ a.inicio.split(' ')[1] }}</div>
+                  <div class="peek__alert-desc">{{ tipoAlerta(a.tipo) }} · {{ hace(a.inicio) }}</div>
                 </div>
               </div>
               <div v-if="!abiertas.length" class="peek__empty font-serif">Nada abierto.</div>
@@ -82,48 +91,53 @@
 
 <script lang="ts" setup>
 import { computed } from 'vue'
-import { useLiveNetwork } from '@/composables/useLiveNetwork'
+import { tipoAlerta } from '@/api/alertas'
+import { useResumenRed } from '@/composables/useResumenRed'
 import { letraDe } from '@/composables/useShortcuts'
-import { alertas } from '@/data/mock'
 import { type NavItem, navItems } from '@/data/nav'
+import { hace } from '@/lib/tiempo'
 
 const props = defineProps<{ item: NavItem | null, top: number, left: number, notch: number, rail: boolean, activo: boolean }>()
 const emit = defineEmits<{ keep: [], leave: [] }>()
 
-const { devices, cpuPromedio } = useLiveNetwork()
+/* Todo sale del resumen compartido de la red: nada inventado. */
+const resumen = useResumenRed()
+const devices = computed(() => resumen.dispositivos.value)
+const sinDatos = computed(() => resumen.actualizado.value === null)
 
-const tono = { online: 'ok', warning: 'warn', offline: 'crit' } as const
-const orden = { offline: 0, warning: 1, online: 2 } as const
+const tono = { online: 'ok', warning: 'warn', offline: 'crit', desconocido: 'mute' } as const
+const orden = { offline: 0, warning: 1, desconocido: 2, online: 3 } as const
 
 const indice = computed(() => String(navItems.findIndex(n => n.to === props.item?.to) + 1).padStart(2, '0'))
 const letra = computed(() => (props.item ? letraDe[props.item.to] : ''))
 
-const ordenados = computed(() => [...devices].sort((a, b) => orden[b.estado] - orden[a.estado]))
-const enLinea = computed(() => devices.filter(d => d.estado === 'online').length)
+// eslint-disable-next-line unicorn/no-array-sort -- copia nueva del arreglo
+const ordenados = computed(() => [...devices.value].sort((a, b) => orden[b.estado] - orden[a.estado]))
+const enLinea = computed(() => devices.value.filter(d => d.estado === 'online').length)
 const porTipo = computed(() => [
-  { tipo: 'router', label: 'Routers', equipos: devices.filter(d => d.tipo === 'router') },
-  { tipo: 'switch', label: 'Switches', equipos: devices.filter(d => d.tipo === 'switch') },
-  { tipo: 'servidor', label: 'Servidores', equipos: devices.filter(d => d.tipo === 'servidor') },
+  { tipo: 'router', label: 'Routers', equipos: devices.value.filter(d => d.tipo === 'router') },
+  { tipo: 'switch', label: 'Switches', equipos: devices.value.filter(d => d.tipo === 'switch') },
+  { tipo: 'servidor', label: 'Servidores', equipos: devices.value.filter(d => d.tipo === 'servidor') },
 ])
 
-const sevOrden = { critica: 0, advertencia: 1, info: 2 } as const
-const abiertas = computed(() => alertas
-  .filter(a => a.estado === 'abierta')
-  .sort((a, b) => sevOrden[a.severidad] - sevOrden[b.severidad])
-  .slice(0, 3))
+// Ya vienen ordenadas por gravedad y antigüedad.
+const abiertas = computed(() => resumen.alertasActivas.value.slice(0, 3))
 
-/* Lo que cada sección promete, dicho en una línea, más dos o tres datos. */
-const textos: Record<string, { tag: string, facts: [string, string][] }> = {
-  '/dashboard': { tag: 'La red entera, de un vistazo.', facts: [] },
-  '/dispositivos': { tag: 'Cada equipo, su propio pulso.', facts: [] },
-  '/alertas': { tag: 'Todo lo que se salió de lo normal.', facts: [] },
-  '/tickets': { tag: 'Cada problema, con nombre y dueño.', facts: [['Abiertos', '1'], ['En progreso', '1'], ['Cerrados', '1']] },
-  '/reportes': { tag: 'La historia completa de cada incidente.', facts: [['Generados', '2'], ['Último', '28/09 22:44']] },
-  '/notificaciones': { tag: 'Lo que la red quiso decirte.', facts: [['Sin leer', '3'], ['Canales', 'Correo · Webhook']] },
-  '/administracion': { tag: 'Quién entra y qué puede tocar.', facts: [] },
-}
+/* Lo que cada sección promete, dicho en una línea, más datos reales si los hay. */
+const textos = computed<Record<string, { tag: string, facts: [string, string][] }>>(() => {
+  const t = resumen.tickets.value
+  return {
+    '/dashboard': { tag: 'La red entera, de un vistazo.', facts: [] },
+    '/dispositivos': { tag: 'Cada equipo, su propio pulso.', facts: [] },
+    '/alertas': { tag: 'Todo lo que se salió de lo normal.', facts: [] },
+    '/tickets': { tag: 'Cada problema, con nombre y dueño.', facts: t ? [['Abiertos', String(t.abiertos)], ['En progreso', String(t.enProgreso)]] : [] },
+    '/reportes': { tag: 'La disponibilidad medida, para llevar.', facts: [] },
+    '/notificaciones': { tag: 'Lo que pasó en la red, en orden.', facts: [] },
+    '/administracion': { tag: 'Quién entra y qué puede tocar.', facts: [] },
+  }
+})
 
-const info = computed(() => textos[props.item?.to ?? ''] ?? { tag: '', facts: [] })
+const info = computed(() => textos.value[props.item?.to ?? ''] ?? { tag: '', facts: [] })
 </script>
 
 <style scoped>
@@ -215,6 +229,7 @@ kbd {
 }
 
 .peek__cells .c-warn { background: var(--warn); }
+.peek__cells .c-mute { background: var(--fg-4); }
 .peek__cells .c-crit { background: repeating-linear-gradient(-45deg, var(--crit) 0 3px, rgba(255, 93, 115, 0.55) 3px 6px); }
 
 @keyframes peek-cell {

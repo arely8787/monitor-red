@@ -1,10 +1,12 @@
 <template>
   <!--
-    Bajo vigilancia: los equipos que no están del todo bien, siempre a la
-    mano sin importar en qué pantalla estés. Cada uno con su CPU en vivo,
-    dibujada como la esfera de un reloj. Se pliega y se despliega.
+    Bajo vigilancia: los equipos que no están del todo bien (caídos, con
+    resultado indeterminado o con una alerta abierta), siempre a la mano sin
+    importar en qué pantalla estés. Datos reales del resumen compartido; la
+    CPU no se muestra porque todavía no se mide. Se pliega y se despliega.
+    Si todo está bien, la sección no aparece.
   -->
-  <section class="watch" :class="{ 'is-rail': rail, 'is-open': abierto }">
+  <section v-if="lista.length > 0" class="watch" :class="{ 'is-rail': rail, 'is-open': abierto }">
     <button
       :aria-expanded="abierto"
       :tabindex="rail ? -1 : 0"
@@ -21,40 +23,43 @@
     <div class="watch__wrap">
       <TransitionGroup class="watch__list" name="watch" tag="div">
         <router-link
-          v-for="(d, i) in lista"
-          :key="d.id"
+          v-for="(w, i) in lista"
+          :key="w.dispositivo.id"
           class="watch__item"
-          :class="`is-${tono[d.estado]}`"
+          :class="`is-${w.tono}`"
           :style="{ '--i': i }"
-          :title="rail ? `${d.nombre} · ${d.estado === 'offline' ? 'caído' : `${d.cpu} % CPU`}` : undefined"
-          to="/dispositivos"
+          :title="rail ? `${w.dispositivo.nombre} · ${w.texto}` : undefined"
+          :to="`/dispositivos/${w.dispositivo.id}`"
         >
           <svg class="dial" viewBox="0 0 28 28">
             <circle class="dial__track" cx="14" cy="14" r="11" />
+            <!-- Caído: una cruz. Indeterminado: un signo de interrogación. Con alerta: aro completo. -->
+            <g v-if="w.dispositivo.estado === 'offline'" class="dial__down">
+              <path d="M10.5 10.5l7 7M17.5 10.5l-7 7" />
+            </g>
+
+            <g v-else-if="w.dispositivo.estado === 'warning'" class="dial__unk">
+              <path d="M11.4 11.2a2.7 2.7 0 1 1 3.9 2.4c-.8.4-1.3 1-1.3 1.9v.6" />
+              <circle cx="14" cy="18.6" r="0.9" />
+            </g>
+
             <circle
-              v-if="d.estado !== 'offline'"
+              v-else
               class="dial__value"
               cx="14"
               cy="14"
               pathLength="100"
               r="11"
-              :stroke-dasharray="`${d.cpu} 100`"
+              stroke-dasharray="100 100"
             />
-            <!-- Caído: una cruz en lugar de aguja -->
-            <g v-else class="dial__down">
-              <path d="M10.5 10.5l7 7M17.5 10.5l-7 7" />
-            </g>
           </svg>
 
           <span class="watch__text fade">
-            <span class="watch__name">{{ d.nombre }}</span>
-            <span class="watch__sub">{{ d.estado === 'offline' ? `sin respuesta · ${d.ultimoPing}` : d.ubicacion }}</span>
+            <span class="watch__name">{{ w.dispositivo.nombre }}</span>
+            <span class="watch__sub">{{ w.texto }}</span>
           </span>
 
-          <span class="watch__val font-mono tabular fade">
-            <template v-if="d.estado === 'offline'">—</template>
-            <template v-else><RollingNumber :value="d.cpu" />%</template>
-          </span>
+          <span class="watch__val font-mono tabular fade">{{ w.dato }}</span>
         </router-link>
       </TransitionGroup>
     </div>
@@ -62,20 +67,32 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from 'vue'
-import RollingNumber from '@/components/RollingNumber.vue'
-import { useLiveNetwork } from '@/composables/useLiveNetwork'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useResumenRed } from '@/composables/useResumenRed'
+import { duracion } from '@/lib/tiempo'
 
 defineProps<{ rail: boolean }>()
 
-const { devices } = useLiveNetwork()
+const resumen = useResumenRed()
 const abierto = ref(true)
-const tono = { online: 'ok', warning: 'warn', offline: 'crit' } as const
 
-/* Primero lo caído, luego lo más cargado. */
-const lista = computed(() => devices
-  .filter(d => d.estado !== 'online')
-  .sort((a, b) => (a.estado === 'offline' ? -1 : b.estado === 'offline' ? 1 : b.cpu - a.cpu)))
+// Reloj para la duración de las alertas.
+const ahora = ref(Date.now())
+let reloj: number | undefined
+onMounted(() => (reloj = window.setInterval(() => (ahora.value = Date.now()), 30_000)))
+onBeforeUnmount(() => clearInterval(reloj))
+
+/* Primero lo caído, luego lo que tiene alerta, luego lo indeterminado. */
+const lista = computed(() => resumen.bajoVigilancia.value.map(({ dispositivo: d, alerta }) => {
+  const desde = alerta ? duracion(alerta.inicio, ahora.value, false) : ''
+  if (d.estado === 'offline') {
+    return { dispositivo: d, tono: 'crit', texto: alerta ? 'sin respuesta · alerta abierta' : 'sin respuesta', dato: desde || '—' }
+  }
+  if (d.estado === 'warning') {
+    return { dispositivo: d, tono: 'warn', texto: 'resultado indeterminado', dato: desde || '?' }
+  }
+  return { dispositivo: d, tono: 'crit', texto: 'alerta abierta', dato: desde }
+}))
 </script>
 
 <style scoped>
@@ -197,6 +214,21 @@ const lista = computed(() => devices
   stroke-width: 1.8;
   stroke-linecap: round;
 }
+
+.is-crit .dial__value { stroke: var(--crit); }
+
+.dial__unk path {
+  fill: none;
+  stroke: var(--warn);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.dial__unk circle {
+  fill: var(--warn);
+}
+
+.is-crit .watch__val { color: var(--crit); }
 
 .watch__text {
   flex: 1;
