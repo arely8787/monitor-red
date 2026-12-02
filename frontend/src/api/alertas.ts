@@ -26,7 +26,7 @@ export const alertasApi = {
     api<Pagina<Alerta>>('/api/alertas', { query: { ...f, cursor: f.cursor ?? undefined }, signal }),
   /** Todas las abiertas (recorre la paginación completa). */
   activas: (signal?: AbortSignal) => todasLasPaginas<Alerta>('/api/alertas/activas', {}, signal),
-  obtener: (id: number) => api<Alerta>(`/api/alertas/${id}`),
+  obtener: (id: number, signal?: AbortSignal) => api<Alerta>(`/api/alertas/${id}`, { signal }),
   resolver: (id: number) => api<Alerta>(`/api/alertas/${id}`, { method: 'PATCH', body: { estado: 'resuelta' } }),
 }
 
