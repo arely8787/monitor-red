@@ -14,7 +14,10 @@
 
 Las lecturas de dispositivos requieren una sesión de `admin` o `lector`.
 Crear, editar y eliminar requiere `admin` y la cabecera de protección CSRF.
-Los errores tienen la forma `{"message":"…"}`. El CRUD usa 400 para entradas
+Los errores tienen la forma `{"message":"…"}` y el mensaje está en
+español, también en los errores genéricos: por ejemplo, 401 sin sesión responde
+`inicia sesión para continuar`, una ruta inexistente responde 404
+`recurso no encontrado` y un cuerpo que no es JSON responde 415. El CRUD usa 400 para entradas
 inválidas, 404 para IDs inexistentes, 409 para IP o hostname duplicado y
 500 para errores inesperados.
 
@@ -33,7 +36,9 @@ inválidas, 404 para IDs inexistentes, 409 para IP o hostname duplicado y
 
 El perfil es `{id,email,nombre,rol,activo,createdAt}` en login, `me`, la lista, el detalle, el alta y la edición de usuarios. `createdAt` es la fecha de alta de la cuenta en ISO 8601 UTC. Los roles válidos son `admin`
 y `lector`. Se devuelven 401 al faltar una sesión vigente y 403 por rol
-insuficiente o rechazo CSRF. La API devuelve 409 para correos duplicados y al
+insuficiente o rechazo CSRF. Un lector que intenta una operación de admin
+recibe 403 con `{"message":"Solo un administrador puede hacer esto."}`; el
+rechazo CSRF responde `{"message":"solicitud CSRF rechazada"}`. La API devuelve 409 para correos duplicados y al
 intentar desactivar o degradar al último administrador activo. El correo se
 normaliza a minúsculas. Las contraseñas nuevas se almacenan con bcrypt y
 requieren al menos 12 caracteres y un máximo de 72 bytes. Cambiar el correo,

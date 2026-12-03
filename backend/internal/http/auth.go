@@ -35,6 +35,8 @@ const sessionCookie = "monitor_red_session"
 
 type currentUserKey struct{}
 
+var errAdminOnly = fiber.NewError(fiber.StatusForbidden, "Solo un administrador puede hacer esto.")
+
 func csrf(origins []string) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		origin := c.Get("Origin")
@@ -147,7 +149,7 @@ func (a *Authentication) require(c fiber.Ctx) error {
 
 func adminOnly(c fiber.Ctx) error {
 	if c.Locals(currentUserKey{}).(auth.User).Role != auth.Admin {
-		return fiber.ErrForbidden
+		return errAdminOnly
 	}
 	return c.Next()
 }

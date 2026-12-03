@@ -223,8 +223,41 @@ func errorHandler(c fiber.Ctx, err error) error {
 	default:
 		var fiberErr *fiber.Error
 		if errors.As(err, &fiberErr) {
-			status, message = fiberErr.Code, fiberErr.Message
+			status, message = fiberErr.Code, spanishMessage(fiberErr)
 		}
 	}
 	return c.Status(status).JSON(errorResponse{Message: message})
+}
+
+// Mensajes para los errores genéricos de Fiber, que traen el texto HTTP en inglés
+// (por ejemplo "Unauthorized" o "Not Found").
+var statusMessages = map[int]string{
+	fiber.StatusBadRequest:                  "la solicitud no es válida",
+	fiber.StatusUnauthorized:                "inicia sesión para continuar",
+	fiber.StatusForbidden:                   "no tienes permiso para hacer esto",
+	fiber.StatusNotFound:                    "recurso no encontrado",
+	fiber.StatusMethodNotAllowed:            "método no permitido",
+	fiber.StatusRequestTimeout:              "la solicitud tardó demasiado",
+	fiber.StatusRequestEntityTooLarge:       "el cuerpo de la solicitud es demasiado grande",
+	fiber.StatusUnsupportedMediaType:        "el cuerpo debe enviarse como application/json",
+	fiber.StatusTooManyRequests:             "demasiadas solicitudes",
+	fiber.StatusRequestHeaderFieldsTooLarge: "las cabeceras de la solicitud son demasiado grandes",
+	fiber.StatusInternalServerError:         "error interno del servidor",
+	fiber.StatusNotImplemented:              "método no implementado",
+	fiber.StatusBadGateway:                  "error de comunicación con otro servicio",
+	fiber.StatusServiceUnavailable:          "servicio no disponible temporalmente",
+}
+
+// spanishMessage conserva los mensajes propios y traduce los textos por defecto de Fiber.
+func spanishMessage(err *fiber.Error) string {
+	if err.Message != "" && err.Message != fiber.NewError(err.Code).Message {
+		return err.Message
+	}
+	if message, ok := statusMessages[err.Code]; ok {
+		return message
+	}
+	if err.Code >= 500 {
+		return statusMessages[fiber.StatusInternalServerError]
+	}
+	return statusMessages[fiber.StatusBadRequest]
 }
