@@ -427,7 +427,7 @@ onBeforeUnmount(() => {
 
 .edge:hover {
   color: var(--fg-1);
-  background: #262a35;
+  background: var(--ink-4);
 }
 
 /* La flecha gira en vez de cambiar de ícono: es la misma asa. */
@@ -450,14 +450,14 @@ onBeforeUnmount(() => {
   border-radius: var(--radius);
   color: var(--fg-3);
   font-size: 13px;
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(var(--tint), 0.03);
   box-shadow: inset 0 0 0 1px var(--line);
   overflow: hidden;
   transition: background-color 0.25s, color 0.25s;
 }
 
 .search:hover {
-  background: rgba(255, 255, 255, 0.055);
+  background: rgba(var(--tint), 0.055);
   color: var(--fg-2);
 }
 
@@ -471,7 +471,7 @@ kbd {
   color: var(--fg-3);
   padding: 4px 6px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(var(--tint), 0.04);
   box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 
@@ -494,7 +494,7 @@ kbd {
 }
 
 .armed kbd {
-  color: #0b0c10;
+  color: var(--on-accent);
   background: var(--accent);
   box-shadow: none;
 }
@@ -638,7 +638,7 @@ kbd {
 }
 
 .nav__hover {
-  background: rgba(255, 255, 255, 0.035);
+  background: rgba(var(--tint), 0.035);
   transition:
     transform 0.4s var(--ease-out),
     opacity 0.25s;
@@ -663,11 +663,11 @@ kbd {
 
 .nav__badge--mute {
   color: var(--fg-2);
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(var(--tint), 0.07);
 }
 
 .nav__letter {
-  color: #0b0c10;
+  color: var(--bg);
   background: var(--fg-1);
   box-shadow: none;
 }

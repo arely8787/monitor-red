@@ -147,13 +147,13 @@ watch(() => route.path, () => (oculto.value = false))
   height: 62px;
   padding: 5px;
   border-radius: var(--radius);
-  background: rgba(22, 24, 31, 0.82);
+  background: rgba(var(--panel-rgb), 0.82);
   backdrop-filter: blur(22px) saturate(1.6);
   -webkit-backdrop-filter: blur(22px) saturate(1.6);
   border: 1px solid var(--line-strong);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 18px 40px -12px rgba(0, 0, 0, 0.85);
+    0 18px 40px -12px rgba(var(--shade), calc(0.85 * var(--shade-k)));
   transform: translateX(-50%);
   transition: transform var(--dur-native) var(--ease-native), opacity 0.3s;
 }
@@ -234,7 +234,7 @@ watch(() => route.path, () => (oculto.value = false))
   font-weight: 600;
   color: #fff;
   background: var(--crit);
-  box-shadow: 0 0 0 2px rgba(22, 24, 31, 1);
+  box-shadow: 0 0 0 2px var(--panel);
 }
 
 .bnav__label {

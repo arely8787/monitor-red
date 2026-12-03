@@ -8,7 +8,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Monitor de Red</title>
     <meta name="theme-color" content="#0B0C10">
-    <style>html { background: #0B0C10; }</style>
+    <style>html { background: #0B0C10; } html[data-tema="claro"] { background: #F3F0EA; }</style>
+    <script>
+      // Tema guardado (claro u oscuro): se aplica antes de pintar para que no parpadee.
+      try {
+        if (localStorage.getItem('pulso-tema') === 'claro') {
+          document.documentElement.dataset.tema = 'claro'
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#F3F0EA')
+        }
+      } catch (e) {}
+    </script>
     <script>
       // La entrada de marca se ve una vez por sesión. La clase se pone antes
       // de montar para que la app espere quieta detrás del telón.

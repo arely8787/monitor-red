@@ -168,7 +168,7 @@
 }
 
 .log__row:hover {
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(var(--tint), 0.03);
 }
 
 .log__time {

@@ -218,6 +218,7 @@
 <script lang="ts" setup>
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import RollingNumber from '@/components/RollingNumber.vue'
+import { useTema } from '@/composables/useTema'
 import { monotona, remuestrear, suave, trazo } from '@/lib/curves'
 
 interface Referencia {
@@ -324,7 +325,9 @@ const zona = computed(() => {
   if (!r) return { y: 0, h: 0 }
   return props.mejorAlto ? { y: y(r.valor), h: H - y(r.valor) } : { y: 0, h: y(r.valor) }
 })
-const zonaColor = computed(() => (props.mejorAlto ? '#FF5D73' : '#E6A23C'))
+// Los colores van dentro del SVG (no aceptan var()): se eligen según el tema.
+const { esClaro } = useTema()
+const zonaColor = computed(() => (props.mejorAlto ? (esClaro.value ? '#C72A45' : '#FF5D73') : (esClaro.value ? '#9A5B00' : '#E6A23C')))
 
 /* ── Formato y lenguaje ── */
 const fmt = (v: number) => (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, '')
@@ -528,7 +531,7 @@ onBeforeUnmount(() => {
   padding: 0 8px;
   border-radius: 3px;
   font-size: 11.5px;
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(var(--tint), 0.04);
   box-shadow: inset 0 0 0 1px var(--line);
 }
 
@@ -563,7 +566,7 @@ onBeforeUnmount(() => {
 }
 
 .trend__grid line {
-  stroke: rgba(243, 239, 230, 0.05);
+  stroke: rgba(var(--tint-fg), 0.05);
   shape-rendering: crispEdges;
 }
 
@@ -642,7 +645,7 @@ onBeforeUnmount(() => {
 }
 
 .trend__cursor line {
-  stroke: rgba(243, 239, 230, 0.28);
+  stroke: rgba(var(--tint-fg), 0.28);
   stroke-width: 1;
   shape-rendering: crispEdges;
 }
@@ -667,7 +670,7 @@ onBeforeUnmount(() => {
   border-radius: 3px;
   font-size: 10px;
   color: var(--fg-2);
-  background: rgba(22, 24, 31, 0.9);
+  background: rgba(var(--panel-rgb), 0.9);
   box-shadow: inset 0 0 0 1px var(--line-strong);
   pointer-events: none;
   transition: opacity 0.25s;
@@ -680,7 +683,7 @@ onBeforeUnmount(() => {
   border-radius: 3px;
   font-size: 10px;
   color: var(--fg-2);
-  background: rgba(22, 24, 31, 0.85);
+  background: rgba(var(--panel-rgb), 0.85);
   pointer-events: none;
   white-space: nowrap;
   transition: opacity 0.25s, top 0.8s var(--ease-out), left 0.8s var(--ease-out);
@@ -715,12 +718,12 @@ onBeforeUnmount(() => {
   width: 214px;
   padding: 12px 14px 10px;
   border-radius: var(--radius);
-  background: rgba(28, 31, 40, 0.94);
+  background: rgba(var(--glass), 0.94);
   backdrop-filter: blur(16px) saturate(1.4);
   border: 1px solid var(--line-strong);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.05),
-    0 22px 44px -16px rgba(0, 0, 0, 0.9);
+    0 22px 44px -16px rgba(var(--shade), calc(0.9 * var(--shade-k)));
   transition: left 0.4s var(--ease-native), transform 0.4s var(--ease-native);
 }
 
@@ -907,7 +910,7 @@ onBeforeUnmount(() => {
 .trend__bars i {
   width: 4px;
   border-radius: 1px;
-  background: rgba(243, 239, 230, 0.14);
+  background: rgba(var(--tint-fg), 0.14);
   transition: background-color 0.2s, transform 0.3s var(--ease-spring);
   transform-origin: bottom;
 }

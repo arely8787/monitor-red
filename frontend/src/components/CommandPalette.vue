@@ -3,7 +3,7 @@
     v-model="open"
     content-class="cmdk-wrap"
     max-width="580"
-    scrim="#060709"
+    scrim="var(--scrim-solid)"
     transition="cmdk"
   >
     <div class="cmdk" @keydown="onKey">
@@ -187,12 +187,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
 .cmdk {
   border-radius: var(--radius);
   overflow: hidden;
-  background: rgba(28, 31, 40, 0.9);
+  background: rgba(var(--glass), 0.9);
   backdrop-filter: blur(24px) saturate(1.5);
   border: 1px solid var(--line-strong);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 50px 100px -20px rgba(0, 0, 0, 0.9);
+    0 50px 100px -20px rgba(var(--shade), calc(0.9 * var(--shade-k)));
 }
 
 .cmdk__search {
@@ -225,7 +225,7 @@ kbd {
   color: var(--fg-3);
   padding: 4px 6px;
   border-radius: var(--radius);
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(var(--tint), 0.05);
   box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 

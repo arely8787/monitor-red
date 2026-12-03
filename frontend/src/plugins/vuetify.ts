@@ -7,6 +7,7 @@
  */
 
 import { createVuetify } from 'vuetify'
+import { TEMA_VUETIFY, temaInicial } from '@/composables/useTema'
 import '@mdi/font/css/materialdesignicons.css'
 import 'vuetify/styles'
 import '@fontsource-variable/inter-tight/wght.css'
@@ -20,8 +21,41 @@ import '@/styles/pulso.scss'
 
 export default createVuetify({
   theme: {
-    defaultTheme: 'pulso',
+    // Arranca con el tema que eligió la persona (lo lee index.html antes de pintar).
+    defaultTheme: TEMA_VUETIFY[temaInicial()],
     themes: {
+      // Misma idea en papel cálido: estados más oscuros para leerse sobre blanco.
+      pulsoClaro: {
+        dark: false,
+        colors: {
+          'background': '#F3F0EA',
+          'surface': '#FFFFFF',
+          'surface-bright': '#FFFFFF',
+          'surface-variant': '#EAE6DD',
+          'border': '#D3CCBF',
+          'on-info': '#FFFFFF',
+          'primary': '#D83C20',
+          'primary-darken-1': '#B9301A',
+          'secondary': '#645F56',
+          'success': '#13804F',
+          'error': '#C72A45',
+          'warning': '#9A5B00',
+          'info': '#2F55C4',
+          'on-background': '#3A3732',
+          'on-surface': '#3A3732',
+          'on-surface-variant': '#3A3732',
+          'on-primary': '#FFFFFF',
+          'on-success': '#FFFFFF',
+          'on-error': '#FFFFFF',
+          'on-warning': '#FFFFFF',
+        },
+        variables: {
+          'border-color': '#1C1914',
+          'border-opacity': 0.12,
+          'high-emphasis-opacity': 0.92,
+          'medium-emphasis-opacity': 0.64,
+        },
+      },
       pulso: {
         dark: true,
         colors: {
@@ -106,7 +140,7 @@ export default createVuetify({
       inset: true,
     },
     VDialog: {
-      scrim: '#060709',
+      scrim: 'var(--scrim-solid)',
       transition: 'dialog-pop',
     },
     VTooltip: {

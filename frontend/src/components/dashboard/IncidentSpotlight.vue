@@ -227,7 +227,7 @@
 
 .inc__arrow:hover {
   color: var(--fg-1);
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(var(--tint), 0.04);
 }
 
 .inc__arrow:active {

@@ -107,7 +107,7 @@
   font-size: 18px;
   font-weight: 650;
   color: var(--fg-1);
-  background: linear-gradient(140deg, #2a2522, #1c1f28);
+  background: var(--avatar-bg);
   box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 
@@ -152,7 +152,7 @@
 
 .note.is-muted {
   color: var(--fg-3);
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(var(--tint), 0.03);
 }
 
 .profile__actions {

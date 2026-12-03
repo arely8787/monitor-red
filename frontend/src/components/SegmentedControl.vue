@@ -45,11 +45,11 @@ onMounted(() => {
   bottom: 3px;
   left: 3px;
   border-radius: var(--radius-inner);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.05));
+  background: var(--seg-thumb);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.08),
     0 0 0 1px var(--line-strong),
-    0 4px 12px -4px rgba(0, 0, 0, 0.6);
+    0 4px 12px -4px rgba(var(--shade), calc(0.6 * var(--shade-k)));
   transition:
     transform 0.5s cubic-bezier(0.32, 1.12, 0.5, 1),
     width 0.5s cubic-bezier(0.32, 1.12, 0.5, 1);

@@ -1164,7 +1164,7 @@
 .comment {
   padding: 10px 12px;
   border-radius: var(--radius);
-  background: rgba(255, 255, 255, 0.025);
+  background: rgba(var(--tint), 0.025);
   box-shadow: inset 0 0 0 1px var(--line);
 }
 

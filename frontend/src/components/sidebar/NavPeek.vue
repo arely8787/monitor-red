@@ -147,12 +147,12 @@ const info = computed(() => textos.value[props.item?.to ?? ''] ?? { tag: '', fac
   width: 268px;
   padding: 16px 16px 12px;
   border-radius: var(--radius);
-  background: rgba(28, 31, 40, 0.96);
+  background: rgba(var(--glass), 0.96);
   backdrop-filter: blur(20px) saturate(1.4);
   border: 1px solid var(--line-strong);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.05),
-    0 30px 60px -20px rgba(0, 0, 0, 0.9);
+    0 30px 60px -20px rgba(var(--shade), calc(0.9 * var(--shade-k)));
   transform: translateY(-50%);
   transition:
     top 0.42s cubic-bezier(0.32, 1.06, 0.5, 1),
@@ -190,8 +190,8 @@ kbd {
   color: var(--fg-2);
   padding: 3px 5px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.05);
-  box-shadow: inset 0 0 0 1px var(--line-strong), 0 1px 0 rgba(0, 0, 0, 0.5);
+  background: rgba(var(--tint), 0.05);
+  box-shadow: inset 0 0 0 1px var(--line-strong), 0 1px 0 rgba(var(--shade), calc(0.5 * var(--shade-k)));
 }
 
 .peek__title {

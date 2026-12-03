@@ -248,7 +248,7 @@
     var(--raised);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.05),
-    0 40px 80px -30px rgba(0, 0, 0, 0.9);
+    0 40px 80px -30px rgba(var(--shade), calc(0.9 * var(--shade-k)));
   animation: rise 0.8s var(--ease-out) 0.2s both;
 }
 
@@ -294,13 +294,13 @@
 }
 
 .login__notice.is-crit {
-  color: #ffc2cb;
+  color: var(--note-crit-fg);
   background: var(--crit-soft);
   box-shadow: inset 0 0 0 1px rgba(255, 93, 115, 0.25);
 }
 
 .login__notice.is-warn {
-  color: #f3d3a2;
+  color: var(--note-warn-fg);
   background: var(--warn-soft);
   box-shadow: inset 0 0 0 1px rgba(230, 162, 60, 0.25);
 }
@@ -368,7 +368,7 @@
 }
 
 .field input:focus {
-  background: #13151c;
+  background: var(--field-focus);
   box-shadow:
     inset 0 0 0 1px rgba(255, 77, 46, 0.6),
     0 0 0 4px rgba(255, 77, 46, 0.1);
@@ -393,7 +393,7 @@
 
 .field__eye:hover {
   color: var(--fg-1);
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(var(--tint), 0.04);
 }
 
 .login__submit {

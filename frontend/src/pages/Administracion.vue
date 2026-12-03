@@ -552,7 +552,7 @@
   border-radius: var(--radius);
   font: 650 11px / 1 var(--font-display);
   color: var(--fg-1);
-  background: linear-gradient(140deg, #2a2522, #1c1f28);
+  background: var(--avatar-bg);
   box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 
@@ -620,7 +620,7 @@
 .skeleton__row {
   height: 38px;
   border-radius: var(--radius);
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.03));
+  background: linear-gradient(90deg, rgba(var(--tint), 0.03), rgba(var(--tint), 0.07), rgba(var(--tint), 0.03));
   background-size: 200% 100%;
   animation: shimmer 1.4s ease-in-out infinite;
   animation-delay: calc(var(--i) * 90ms);
@@ -685,12 +685,12 @@
 }
 
 .note.is-warn {
-  color: #f3d3a2;
+  color: var(--note-warn-fg);
   background: var(--warn-soft);
 }
 
 .note.is-crit {
-  color: #ffc2cb;
+  color: var(--note-crit-fg);
   background: var(--crit-soft);
 }
 </style>

@@ -284,7 +284,7 @@
 
 .note.is-muted {
   color: var(--fg-3);
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(var(--tint), 0.03);
 }
 
 .toolbar {
@@ -318,7 +318,7 @@
 }
 
 .ev:hover {
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(var(--tint), 0.03);
 }
 
 .ev__icon {
@@ -329,7 +329,7 @@
   flex: none;
   border-radius: var(--radius);
   color: var(--fg-3);
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(var(--tint), 0.04);
 }
 
 .is-crit .ev__icon { color: var(--crit); background: var(--crit-soft); }

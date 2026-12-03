@@ -283,7 +283,7 @@
 .t-2 { background: rgba(230, 162, 60, 0.55); }
 .t-1 { background: rgba(255, 93, 115, 0.55); }
 .t-0 { background: var(--crit); }
-.t-none { background: rgba(243, 239, 230, 0.06); }
+.t-none { background: rgba(var(--tint-fg), 0.06); }
 
 .mx__tip-pct.is-none {
   font-size: 14px;
@@ -301,7 +301,7 @@
 }
 
 .mx__cell.is-today {
-  box-shadow: inset 0 0 0 1px rgba(243, 239, 230, 0.25);
+  box-shadow: inset 0 0 0 1px rgba(var(--tint-fg), 0.25);
 }
 
 .mx__avg {
@@ -349,10 +349,10 @@
   width: 180px;
   padding: 10px 12px;
   border-radius: var(--radius);
-  background: rgba(28, 31, 40, 0.95);
+  background: rgba(var(--glass), 0.95);
   backdrop-filter: blur(14px);
   border: 1px solid var(--line-strong);
-  box-shadow: 0 18px 36px -14px rgba(0, 0, 0, 0.9);
+  box-shadow: 0 18px 36px -14px rgba(var(--shade), calc(0.9 * var(--shade-k)));
   transform: translateY(-100%);
   pointer-events: none;
   transition: left 0.22s var(--ease-out), top 0.22s var(--ease-out);

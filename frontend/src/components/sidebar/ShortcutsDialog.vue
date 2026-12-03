@@ -104,8 +104,8 @@ kbd {
   color: var(--fg-1);
   padding: 5px 7px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.05);
-  box-shadow: inset 0 0 0 1px var(--line-strong), 0 2px 0 rgba(0, 0, 0, 0.55);
+  background: rgba(var(--tint), 0.05);
+  box-shadow: inset 0 0 0 1px var(--line-strong), 0 2px 0 rgba(var(--shade), calc(0.55 * var(--shade-k)));
 }
 
 .keys__foot {

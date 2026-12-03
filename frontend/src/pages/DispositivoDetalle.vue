@@ -536,7 +536,7 @@
   flex: 1 1 0;
   min-width: 3px;
   border-radius: 2px;
-  background: rgba(243, 239, 230, 0.14);
+  background: rgba(var(--tint-fg), 0.14);
   transition: transform 0.3s var(--ease-spring), filter 0.2s;
   transform-origin: bottom;
 }
@@ -570,7 +570,7 @@
   width: 10px;
   height: 10px;
   border-radius: 2px;
-  background: rgba(243, 239, 230, 0.14);
+  background: rgba(var(--tint-fg), 0.14);
 }
 
 .legend i.is-ok { background: rgba(61, 207, 142, 0.7); }

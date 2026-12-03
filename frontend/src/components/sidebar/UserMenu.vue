@@ -58,6 +58,15 @@
         </button>
 
         <label class="me-menu__item me-menu__item--switch">
+          <v-icon icon="mdi-white-balance-sunny" size="17" />
+          <span>Tema claro</span>
+          <span class="toggle" :class="{ 'is-on': esClaro }">
+            <input class="sr-only" :checked="esClaro" type="checkbox" @change="alternarTema">
+            <i />
+          </span>
+        </label>
+
+        <label class="me-menu__item me-menu__item--switch">
           <v-icon icon="mdi-motion-outline" size="17" />
           <span>Reducir movimiento</span>
           <span class="toggle" :class="{ 'is-on': reduceMotion }">
@@ -80,11 +89,13 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSesion } from '@/composables/useSesion'
 import { useSidebar } from '@/composables/useSidebar'
+import { useTema } from '@/composables/useTema'
 import Swal from '@/lib/swal'
 
 defineProps<{ rail: boolean }>()
 
 const { collapsed, reduceMotion, shortcutsOpen, toggle } = useSidebar()
+const { esClaro, alternar: alternarTema } = useTema()
 const open = ref(false)
 
 const sesion = useSesion()
@@ -166,7 +177,7 @@ async function salir () {
 
 .me:hover,
 .me.is-open {
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(var(--tint), 0.04);
 }
 
 /* Riel: el avatar ya cae en el centro de los 76 px; se van el nombre y la
@@ -203,7 +214,7 @@ async function salir () {
   place-items: center;
   font: 650 11.5px / 1 var(--font-display);
   color: var(--fg-1);
-  background: linear-gradient(140deg, #2a2522, #1c1f28);
+  background: var(--avatar-bg);
   box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 
@@ -257,12 +268,12 @@ async function salir () {
   width: 260px;
   padding: 6px;
   border-radius: var(--radius);
-  background: rgba(28, 31, 40, 0.97);
+  background: rgba(var(--glass), 0.97);
   backdrop-filter: blur(20px) saturate(1.4);
   border: 1px solid var(--line-strong);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.05),
-    0 30px 60px -20px rgba(0, 0, 0, 0.9);
+    0 30px 60px -20px rgba(var(--shade), calc(0.9 * var(--shade-k)));
 }
 
 .me-menu__head {
@@ -292,7 +303,7 @@ async function salir () {
   margin: 0 4px 6px;
   padding: 9px 8px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(var(--tint), 0.03);
   box-shadow: inset 0 0 0 1px var(--line);
 }
 
@@ -323,7 +334,7 @@ async function salir () {
 }
 
 .me-menu__item:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(var(--tint), 0.05);
   color: var(--fg-1);
 }
 
@@ -356,7 +367,7 @@ kbd {
   color: var(--fg-3);
   padding: 3px 5px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(var(--tint), 0.04);
   box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 
@@ -367,7 +378,7 @@ kbd {
   height: 18px;
   flex: none;
   border-radius: var(--radius);
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(var(--tint), 0.08);
   box-shadow: inset 0 0 0 1px var(--line-strong);
   transition: background-color 0.3s;
 }
@@ -390,7 +401,7 @@ kbd {
 
 .toggle.is-on i {
   transform: translateX(12px);
-  background: #0b0c10;
+  background: var(--on-accent);
 }
 
 .sr-only {

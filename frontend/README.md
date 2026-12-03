@@ -68,6 +68,15 @@ grep -rn "data/mock\|data/history\|useLiveNetwork\|Math.random" --include=*.vue 
 | Perfil | `/api/auth/me` |
 | Menú, barra inferior, buscador | Resumen compartido (`useResumenRed`, una consulta cada 30 s) |
 
+## Tema claro y oscuro
+
+El botón de sol/luna en la barra superior (o "Tema claro" en el menú de
+usuario) cambia el tema; la elección se guarda en el navegador y se aplica
+antes de pintar (`index.html`). Los colores viven en variables de
+`src/styles/pulso.scss` (`:root` y `:root[data-tema="claro"]`): no escribas
+colores fijos en los componentes; usa esas variables (por ejemplo
+`rgba(var(--tint), 0.04)` para un velo).
+
 ## Pendiente del backend
 
 - `/api/notificaciones`: hoy Notificaciones muestra actividad reciente, sin

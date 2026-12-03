@@ -47,6 +47,17 @@
         <v-btn v-if="isMobile" aria-label="Buscar" class="topbar__btn" icon="mdi-magnify" variant="text" @click="palette = true" />
 
         <v-btn
+          :aria-label="esClaro ? 'Cambiar a tema oscuro' : 'Cambiar a tema claro'"
+          class="topbar__btn"
+          icon
+          :title="esClaro ? 'Tema oscuro' : 'Tema claro'"
+          variant="text"
+          @click="alternarTema"
+        >
+          <v-icon :icon="esClaro ? 'mdi-weather-night' : 'mdi-white-balance-sunny'" size="19" />
+        </v-btn>
+
+        <v-btn
           :aria-label="alertasAbiertas > 0 ? `Actividad: ${alertasAbiertas} alertas abiertas` : 'Actividad reciente'"
           class="bell topbar__btn"
           icon
@@ -87,6 +98,7 @@ import AppSidebar from '@/components/sidebar/AppSidebar.vue'
 import ShortcutsDialog from '@/components/sidebar/ShortcutsDialog.vue'
 import { detenerResumenRed, iniciarResumenRed, useResumenRed } from '@/composables/useResumenRed'
 import { useShortcuts } from '@/composables/useShortcuts'
+import { useTema } from '@/composables/useTema'
 import { useSidebar } from '@/composables/useSidebar'
 import { useSmoothScroll } from '@/composables/useSmoothScroll'
 import { navItems } from '@/data/nav'
@@ -150,6 +162,9 @@ function onPointer (e: PointerEvent) {
   el.style.setProperty('--mx', `${e.clientX - r.left}px`)
   el.style.setProperty('--my', `${e.clientY - r.top}px`)
 }
+
+/* Tema claro u oscuro (se guarda en este navegador). */
+const { esClaro, alternar: alternarTema } = useTema()
 
 /* Resumen compartido de la red (una sola consulta para todo el marco). */
 const resumen = useResumenRed()
@@ -219,7 +234,7 @@ onBeforeUnmount(() => {
   gap: 12px;
   height: 56px;
   padding: 0 clamp(16px, 3vw, 40px);
-  background: rgba(11, 12, 16, 0.78);
+  background: rgba(var(--bg-rgb), 0.78);
   backdrop-filter: blur(16px) saturate(1.3);
   border-bottom: 1px solid var(--line);
 }

@@ -68,7 +68,7 @@
         <TrendChart
           v-if="serieActual.values.length >= 2"
           class="rise"
-          color="#3DCF8E"
+          :color="esClaro ? '#13804F' : '#3DCF8E'"
           eyebrow="02 · Disponibilidad medida"
           :labels="serieActual.labels"
           :periodo-label="periodoLabel"
@@ -306,9 +306,12 @@
   import SegmentedControl from '@/components/SegmentedControl.vue'
   import { scrollToElement } from '@/composables/useSmoothScroll'
   import { useTablero } from '@/composables/useTablero'
+  import { useTema } from '@/composables/useTema'
   import { hace } from '@/lib/tiempo'
 
   const t = useTablero()
+  // La gráfica dibuja en SVG con un color sólido: verde más oscuro en el tema claro.
+  const { esClaro } = useTema()
   const route = useRoute()
 
   /* Reloj para los "hace X" */
@@ -691,7 +694,7 @@
 }
 
 .row:hover {
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(var(--tint), 0.03);
 }
 
 .row__sev {
@@ -785,7 +788,7 @@
   flex: 1;
   height: 4px;
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(var(--tint), 0.06);
   overflow: hidden;
 }
 
@@ -873,7 +876,7 @@
 }
 
 .dev:hover {
-  background: rgba(255, 255, 255, 0.025);
+  background: rgba(var(--tint), 0.025);
 }
 
 .dev .dot {
@@ -1059,7 +1062,7 @@
 }
 
 .cell--mute {
-  background: rgba(243, 239, 230, 0.16);
+  background: rgba(var(--tint-fg), 0.16);
 }
 
 .dev {

@@ -275,7 +275,7 @@
   font-size: 12.5px;
   line-height: 1.4;
   color: var(--fg-3);
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(var(--tint), 0.03);
 }
 
 .note .v-icon {
@@ -283,12 +283,12 @@
 }
 
 .note.is-warn {
-  color: #f3d3a2;
+  color: var(--note-warn-fg);
   background: var(--warn-soft);
 }
 
 .note.is-crit {
-  color: #ffc2cb;
+  color: var(--note-crit-fg);
   background: var(--crit-soft);
 }
 </style>

@@ -169,7 +169,7 @@
   flex-direction: column;
   gap: 18px;
   padding: 6px 0 2px;
-  background-image: radial-gradient(rgba(243, 239, 230, 0.08) 0.9px, transparent 1px);
+  background-image: radial-gradient(rgba(var(--tint-fg), 0.08) 0.9px, transparent 1px);
   background-size: 24px 24px;
 }
 
@@ -218,7 +218,7 @@
   padding: 12px 14px;
   border-radius: var(--radius);
   text-align: left;
-  background: rgba(22, 24, 31, 0.92);
+  background: rgba(var(--panel-rgb), 0.92);
   box-shadow: inset 0 0 0 1px var(--line);
   transition:
     box-shadow 0.25s,
@@ -251,7 +251,7 @@
   place-items: center;
   border-radius: 50%;
   background: var(--panel);
-  box-shadow: inset 0 0 0 1px rgba(243, 239, 230, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(var(--tint-fg), 0.18);
 }
 
 .is-ok .eq__ring { box-shadow: inset 0 0 0 2px rgba(61, 207, 142, 0.6); }
@@ -303,7 +303,7 @@
 }
 
 .is-crit .eq__name {
-  color: #ff9aa9;
+  color: var(--crit-fg);
 }
 
 .eq__ip {
@@ -322,7 +322,7 @@
   flex: 1 1 0;
   max-width: 10px;
   border-radius: 1px;
-  background: rgba(243, 239, 230, 0.14);
+  background: rgba(var(--tint-fg), 0.14);
 }
 
 .eq__trace i.is-ok { background: rgba(61, 207, 142, 0.65); }
@@ -338,9 +338,9 @@
   position: relative;
   padding: 14px 16px 12px;
   border-radius: var(--radius);
-  background: rgba(28, 31, 40, 0.94);
+  background: rgba(var(--glass), 0.94);
   border: 1px solid var(--line-strong);
-  box-shadow: 0 22px 44px -18px rgba(0, 0, 0, 0.9);
+  box-shadow: 0 22px 44px -18px rgba(var(--shade), calc(0.9 * var(--shade-k)));
 }
 
 .card-enter-active {

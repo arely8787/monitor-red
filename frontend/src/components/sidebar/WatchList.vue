@@ -180,7 +180,7 @@ const lista = computed(() => resumen.bajoVigilancia.value.map(({ dispositivo: d,
 }
 
 .watch__item:hover {
-  background: rgba(255, 255, 255, 0.035);
+  background: rgba(var(--tint), 0.035);
 }
 
 .dial {
@@ -191,7 +191,7 @@ const lista = computed(() => resumen.bajoVigilancia.value.map(({ dispositivo: d,
 
 .dial__track {
   fill: none;
-  stroke: rgba(243, 239, 230, 0.08);
+  stroke: rgba(var(--tint-fg), 0.08);
   stroke-width: 2.5;
 }
 
