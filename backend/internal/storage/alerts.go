@@ -15,11 +15,14 @@ type AlertStore struct{ pool *pgxpool.Pool }
 
 func NewAlertStore(pool *pgxpool.Pool) *AlertStore { return &AlertStore{pool: pool} }
 
-const alertColumns = "id, device_id, dispositivo, tipo, severidad, estado, inicio, resolved_at"
+// tickets.alert_id es único: la subconsulta devuelve como máximo un ticket.
+// Se usa una subconsulta y no un JOIN para poder reutilizarla en UPDATE ... RETURNING.
+const alertColumns = `id, device_id, dispositivo, tipo, severidad, estado, inicio, resolved_at,
+  (SELECT t.id FROM tickets t WHERE t.alert_id = alerts.id) AS ticket_id`
 
 func scanAlert(row rowScanner) (alerts.Alert, error) {
 	var alert alerts.Alert
-	err := row.Scan(&alert.ID, &alert.DeviceID, &alert.Device, &alert.Type, &alert.Severity, &alert.State, &alert.StartedAt, &alert.ResolvedAt)
+	err := row.Scan(&alert.ID, &alert.DeviceID, &alert.Device, &alert.Type, &alert.Severity, &alert.State, &alert.StartedAt, &alert.ResolvedAt, &alert.TicketID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return alert, alerts.ErrNotFound
 	}

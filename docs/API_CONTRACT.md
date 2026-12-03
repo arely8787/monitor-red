@@ -229,12 +229,19 @@ GET /api/alertas/activas?deviceId=4&severidad=critica
       "severidad": "critica",
       "estado": "abierta",
       "inicio": "2026-11-27T17:20:00Z",
-      "resolvedAt": null
+      "resolvedAt": null,
+      "ticketId": 31
     }
   ],
   "nextCursor": null
 }
 ```
+
+Cada alerta incluye `ticketId`, el ID del ticket vinculado, en la lista, las
+activas, el detalle y la respuesta del `PATCH`. Es `null` si la alerta no tiene
+ticket, por ejemplo una alerta histórica abierta antes de los tickets
+automáticos. Como la relación admite un ticket por alerta, ya no hace
+falta consultar `GET /api/tickets?alertId=` por cada alerta.
 
 `deviceId` puede ser `null` si el equipo asociado se eliminó. La alerta
 conserva el nombre registrado al abrirla. La API devuelve 400 para filtros,

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"monitor-red/backend/internal/alerts"
@@ -72,4 +73,76 @@ func TestInvalidAlertFilters(t *testing.T) {
 			}
 		})
 	}
+}
+
+type alertTicketFixture struct{ items map[int64]alerts.Alert }
+
+func (f alertTicketFixture) List(context.Context, alerts.Query) ([]alerts.Alert, error) {
+	return []alerts.Alert{f.items[2], f.items[1]}, nil
+}
+func (f alertTicketFixture) Get(_ context.Context, id int64) (alerts.Alert, error) {
+	item, ok := f.items[id]
+	if !ok {
+		return alerts.Alert{}, alerts.ErrNotFound
+	}
+	return item, nil
+}
+func (f alertTicketFixture) Resolve(_ context.Context, id int64) (alerts.Alert, error) {
+	item, ok := f.items[id]
+	if !ok {
+		return alerts.Alert{}, alerts.ErrNotFound
+	}
+	item.State = "resuelta"
+	return item, nil
+}
+
+func TestAlertsIncludeTicketID(t *testing.T) {
+	ticketID := int64(9)
+	fixture := alertTicketFixture{items: map[int64]alerts.Alert{
+		1: {ID: 1, State: "abierta", TicketID: &ticketID},
+		2: {ID: 2, State: "abierta"},
+	}}
+	h := alertHandler{repository: fixture}
+	app := fiber.New()
+	app.Get("/api/alertas", h.list)
+	app.Get("/api/alertas/activas", h.active)
+	app.Get("/api/alertas/:id", h.get)
+	app.Patch("/api/alertas/:id", h.resolve)
+
+	call := func(method, path, body string) map[string]json.RawMessage {
+		t.Helper()
+		request := httptest.NewRequest(method, path, strings.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		response, err := app.Test(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		if response.StatusCode != 200 {
+			t.Fatalf("%s %s: estado = %d", method, path, response.StatusCode)
+		}
+		var result map[string]json.RawMessage
+		if err := json.NewDecoder(response.Body).Decode(&result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	ticketOf := func(route string, alert map[string]json.RawMessage, want string) {
+		t.Helper()
+		got, exists := alert["ticketId"]
+		if !exists || string(got) != want {
+			t.Errorf("%s: ticketId = %s, se esperaba %s", route, got, want)
+		}
+	}
+	for _, path := range []string{"/api/alertas", "/api/alertas/activas"} {
+		var items []map[string]json.RawMessage
+		if err := json.Unmarshal(call("GET", path, "")["items"], &items); err != nil {
+			t.Fatal(err)
+		}
+		ticketOf(path+" sin ticket", items[0], "null")
+		ticketOf(path+" con ticket", items[1], "9")
+	}
+	ticketOf("detalle", call("GET", "/api/alertas/1", ""), "9")
+	ticketOf("detalle sin ticket", call("GET", "/api/alertas/2", ""), "null")
+	ticketOf("resolución", call("PATCH", "/api/alertas/1", `{"estado":"resuelta"}`), "9")
 }

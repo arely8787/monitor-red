@@ -19,6 +19,7 @@ type Alert struct {
 	State      string     `json:"estado"`
 	StartedAt  time.Time  `json:"inicio"`
 	ResolvedAt *time.Time `json:"resolvedAt"`
+	TicketID   *int64     `json:"ticketId"`
 }
 
 type Query struct {

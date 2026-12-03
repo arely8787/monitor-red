@@ -25,6 +25,16 @@ func (r fakeDeviceRow) Scan(dest ...any) error {
 			if value != nil {
 				*target = value.([]byte)
 			}
+		case **int64:
+			*target = nil
+			if value != nil {
+				*target = value.(*int64)
+			}
+		case **time.Time:
+			*target = nil
+			if value != nil {
+				*target = value.(*time.Time)
+			}
 		}
 	}
 	return nil
