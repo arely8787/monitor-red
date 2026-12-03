@@ -63,3 +63,11 @@ Se creó un respaldo SQL de la base de pruebas con permisos `600`. Se detuvieron
 2. Iniciar PostgreSQL y Redis con la configuración local del proyecto de pruebas.
 3. Iniciar el backend de pruebas y comprobar `/readyz`. El monitoreo del dispositivo 1 se reanudará cada 15 s al iniciar el backend.
 4. Para pruebas autenticadas, iniciar una nueva sesión mediante la API. El ticket #1 queda abierto para seguimiento.
+
+## Conectividad del CSR1000v tras reiniciar la laptop
+
+El CSR1000v recuperó su IP de NVRAM, pero `GigabitEthernet1` quedó `down/down`. Linux envió cuatro pings por `virbr0` y perdió los cuatro. El puente tenía portadora y el TAP de Cloud1 estaba en estado `forwarding`.
+
+La topología conservaba los cuatro adaptadores `vmxnet3` y el proceso QEMU 11.1.3 los estaba usando. La MAC de `GigabitEthernet1` coincidía con la de `gns3-0`, el adaptador 0 de QEMU. Los túneles de uBridge enlazaban ese adaptador con el puerto 7 de Cloud1, asignado a `virbr0`. El enlace estaba activo en la topología. Se respaldó el archivo `.gns3` antes de editar el nodo.
+
+La replicación del estado de los enlaces estaba desactivada. Un ciclo de enlace en el monitor de QEMU y un arranque con la replicación activada dejaron la interfaz caída. La consola de IOS XE registró que al invitado le faltaban SSSE3, SSE4.1, POPCNT y AES-NI, disponibles en el host. Con `-cpu host` y `vmxnet3`, un arranque dejó la interfaz `up/up` y se obtuvieron cuatro respuestas ICMP de cuatro. El siguiente arranque, con las mismas opciones, reprodujo `down/down`. El fallo de inicialización de la interfaz virtual era intermitente y se reprodujo incluso exponiendo las extensiones de CPU del host. [Modelos de CPU de QEMU/KVM](https://www.qemu.org/docs/master/system/qemu-cpu-models.html)
