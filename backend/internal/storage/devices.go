@@ -24,7 +24,7 @@ func NewDeviceStore(pool *pgxpool.Pool, cipher *devices.CredentialCipher, alertF
 }
 
 var deviceColumns = fmt.Sprintf(`id, nombre, ip, tipo, ubicacion, descripcion, estado, metodo,
-  COALESCE(NULLIF(fabricante, ''), '—'), COALESCE(NULLIF(modelo, ''), '—'), updated_at,
+  fabricante, modelo, updated_at,
   restconf_port, restconf_usuario, restconf_insecure_tls,
   CASE WHEN octet_length(restconf_password_ciphertext) >= %d
        THEN substring(restconf_password_ciphertext FOR %d) END`, devices.CredentialMinimumSize, devices.CredentialHeaderSize)

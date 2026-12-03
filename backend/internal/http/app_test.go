@@ -70,7 +70,7 @@ func (m *memoryRepository) Delete(_ context.Context, id int64) error {
 	return nil
 }
 func deviceFromInput(id int64, input devices.Input) devices.Device {
-	return devices.Device{ID: id, Nombre: input.Nombre, IP: input.IP, Tipo: input.Tipo, Ubicacion: input.Ubicacion, Descripcion: input.Descripcion, Estado: "desconocido", Metodo: input.Metodo, Fabricante: "—", Modelo: "—", UltimoPing: "2026-01-01T00:00:00Z"}
+	return devices.Device{ID: id, Nombre: input.Nombre, IP: input.IP, Tipo: input.Tipo, Ubicacion: input.Ubicacion, Descripcion: input.Descripcion, Estado: "desconocido", Metodo: input.Metodo, Fabricante: input.Fabricante, Modelo: input.Modelo, UltimoPing: "2026-01-01T00:00:00Z"}
 }
 
 func TestCreateDeviceReturnsFrontendContractWithoutSNMPCommunity(t *testing.T) {
@@ -244,5 +244,28 @@ func TestDeviceDescriptionRoundTrip(t *testing.T) {
 	cleared := send("PUT", "/api/dispositivos/1", `{"nombre":"Router 2","ip":"10.0.0.1","tipo":"router","metodo":"ping"}`, 200)
 	if got, exists := cleared["descripcion"]; !exists || got != "" {
 		t.Fatalf("descripcion vacía debe devolverse como \"\": %#v", got)
+	}
+}
+
+func TestDeviceEmptyVendorAndModelAreEmptyStrings(t *testing.T) {
+	app := testDevices(newMemoryRepository())
+	request := httptest.NewRequest("POST", "/api/dispositivos", strings.NewReader(`{"nombre":"Switch","ip":"10.0.0.2","tipo":"switch","metodo":"ping","fabricante":"  ","modelo":""}`))
+	request.Header.Set("Content-Type", "application/json")
+	response, err := app.Test(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != 201 {
+		t.Fatalf("estado = %d, cuerpo: %s", response.StatusCode, readBody(response.Body))
+	}
+	var result map[string]any
+	if err := json.NewDecoder(response.Body).Decode(&result); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"fabricante", "modelo"} {
+		if value, exists := result[key]; !exists || value != "" {
+			t.Errorf("%s = %#v, se esperaba \"\"", key, value)
+		}
 	}
 }

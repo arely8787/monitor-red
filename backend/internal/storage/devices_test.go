@@ -30,9 +30,12 @@ func (r fakeDeviceRow) Scan(dest ...any) error {
 	return nil
 }
 
-func TestDeviceColumnsIncludeDescription(t *testing.T) {
+func TestDeviceColumns(t *testing.T) {
 	if !strings.Contains(deviceColumns, "ubicacion, descripcion, estado") {
 		t.Fatalf("deviceColumns debe seleccionar descripcion: %s", deviceColumns)
+	}
+	if strings.Contains(deviceColumns, "—") || strings.Contains(deviceColumns, "COALESCE(NULLIF(fabricante") {
+		t.Fatalf("fabricante y modelo vacíos deben devolverse como cadena vacía: %s", deviceColumns)
 	}
 	row := fakeDeviceRow{values: []any{
 		int64(7), "Router", "10.0.0.1", "router", "Sala", "Borde norte", "online", "ping",
