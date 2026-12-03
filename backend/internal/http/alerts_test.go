@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"monitor-red/backend/internal/alerts"
 
@@ -145,4 +146,91 @@ func TestAlertsIncludeTicketID(t *testing.T) {
 	ticketOf("detalle", call("GET", "/api/alertas/1", ""), "9")
 	ticketOf("detalle sin ticket", call("GET", "/api/alertas/2", ""), "null")
 	ticketOf("resolución", call("PATCH", "/api/alertas/1", `{"estado":"resuelta"}`), "9")
+}
+
+type alertResolutionFixture struct{ items map[int64]alerts.Alert }
+
+func (f alertResolutionFixture) List(context.Context, alerts.Query) ([]alerts.Alert, error) {
+	return []alerts.Alert{f.items[3], f.items[2], f.items[1]}, nil
+}
+func (f alertResolutionFixture) Get(_ context.Context, id int64) (alerts.Alert, error) {
+	return f.items[id], nil
+}
+
+// Imita el repositorio: solo una alerta abierta cambia de fecha y origen.
+func (f alertResolutionFixture) Resolve(_ context.Context, id int64) (alerts.Alert, error) {
+	item := f.items[id]
+	if item.State == "abierta" {
+		resolved, source := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC), alerts.ResolvedManually
+		item.State, item.ResolvedAt, item.Resolution = "resuelta", &resolved, &source
+		f.items[id] = item
+	}
+	return item, nil
+}
+
+func TestAlertsExposeResolutionSource(t *testing.T) {
+	automatic := alerts.ResolvedAutomatically
+	resolved := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
+	fixture := alertResolutionFixture{items: map[int64]alerts.Alert{
+		1: {ID: 1, State: "abierta"},
+		2: {ID: 2, State: "resuelta", ResolvedAt: &resolved, Resolution: &automatic},
+		3: {ID: 3, State: "resuelta", ResolvedAt: &resolved},
+	}}
+	h := alertHandler{repository: fixture}
+	app := fiber.New()
+	app.Get("/api/alertas", h.list)
+	app.Get("/api/alertas/:id", h.get)
+	app.Patch("/api/alertas/:id", h.resolve)
+
+	call := func(method, path, body string) []byte {
+		t.Helper()
+		request := httptest.NewRequest(method, path, strings.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		response, err := app.Test(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		if response.StatusCode != 200 {
+			t.Fatalf("%s %s: estado = %d", method, path, response.StatusCode)
+		}
+		return []byte(readBody(response.Body))
+	}
+	field := func(raw []byte, key string) string {
+		t.Helper()
+		var alert map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &alert); err != nil {
+			t.Fatal(err)
+		}
+		value, exists := alert[key]
+		if !exists {
+			t.Fatalf("falta %q en %s", key, raw)
+		}
+		return string(value)
+	}
+
+	var page struct{ Items []json.RawMessage }
+	if err := json.Unmarshal(call("GET", "/api/alertas", ""), &page); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"null", `"automatica"`, "null"} {
+		if got := field(page.Items[i], "resolucion"); got != want {
+			t.Errorf("item %d: resolucion = %s, se esperaba %s", i, got, want)
+		}
+	}
+	if got := field(call("GET", "/api/alertas/2", ""), "resolucion"); got != `"automatica"` {
+		t.Errorf("detalle: resolucion = %s", got)
+	}
+
+	first := call("PATCH", "/api/alertas/1", `{"estado":"resuelta"}`)
+	if got := field(first, "resolucion"); got != `"manual"` {
+		t.Fatalf("PATCH: resolucion = %s", got)
+	}
+	again := call("PATCH", "/api/alertas/1", `{"estado":"resuelta"}`)
+	if field(again, "resolucion") != `"manual"` || field(again, "resolvedAt") != field(first, "resolvedAt") {
+		t.Fatalf("repetir el PATCH debe conservar valor y fecha: %s / %s", first, again)
+	}
+	if got := field(call("PATCH", "/api/alertas/2", `{"estado":"resuelta"}`), "resolucion"); got != `"automatica"` {
+		t.Errorf("un PATCH sobre una alerta resuelta sola no debe cambiar su origen: %s", got)
+	}
 }

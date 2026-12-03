@@ -206,7 +206,7 @@ provisional.
 | GET `/api/alertas` | Admin y lector | 200 con `{items,nextCursor}`. |
 | GET `/api/alertas/activas` | Admin y lector | Mismo formato, restringido a alertas `abierta`. |
 | GET `/api/alertas/:id` | Admin y lector | 200 con la alerta solicitada. |
-| PATCH `/api/alertas/:id` | Solo admin, con `X-CSRF-Protection: 1` | JSON `{"estado":"resuelta"}`. 200 con la alerta actualizada. Repetir la operación conserva la fecha de resolución. |
+| PATCH `/api/alertas/:id` | Solo admin, con `X-CSRF-Protection: 1` | JSON `{"estado":"resuelta"}`. 200 con la alerta actualizada y `resolucion="manual"`. Repetir la operación conserva la fecha y el origen de la resolución. |
 
 Las listas aceptan `deviceId`, `severidad=critica|advertencia|info`,
 `estado=abierta|resuelta`, `limit` de 1 a 100 (valor inicial 50) y
@@ -230,6 +230,7 @@ GET /api/alertas/activas?deviceId=4&severidad=critica
       "estado": "abierta",
       "inicio": "2026-11-27T17:20:00Z",
       "resolvedAt": null,
+      "resolucion": null,
       "ticketId": 31
     }
   ],
@@ -242,6 +243,13 @@ activas, el detalle y la respuesta del `PATCH`. Es `null` si la alerta no tiene
 ticket, por ejemplo una alerta histórica abierta antes de los tickets
 automáticos. Como la relación admite un ticket por alerta, ya no hace
 falta consultar `GET /api/tickets?alertId=` por cada alerta.
+
+Cada alerta incluye `resolucion`, que indica cómo se resolvió:
+`"automatica"` si la resolvió el monitoreo al observar el equipo disponible,
+`"manual"` si la resolvió un admin con `PATCH`, y `null` si sigue abierta o se
+resolvió antes de que existiera este registro. Repetir el `PATCH` sobre una
+alerta ya resuelta conserva `resolucion` y `resolvedAt`; un `PATCH` sobre una
+alerta que se resolvió sola mantiene `"automatica"`.
 
 `deviceId` puede ser `null` si el equipo asociado se eliminó. La alerta
 conserva el nombre registrado al abrirla. La API devuelve 400 para filtros,
