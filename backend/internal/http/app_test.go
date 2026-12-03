@@ -70,7 +70,7 @@ func (m *memoryRepository) Delete(_ context.Context, id int64) error {
 	return nil
 }
 func deviceFromInput(id int64, input devices.Input) devices.Device {
-	return devices.Device{ID: id, Nombre: input.Nombre, IP: input.IP, Tipo: input.Tipo, Ubicacion: input.Ubicacion, Estado: "desconocido", Metodo: input.Metodo, Fabricante: "—", Modelo: "—", UltimoPing: "2026-01-01T00:00:00Z"}
+	return devices.Device{ID: id, Nombre: input.Nombre, IP: input.IP, Tipo: input.Tipo, Ubicacion: input.Ubicacion, Descripcion: input.Descripcion, Estado: "desconocido", Metodo: input.Metodo, Fabricante: "—", Modelo: "—", UltimoPing: "2026-01-01T00:00:00Z"}
 }
 
 func TestCreateDeviceReturnsFrontendContractWithoutSNMPCommunity(t *testing.T) {
@@ -204,4 +204,45 @@ func testDevices(repository devices.Repository) *fiber.App {
 	app.Get("/api/dispositivos/:id", h.get)
 	app.Delete("/api/dispositivos/:id", h.delete)
 	return app
+}
+
+func TestDeviceDescriptionRoundTrip(t *testing.T) {
+	app := testDevices(newMemoryRepository())
+	send := func(method, path, body string, want int) map[string]any {
+		t.Helper()
+		request := httptest.NewRequest(method, path, strings.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		response, err := app.Test(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		if response.StatusCode != want {
+			t.Fatalf("%s %s: estado = %d, cuerpo: %s", method, path, response.StatusCode, readBody(response.Body))
+		}
+		var result map[string]any
+		if err := json.NewDecoder(response.Body).Decode(&result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+
+	created := send("POST", "/api/dispositivos", `{"nombre":"Router","ip":"10.0.0.1","tipo":"router","metodo":"ping","descripcion":"  Borde norte  "}`, 201)
+	if created["descripcion"] != "Borde norte" {
+		t.Fatalf("descripcion en alta = %#v", created["descripcion"])
+	}
+	if got := send("GET", "/api/dispositivos/1", "", 200)["descripcion"]; got != "Borde norte" {
+		t.Fatalf("descripcion en detalle = %#v", got)
+	}
+	updated := send("PUT", "/api/dispositivos/1", `{"nombre":"Router 2","ip":"10.0.0.1","tipo":"router","metodo":"ping","descripcion":"Borde norte"}`, 200)
+	if updated["descripcion"] != "Borde norte" || updated["nombre"] != "Router 2" {
+		t.Fatalf("PUT que reenvía la descripcion no la conservó: %#v", updated)
+	}
+	if got := send("GET", "/api/dispositivos/1", "", 200)["descripcion"]; got != "Borde norte" {
+		t.Fatalf("descripcion tras PUT = %#v", got)
+	}
+	cleared := send("PUT", "/api/dispositivos/1", `{"nombre":"Router 2","ip":"10.0.0.1","tipo":"router","metodo":"ping"}`, 200)
+	if got, exists := cleared["descripcion"]; !exists || got != "" {
+		t.Fatalf("descripcion vacía debe devolverse como \"\": %#v", got)
+	}
 }

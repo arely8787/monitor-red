@@ -81,7 +81,7 @@ X-CSRF-Protection: 1
 
 ## Dispositivos
 
-La escritura de dispositivos acepta `nombre`, `ip`, `tipo`, `ubicacion`, `metodo`, `descripcion`, `fabricante` y `modelo`. `tipo` admite `router|switch|servidor` y `metodo` admite `ping|snmp|restconf`. Se acepta `comunidadSnmp` por compatibilidad y se descarta. La respuesta devuelve `id`, `nombre`, `ip`, `tipo`, `ubicacion`, `estado`, `cpu`, `memoria`, `uptime`, `metodo`, `fabricante`, `modelo` y `ultimoPing`. Hoy las métricas se devuelven como cero y `ultimoPing` contiene la fecha de edición. Pulso debe tratarlos como valores provisionales hasta que haya sondeo real.
+La escritura de dispositivos acepta `nombre`, `ip`, `tipo`, `ubicacion`, `metodo`, `descripcion`, `fabricante` y `modelo`. `tipo` admite `router|switch|servidor` y `metodo` admite `ping|snmp|restconf`. Se acepta `comunidadSnmp` por compatibilidad y se descarta. La respuesta devuelve `id`, `nombre`, `ip`, `tipo`, `ubicacion`, `descripcion`, `estado`, `cpu`, `memoria`, `uptime`, `metodo`, `fabricante`, `modelo` y `ultimoPing`. `descripcion` se devuelve en la lista, el detalle, el alta y la edición; es `""` si está vacía. Como `PUT` reemplaza el registro completo, el cliente debe reenviar `descripcion` para conservarla; si la omite, queda vacía. Hoy las métricas se devuelven como cero y `ultimoPing` contiene la fecha de edición. Pulso debe tratarlos como valores provisionales hasta que haya sondeo real.
 
 ### Configuración RESTCONF
 
