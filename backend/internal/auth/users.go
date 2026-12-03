@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/mail"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"golang.org/x/crypto/bcrypt"
@@ -23,12 +24,13 @@ var (
 )
 
 type User struct {
-	ID      int64  `json:"id"`
-	Email   string `json:"email"`
-	Name    string `json:"nombre"`
-	Role    string `json:"rol"`
-	Active  bool   `json:"activo"`
-	Version int64  `json:"-"`
+	ID        int64     `json:"id"`
+	Email     string    `json:"email"`
+	Name      string    `json:"nombre"`
+	Role      string    `json:"rol"`
+	Active    bool      `json:"activo"`
+	CreatedAt time.Time `json:"createdAt"`
+	Version   int64     `json:"-"`
 }
 
 type Changes struct {

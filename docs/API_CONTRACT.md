@@ -31,7 +31,7 @@ inválidas, 404 para IDs inexistentes, 409 para IP o hostname duplicado y
 | PATCH `/api/usuarios/:id` | Admin, con protección CSRF | JSON con al menos uno de `email`, `nombre`, `rol` o `activo`. 200 con el perfil actualizado. |
 | PUT `/api/usuarios/:id/password` | Admin, con protección CSRF | JSON `{password}`. Reemplaza el hash e invalida sesiones. 204. |
 
-El perfil es `{id,email,nombre,rol,activo}`. Los roles válidos son `admin`
+El perfil es `{id,email,nombre,rol,activo,createdAt}` en login, `me`, la lista, el detalle, el alta y la edición de usuarios. `createdAt` es la fecha de alta de la cuenta en ISO 8601 UTC. Los roles válidos son `admin`
 y `lector`. Se devuelven 401 al faltar una sesión vigente y 403 por rol
 insuficiente o rechazo CSRF. La API devuelve 409 para correos duplicados y al
 intentar desactivar o degradar al último administrador activo. El correo se
@@ -62,7 +62,7 @@ Origin: http://localhost:3000
 ```
 
 ```json
-{"id":1,"email":"admin@example.test","nombre":"Admin de prueba","rol":"admin","activo":true}
+{"id":1,"email":"admin@example.test","nombre":"Admin de prueba","rol":"admin","activo":true,"createdAt":"2026-11-27T17:20:00Z"}
 ```
 
 Ejemplo de actualización con la cookie establecida por el navegador.
@@ -76,7 +76,7 @@ X-CSRF-Protection: 1
 ```
 
 ```json
-{"id":2,"email":"lector@example.test","nombre":"Lectura de prueba","rol":"lector","activo":false}
+{"id":2,"email":"lector@example.test","nombre":"Lectura de prueba","rol":"lector","activo":false,"createdAt":"2026-11-28T09:05:00Z"}
 ```
 
 ## Dispositivos

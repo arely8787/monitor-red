@@ -15,11 +15,12 @@ type UserStore struct{ pool *pgxpool.Pool }
 
 func NewUserStore(pool *pgxpool.Pool) *UserStore { return &UserStore{pool: pool} }
 
-const userColumns = "id, email, nombre, rol, active, session_version"
+const userColumns = "id, email, nombre, rol, active, created_at, session_version"
 
 func scanUser(row rowScanner) (auth.User, error) {
 	var user auth.User
-	err := row.Scan(&user.ID, &user.Email, &user.Name, &user.Role, &user.Active, &user.Version)
+	err := row.Scan(&user.ID, &user.Email, &user.Name, &user.Role, &user.Active, &user.CreatedAt, &user.Version)
+	user.CreatedAt = user.CreatedAt.UTC()
 	return user, userError(err)
 }
 
@@ -38,7 +39,8 @@ func (s *UserStore) FindLogin(ctx context.Context, email string) (auth.User, str
 	var user auth.User
 	var hash string
 	err := s.pool.QueryRow(ctx, "SELECT "+userColumns+", password_hash FROM users WHERE lower(email)=$1 AND (SELECT count(*) FROM users WHERE lower(email)=$1)=1", email).
-		Scan(&user.ID, &user.Email, &user.Name, &user.Role, &user.Active, &user.Version, &hash)
+		Scan(&user.ID, &user.Email, &user.Name, &user.Role, &user.Active, &user.CreatedAt, &user.Version, &hash)
+	user.CreatedAt = user.CreatedAt.UTC()
 	return user, hash, userError(err)
 }
 
