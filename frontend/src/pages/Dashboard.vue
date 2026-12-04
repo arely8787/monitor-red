@@ -154,6 +154,7 @@
 
           <MapaEquipos
             :dispositivos="t.dispositivos.value"
+            :enlaces="enlaces"
             :focus="located"
             :highlight="linked"
             :muestras="t.muestras.value"
@@ -336,6 +337,7 @@
   import { severidadInfo, tipoAlerta } from '@/api/alertas'
   import { ApiError, mensajePorTipo } from '@/api/client'
   import { dashboardApi, type PeriodoDashboard, type ResumenDashboard } from '@/api/dashboard'
+  import { type Enlace, topologiaApi } from '@/api/topologia'
   import { type EstadoDispositivo, estadoInfo } from '@/api/dispositivos'
   import AppFrame from '@/components/AppFrame.vue'
   import IncidentSpotlight from '@/components/dashboard/IncidentSpotlight.vue'
@@ -439,11 +441,33 @@
     }
   }
 
-  onMounted(() => cargarResumen())
-  onBeforeUnmount(() => ctrlResumen?.abort())
+  /* Enlaces de la topología (capturados por un admin); se refrescan con el tablero. */
+  const enlaces = ref<Enlace[]>([])
+  let ctrlTopo: AbortController | null = null
+  async function cargarTopologia () {
+    ctrlTopo?.abort()
+    ctrlTopo = new AbortController()
+    try {
+      enlaces.value = (await topologiaApi.obtener(ctrlTopo.signal)).enlaces
+    } catch {
+      // Sin topología el mapa sigue mostrando los equipos; se reintenta en la siguiente vuelta.
+    }
+  }
+
+  onMounted(() => {
+    cargarResumen()
+    cargarTopologia()
+  })
+  onBeforeUnmount(() => {
+    ctrlResumen?.abort()
+    ctrlTopo?.abort()
+  })
   watch(periodo, () => cargarResumen(true))
-  // El tablero se actualiza cada 30 s: la serie también.
-  watch(() => t.actualizado.value, () => cargarResumen())
+  // El tablero se actualiza cada 30 s: la serie y los enlaces también.
+  watch(() => t.actualizado.value, () => {
+    cargarResumen()
+    cargarTopologia()
+  })
 
   const fmtHora = new Intl.DateTimeFormat('es-MX', { hour: '2-digit', minute: '2-digit', hour12: false })
   const fmtSemana = new Intl.DateTimeFormat('es-MX', { weekday: 'short', hour: '2-digit', hour12: false })

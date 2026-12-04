@@ -17,6 +17,11 @@
           Ver topología
         </v-btn>
 
+        <v-btn class="btn-ghost" density="comfortable" @click="dlgEnlaces = true">
+          <v-icon icon="mdi-transit-connection-variant" size="16" start />
+          Enlaces
+        </v-btn>
+
         <v-btn v-if="esAdmin" color="primary" density="comfortable" @click="abrirAlta">
           <v-icon icon="mdi-plus" size="16" start />
           Agregar dispositivo
@@ -186,6 +191,7 @@
     </v-card>
 
     <DeviceForm v-model="dlg" :dispositivo="editando" @saved="guardado" />
+    <EnlacesDialog v-model="dlgEnlaces" :dispositivos="dispositivos" />
   </AppFrame>
 </template>
 
@@ -205,6 +211,7 @@
   } from '@/api/dispositivos'
   import AppFrame from '@/components/AppFrame.vue'
   import DeviceForm from '@/components/devices/DeviceForm.vue'
+  import EnlacesDialog from '@/components/devices/EnlacesDialog.vue'
   import { useSesion } from '@/composables/useSesion'
   import Swal from '@/lib/swal'
   import { fechaCorta, hace } from '@/lib/tiempo'
@@ -311,6 +318,7 @@
 
   /* ───── Alta, edición y baja ───── */
   const dlg = ref(false)
+  const dlgEnlaces = ref(false)
   const editando = ref<Dispositivo | null>(null)
 
   function abrirAlta () {

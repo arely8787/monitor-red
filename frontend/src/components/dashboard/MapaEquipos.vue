@@ -1,10 +1,21 @@
 <template>
   <!--
-    Mapa de equipos. Mientras el servidor no publique la topología
-    (/api/topologia), no se dibujan enlaces: se muestran los equipos reales
-    agrupados por capa, con su estado y sus últimas muestras de sondeo.
+    Mapa de equipos: los equipos reales agrupados por capa, con su estado y
+    sus últimas muestras, y los enlaces que capturó un admin (/api/topologia).
+    Una línea une dos equipos del inventario; su color es el estado medido
+    (arriba, caído o sin medir). Los enlaces con un equipo externo solo van
+    en la lista de abajo.
   -->
-  <div class="mapa" @keydown.esc="fijado = null">
+  <div ref="raiz" class="mapa" @keydown.esc="fijado = null">
+    <svg v-if="lineas.length > 0" aria-hidden="true" class="mapa__links">
+      <path
+        v-for="l in lineas"
+        :key="l.id"
+        :class="[`is-${l.estado}`, { 'is-focus': foco !== null && l.toca.includes(foco) }]"
+        :d="l.d"
+      />
+    </svg>
+
     <div v-for="capa in capas" :key="capa.tipo" class="capa">
       <div class="capa__head">
         <span class="capa__shape" :class="`is-${capa.tipo}`" />
@@ -72,6 +83,11 @@
             <dt>Disponibilidad 24 h</dt>
             <dd>{{ pct24(actual.id) }}</dd>
           </div>
+
+          <div>
+            <dt>Enlaces</dt>
+            <dd>{{ enlacesDe(actual.id) }}</dd>
+          </div>
         </dl>
 
         <router-link class="link-arrow" :to="`/dispositivos/${actual.id}`">
@@ -80,10 +96,34 @@
       </div>
     </Transition>
 
-    <p class="mapa__note">
-      <v-icon icon="mdi-information-outline" size="14" />
-      Los enlaces entre equipos aparecerán cuando el servidor publique la topología.
-    </p>
+    <!-- Enlaces capturados -->
+    <div class="links">
+      <div class="capa__head">
+        <span class="capa__shape is-link" />
+        <span class="eyebrow">Enlaces</span>
+        <span class="capa__n font-mono">{{ enlacesLista.length }}</span>
+      </div>
+
+      <ul v-if="enlacesLista.length > 0" class="links__list">
+        <li
+          v-for="e in enlacesLista"
+          :key="e.id"
+          class="link"
+          :class="{ 'is-focus': foco !== null && e.toca.includes(foco) }"
+          @mouseenter="hover = e.toca[0] ?? null"
+          @mouseleave="hover = null"
+        >
+          <span class="pill" :class="`pill--${estadoEnlaceInfo[e.estado].tono}`">{{ estadoEnlaceInfo[e.estado].label }}</span>
+          <span class="link__ends">{{ e.a }} <span class="link__sep">↔</span> {{ e.b }}</span>
+          <span v-if="e.descripcion" class="link__desc">{{ e.descripcion }}</span>
+        </li>
+      </ul>
+
+      <p v-else class="mapa__note">
+        <v-icon icon="mdi-information-outline" size="14" />
+        Todavía no hay enlaces. Un administrador los captura en Dispositivos › Enlaces.
+      </p>
+    </div>
   </div>
 </template>
 
@@ -97,12 +137,15 @@
     type TipoDispositivo,
     tipoLabel,
   } from '@/api/dispositivos'
+  import { type Enlace, estadoEnlaceInfo, textoExtremo } from '@/api/topologia'
   import { scrollToElement } from '@/composables/useSmoothScroll'
   import { hace } from '@/lib/tiempo'
 
   const props = defineProps<{
     dispositivos: Dispositivo[]
     muestras: Record<number, Muestra[]>
+    /** Enlaces capturados por un admin (GET /api/topologia). */
+    enlaces?: Enlace[]
     /** Iluminar un equipo por nombre (listas, actividad). */
     highlight?: string | null
     /** Fijar la ficha de un equipo por nombre ("Ver en el mapa"). */
@@ -156,6 +199,84 @@
     })
   })
 
+  /* ───── Enlaces ───── */
+  const nombres = computed(() => new Map(props.dispositivos.map(d => [d.id, d.nombre])))
+  const idsDe = (e: Enlace) => e.extremos.map(x => x.deviceId).filter((id): id is number => id !== null)
+
+  const enlacesLista = computed(() => (props.enlaces ?? []).map(e => ({
+    id: e.id,
+    estado: e.estado,
+    descripcion: e.descripcion,
+    a: textoExtremo(e.extremos[0], nombres.value),
+    b: textoExtremo(e.extremos[1], nombres.value),
+    toca: idsDe(e),
+  })))
+
+  function enlacesDe (id: number) {
+    const suyos = (props.enlaces ?? []).filter(e => idsDe(e).includes(id))
+    if (suyos.length === 0) return 'Sin enlaces capturados'
+    const caidos = suyos.filter(e => e.estado === 'down').length
+    return `${suyos.length}${caidos > 0 ? ` · ${caidos} caído${caidos === 1 ? '' : 's'}` : ''}`
+  }
+
+  /* Líneas entre tarjetas: se miden en pantalla y se recalculan al cambiar el tamaño. */
+  const raiz = ref<HTMLElement>()
+  const lineas = ref<{ id: number, d: string, estado: string, toca: number[] }[]>([])
+
+  function medir () {
+    const r = raiz.value?.getBoundingClientRect()
+    if (!r) return
+    const caja = (id: number) => {
+      const b = nodos.get(id)?.getBoundingClientRect()
+      return b ? { l: b.left - r.left, t: b.top - r.top, w: b.width, h: b.height } : null
+    }
+    const out: { id: number, d: string, estado: string, toca: number[] }[] = []
+    let carril = 0
+    for (const e of props.enlaces ?? []) {
+      const [a, b] = idsDe(e)
+      if (e.extremos.some(x => x.externo) || a === undefined || b === undefined || a === b) continue
+      const p = caja(a)
+      const q = caja(b)
+      if (!p || !q) continue
+      const dx = (q.l + q.w / 2) - (p.l + p.w / 2)
+      const dy = (q.t + q.h / 2) - (p.t + p.h / 2)
+      let d: string
+      if (Math.abs(dx) < Math.abs(dy)) {
+        // Uno encima del otro: sale por el costado derecho y rodea por fuera,
+        // para no cruzar por detrás de las tarjetas de en medio.
+        const y1 = p.t + p.h / 2
+        const y2 = q.t + q.h / 2
+        const x1 = p.l + p.w
+        const x2 = q.l + q.w
+        // Sin salirse del mapa (en el teléfono las tarjetas ocupan todo el ancho).
+        const cx = Math.min(r.width - 3, Math.max(x1, x2) + 28 + carril * 14)
+        carril++
+        d = `M${x1},${y1} C${cx},${y1} ${cx},${y2} ${x2},${y2}`
+      } else {
+        // Lado a lado: une los bordes que se miran, con un arco leve.
+        const izq = dx > 0 ? p : q
+        const der = dx > 0 ? q : p
+        const x1 = izq.l + izq.w
+        const y1 = izq.t + izq.h / 2
+        const x2 = der.l
+        const y2 = der.t + der.h / 2
+        const my = (y1 + y2) / 2 - 18
+        d = `M${x1},${y1} Q${(x1 + x2) / 2},${my} ${x2},${y2}`
+      }
+      out.push({ id: e.id, d, estado: e.estado, toca: [a, b] })
+    }
+    lineas.value = out
+  }
+
+  let ro: ResizeObserver | undefined
+  onMounted(() => {
+    nextTick(medir)
+    ro = new ResizeObserver(() => medir())
+    if (raiz.value) ro.observe(raiz.value)
+  })
+  onBeforeUnmount(() => ro?.disconnect())
+  watch(() => [props.enlaces, props.dispositivos], () => nextTick(medir), { deep: false })
+
   const ahora = ref(Date.now())
   let reloj: number | undefined
   onMounted(() => (reloj = window.setInterval(() => (ahora.value = Date.now()), 30_000)))
@@ -171,6 +292,84 @@
   padding: 6px 0 2px;
   background-image: radial-gradient(rgba(var(--tint-fg), 0.08) 0.9px, transparent 1px);
   background-size: 24px 24px;
+}
+
+/* Líneas de enlaces: detrás de las tarjetas, que las tapan en sus extremos. */
+.mapa__links {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.mapa__links path {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  opacity: 0.75;
+  transition: stroke-width 0.2s, opacity 0.2s;
+}
+
+.mapa__links path.is-up { stroke: var(--ok); }
+.mapa__links path.is-down { stroke: var(--crit); stroke-dasharray: 6 5; }
+.mapa__links path.is-desconocido { stroke: var(--fg-4); stroke-dasharray: 2 5; }
+
+.mapa__links path.is-focus {
+  stroke-width: 3;
+  opacity: 1;
+}
+
+.capa,
+.links {
+  position: relative;
+}
+
+.capa__shape.is-link {
+  width: 12px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+.links__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: rgba(var(--panel-rgb), 0.92);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: box-shadow 0.2s;
+}
+
+.link.is-focus {
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.link__ends {
+  font-size: 13px;
+  color: var(--fg-1);
+}
+
+.link__sep {
+  color: var(--fg-4);
+}
+
+.link__desc {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--fg-3);
 }
 
 .capa__head {
