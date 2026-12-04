@@ -15,7 +15,7 @@ for f in app Dockerfile.backend podman-compose.yml nginx/monitor-red.conf nginx/
 done
 VERSION=${VERSION:-v1.0.0}
 RED=monitor-red-net
-PUERTA=10.89.50.1   # debe coincidir con podman-compose.yml y nginx/monitor-red.conf
+PUERTA=10.89.50.1   # debe coincidir con podman-compose.yml (red de nginx/monitor-red.conf)
 unir() { local IFS=,; echo "$*"; }
 
 echo "== Paquetes, firewall y SELinux"
@@ -117,6 +117,21 @@ done
 
 echo "== Migraciones"
 podman run --rm --network "$RED" --env-file .env "localhost/monitor-red:$VERSION" migrate
+
+# Túnel rápido de Cloudflare: solo si este servidor ya lo tiene (deploy/almalinux).
+# Cada vez que arranca, guarda su dirección para el comando pulso-url.
+if [[ -s tunel-url.sh ]] && systemctl cat cloudflared-pulso.service >/dev/null 2>&1; then
+  echo "== Túnel de Cloudflare"
+  install -m 755 tunel-url.sh /usr/local/sbin/monitor-red-tunel-url
+  install -d -m 755 /etc/systemd/system/cloudflared-pulso.service.d
+  printf '[Service]\nExecStartPost=\nExecStartPost=-+/usr/local/sbin/monitor-red-tunel-url\n' \
+    > /etc/systemd/system/cloudflared-pulso.service.d/monitor-red.conf
+  systemctl daemon-reload
+  rm -f tunel.env   # de una versión anterior de este script
+  if systemctl is-active -q cloudflared-pulso.service; then
+    /usr/local/sbin/monitor-red-tunel-url || true
+  fi
+fi
 
 echo "== app1, app2 y Nginx"
 # Solo se recrean estos tres, con la imagen nueva; PostgreSQL y Redis siguen igual.

@@ -67,7 +67,8 @@ services:
       retries: 4
     networks:
       red:
-        # IP fija: Nginx la traduce a "app1" en la cabecera X-Servido-Por.
+        # IP fija: Nginx manda las peticiones a esta IP (nginx/monitor-red.conf)
+        # y la traduce a "app1" en la cabecera X-Servido-Por.
         ipv4_address: 10.89.50.11
 
   # app2 atiende peticiones igual que app1, pero sin colector. Lee el mismo
@@ -111,9 +112,8 @@ services:
 networks:
   red:
     name: monitor-red-net
-    # Red fija: el DNS interno de Podman queda en la puerta de enlace 10.89.50.1
-    # (Nginx lo usa en monitor-red.conf). Las IP automáticas salen de .128 en
-    # adelante, así nunca chocan con las fijas de app1 y app2.
+    # Red fija: app1 y app2 tienen .11 y .12 (Nginx las usa en monitor-red.conf).
+    # Las IP automáticas salen de .128 en adelante, así nunca chocan con ellas.
     ipam:
       config:
         - subnet: 10.89.50.0/24

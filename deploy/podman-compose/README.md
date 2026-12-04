@@ -21,8 +21,11 @@ cliente ── https://monitor.red.ar.com  (dominio 1) ─┐
 - Solo **app1** corre el colector de monitoreo; app2 lo tiene apagado (`MONITOR_ENABLED=false`
   en `environment`, que gana sobre el `env_file`).
 - Nginx agrega `X-Servido-Por` (app1 o app2) y `X-Dominio` (dominio-1, dominio-2 o ip).
-- Nginx vuelve a buscar a app1 y app2 en el DNS interno de Podman cada 5 s: arranca
-  aunque una esté apagada y la retoma sola cuando regresa.
+- Nginx apunta a app1 y app2 por su IP fija: arranca aunque una esté apagada, si una
+  se cae manda todo a la otra sin errores y la retoma sola cuando regresa.
+- Si el servidor ya tiene el túnel rápido de Cloudflare (`deploy/almalinux`),
+  `instalar.sh` lo engancha y `pulso-url` muestra la dirección pública (sección l
+  de la guía).
 
 ## 1. Compilar (laptop, Git Bash, raíz del repo)
 

@@ -1,7 +1,7 @@
 # Guía paso a paso: Pulso (Monitor de Red) en AlmaLinux 9 con Podman y podman-compose
 
-Esta guía lleva el proyecto desde la laptop con Windows hasta una VM nueva de
-AlmaLinux 9 en VirtualBox, con todo lo que pide la práctica:
+Esta guía lleva el proyecto desde la laptop con Windows hasta una VM de
+AlmaLinux 9 en VMware Workstation, con todo lo que pide la práctica:
 
 - Nginx como balanceador `least_conn` hacia **dos** contenedores de la app: `app1` y `app2`.
 - Dos dominios por HTTPS (certificado autofirmado) y redirección 80 → 443:
@@ -25,6 +25,11 @@ navegador ── https://monitor.red.ar.com  (dominio 1) ─┐
 En los ejemplos, la VM tiene la IP **192.168.1.50** y el usuario **admin**.
 Cámbialos por los tuyos en cada comando.
 
+> **Despliegue real del equipo (4 de diciembre de 2026):** VM `ALMA-PLATAFORMA`
+> en VMware Workstation, AlmaLinux 9.9, IP **192.168.126.50**, usuario `rom`,
+> carpeta `~/monitor-red`. Ese servidor ya tenía el despliegue anterior
+> (`deploy/almalinux`); cómo se pasó a este está en la sección l).
+
 ---
 
 ## a) Preparar la laptop Windows
@@ -43,17 +48,14 @@ winget install --id GoLang.Go -e
 ```powershell
 winget install --id OpenJS.NodeJS.LTS -e
 ```
-```powershell
-winget install --id Oracle.VirtualBox -e
-```
 
 - **Git para Windows** trae **Git Bash**, que es donde se compila (`build.sh` es un script de bash).
 - **Go 1.27.1 o más nuevo** (lo pide `go.mod`).
 - **Node.js 22.12 o más nuevo**; se probó con **Node 24 LTS**. Yarn no se instala:
   viene dentro del repo (`frontend/.yarn/releases/yarn-4.14.1.cjs`).
-- **VirtualBox 7.x**. Si el instalador pide el *Microsoft Visual C++ Redistributable*,
-  instálalo con `winget install --id Microsoft.VCRedist.2015+.x64 -e` y repite.
-  La virtualización (VT-x/AMD-V) debe estar activada en la BIOS.
+- **VMware Workstation** (se usó la versión 26; es gratis para uso personal y se
+  descarga del sitio de Broadcom). La virtualización (VT-x/AMD-V) debe estar
+  activada en la BIOS.
 
 > ¿Git Bash o WSL? **Git Bash**. Así se probó (Git Bash 5.3, Go 1.27.1, Node 24.15).
 > WSL también sirve, pero dentro de WSL tendrías que instalar Go y Node aparte;
@@ -84,25 +86,30 @@ En <https://almalinux.org/get-almalinux/> descarga la ISO **x86_64 → Minimal**
 
 ---
 
-## b) Crear la VM en VirtualBox e instalar AlmaLinux
+## b) Crear la VM en VMware Workstation e instalar AlmaLinux
 
 ### Crear la máquina
 
-1. VirtualBox → **Máquina → Nueva**.
-2. **Nombre y sistema operativo**:
-   - Nombre: `AlmaLinux-Pulso`.
-   - Imagen ISO: elige la ISO que descargaste.
-   - Tipo: **Linux**; Subtipo/Versión: **Red Hat (64-bit)** (o *AlmaLinux* si aparece).
-   - Marca **Omitir instalación desatendida** (*Skip Unattended Installation*).
-3. **Hardware**: Memoria base **4096 MB**, Procesadores **2**. Deja EFI sin marcar.
-4. **Disco duro**: *Crear un disco duro virtual ahora*, **30 GB**, VDI, reservado dinámicamente.
-5. **Terminar**.
-6. Selecciona la VM → **Configuración → Red → Adaptador 1**:
-   - Habilitar adaptador de red: ✔
-   - Conectado a: **Adaptador puente**
-   - Nombre: la tarjeta con la que tu laptop tiene internet (Wi-Fi o Ethernet).
-   - **Aceptar**.
-7. **Iniciar**.
+1. VMware Workstation → **Archivo → Nueva máquina virtual…** → **Típica (recomendada)** → Siguiente.
+2. **Archivo de imagen de disco del instalador (iso)**: Examinar → la ISO de AlmaLinux → Siguiente.
+3. **Sistema operativo invitado**: Linux; Versión: **Red Hat Enterprise Linux 9 64 bits**
+   (AlmaLinux es compatible) → Siguiente.
+4. **Nombre**: `AlmaLinux-Pulso`; deja la ubicación propuesta → Siguiente.
+5. **Disco**: **30 GB**, *Dividir el disco virtual en varios archivos* → Siguiente.
+6. **Personalizar hardware…**:
+   - Memoria: **4096 MB**.
+   - Procesadores: **2**.
+   - Adaptador de red: **Puente (Bridged): conectado directamente a la red física**.
+     Si tu laptop usa Wi-Fi, marca también *Replicar el estado de la conexión física*.
+   - Cerrar.
+7. Deja marcado **Encender esta máquina virtual después de crearla** → **Finalizar**.
+
+Si la VM no recibe IP con el puente: **Editar → Editor de red virtual → Cambiar
+configuración** (pide permiso de administrador) → `VMnet0` → *Puente a:* elige tu
+tarjeta Wi-Fi o Ethernet en lugar de *Automático* → Aceptar.
+
+> Con VirtualBox es igual: Máquina → Nueva, mismos 2 CPU / 4 GB / 30 GB, marca
+> *Omitir instalación desatendida* y en Configuración → Red pon **Adaptador puente**.
 
 ### Instalar AlmaLinux
 
@@ -120,9 +127,9 @@ En <https://almalinux.org/get-almalinux/> descarga la ISO **x86_64 → Minimal**
      ✔ **Hacer que este usuario sea administrador** (grupo *wheel*, permite `sudo`),
      y una contraseña.
    - **Perfil de seguridad**: no apliques ninguno (SELinux queda en *enforcing*, que es lo que queremos).
-4. **Comenzar la instalación** → al terminar, **Reiniciar el sistema**
-   (VirtualBox expulsa la ISO solo; si vuelve a salir el instalador, quítala en
-   Configuración → Almacenamiento).
+4. **Comenzar la instalación** → al terminar, **Reiniciar el sistema**. Si vuelve a
+   salir el instalador, en VMware: **VM → Configuración → CD/DVD** → desmarca
+   *Conectado* y reinicia.
 5. Entra en la consola de la VM con `admin` y su contraseña.
 
 ---
@@ -245,10 +252,14 @@ crea `.env` con contraseñas aleatorias y `monitoreo.env`, genera el certificado
 para los dos dominios y la IP, construye la imagen `localhost/monitor-red:v1.0.0`,
 levanta PostgreSQL y Redis, corre las migraciones y levanta app1, app2 y Nginx.
 
-La primera vez tarda de 2 a 6 minutos (descarga paquetes e imágenes). Salida esperada:
+La primera vez tarda de 2 a 6 minutos (descarga paquetes e imágenes); en el
+servidor del equipo tardó 1 min 26 s. Salida esperada:
 
 ```
 == Paquetes, firewall y SELinux
+Importando llave GPG 0x3228467C:                                 ← solo la primera vez (EPEL)
+ ID usuario: "Fedora (epel9) <epel@fedoraproject.org>"
+ ...
 == Variables de entorno (.env)
 == Certificado autofirmado (dominios + IP)
 == Imagen localhost/monitor-red:v1.0.0
@@ -260,6 +271,8 @@ Trying to pull mirror.gcr.io/library/postgres:18-alpine...      ← solo la prim
 ...                                                              ← 16 migraciones
 2026/12/04 18:16:42 goose: successfully migrated database to version: 16
 2026/12/04 18:16:42 migraciones al día
+== Túnel de Cloudflare                                           ← solo si el servidor ya lo tiene
+Pulso en internet: https://xxxx.trycloudflare.com
 == app1, app2 y Nginx
 monitor-red-postgres	Up 20 seconds (healthy)
 monitor-red-redis	Up 19 seconds (healthy)
@@ -377,10 +390,10 @@ curl -sk -c cookies.txt -D - -o /dev/null "${H[@]}" \
 Esperado:
 
 ```
-HTTP/2 200
-set-cookie: monitor_red_session=...; max-age=28800; path=/; HttpOnly; secure; SameSite=Lax
-x-servido-por: app2
-x-dominio: dominio-1
+HTTP/1.1 200 OK                 (o HTTP/2 200)
+Set-Cookie: monitor_red_session=...; max-age=28800; path=/; HttpOnly; secure; SameSite=Lax
+X-Servido-Por: app2
+X-Dominio: dominio-1
 ```
 
 ### 2. Sin sesión → 401 (middleware)
@@ -389,7 +402,7 @@ x-dominio: dominio-1
 curl -sk -i $D1/api/dispositivos
 ```
 
-Esperado: `HTTP/2 401` y `{"message":"inicia sesión para continuar"}`.
+Esperado: `HTTP/1.1 401 Unauthorized` (o `HTTP/2 401`) y `{"message":"inicia sesión para continuar"}`.
 Con la cookie sí responde:
 
 ```bash
@@ -477,8 +490,20 @@ En la laptop, una petición por segundo:
 for i in $(seq 8); do curl -sk -b cookies.txt -o /dev/null -D - -w '%{http_code} %{time_total}s\n' $D1/api/auth/me | grep -iE 'x-servido-por|^[0-9]{3} '; sleep 1; done
 ```
 
-Esperado: todas responden `200` desde `app2` y la sesión sigue válida. Justo al
-apagarla, una o dos pueden tardar 2–3 s mientras Nginx detecta la caída; ninguna falla.
+Esperado: todas responden `200` desde `app2` y la sesión sigue válida; ninguna
+falla. Mientras app1 está apagada, cada ~10 s una petición tarda ~1 s (Nginx
+vuelve a probar app1 y pasa a app2). Así se vio en el servidor real:
+
+```
+X-Servido-Por: app2 401 1.047428s
+X-Servido-Por: app2 401 0.048010s
+X-Servido-Por: app2 401 0.045614s
+...
+```
+
+(Ese ejemplo es sin sesión, por eso 401; con la cookie sale 200.) También puedes
+reiniciar Nginx con app1 apagada (`sudo podman restart monitor-red-nginx`): arranca
+normal y atiende con app2.
 
 Vuelve a prenderla y en unos 10 s regresa al reparto sola:
 
@@ -548,7 +573,7 @@ ls -Zd ~/monitor-red/nginx ~/monitor-red/certs   # ...container_file_t... (lo po
 
 ## h) Capturas para el reporte
 
-1. VirtualBox: configuración de la VM (2 CPU, 4 GB, 30 GB, **Adaptador puente**).
+1. VMware: configuración de la VM (2 CPU, 4 GB, 30 GB, adaptador de red).
 2. Instalador de AlmaLinux: resumen con red encendida y usuario administrador.
 3. `ip -4 addr` con la IP fija y `getenforce` = Enforcing.
 4. Conexión SSH desde Git Bash.
@@ -662,11 +687,12 @@ todo el salón entra a la vez, algunos verán 429. Espera un minuto y vuelve a i
 4. En Windows, `registrar-dominios.ps1 -Ip <IP nueva>` (paso f).
 
 **El adaptador puente no recibe IP** (algunas redes Wi-Fi de escuela lo bloquean):
-usa otra red (por ejemplo, el hotspot del celular) o, en VirtualBox, **Red NAT**
-con reenvío de puertos 2222→22, 80→80 y 443→443, y registra los dominios con `-Ip 127.0.0.1`.
+prueba otra red (por ejemplo, el hotspot del celular) o cambia el adaptador de la
+VM a **NAT** (así está la VM del equipo, 192.168.126.x). Con NAT tu laptop sí
+entra a la VM, pero otras computadoras no: para ellas usa el túnel de la sección l).
 
-**La VM va lenta** (tortuga verde en la barra de VirtualBox): Windows está usando
-Hyper-V (por ejemplo, Docker Desktop o WSL). Funciona igual; cierra Docker Desktop
+**La VM va lenta**: Windows puede estar usando Hyper-V (por ejemplo, Docker Desktop
+o WSL) y VMware corre más despacio encima. Funciona igual; cierra Docker Desktop
 mientras usas la VM si quieres más velocidad.
 
 **Una app queda `unhealthy`**
@@ -705,6 +731,57 @@ sudo bash instalar.sh && sudo bash crear-admin.sh
 
 Notas: el proyecto usa **PostgreSQL 18** en lugar de Firebird y por ahora no
 tiene carga de archivos.
+
+---
+
+## l) Pasar desde el despliegue anterior y túnel de Cloudflare
+
+Esto es lo que se hizo en el servidor del equipo (192.168.126.50), que ya tenía el
+despliegue anterior con quadlets (`deploy/almalinux`): Nginx del sistema en 80/443,
+`pulso`, `pulso-postgres`, `pulso-redis` y el túnel `cloudflared-pulso`.
+
+1. **Respaldo de la base anterior** (en la VM):
+   ```bash
+   sudo install -d -m 700 /root/respaldo-pulso /root/respaldo-pulso/quadlets
+   sudo podman exec pulso-postgres pg_dump -U postgres -d pulso --no-owner --no-privileges -Fc      | sudo tee /root/respaldo-pulso/pulso-2026-12-04.dump >/dev/null
+   ```
+2. **Apagar el despliegue anterior sin borrarlo** (sus datos y su imagen se quedan):
+   ```bash
+   sudo systemctl stop pulso.service pulso-postgres.service pulso-redis.service
+   sudo mv /etc/containers/systemd/pulso*.container /etc/containers/systemd/pulso.network /root/respaldo-pulso/quadlets/
+   sudo systemctl daemon-reload
+   sudo systemctl disable --now nginx.service       # libera 80/443
+   ```
+3. **Instalar este despliegue**: pasos d) y e) (`sudo bash instalar.sh`).
+4. **Pasar los datos** (usuarios, dispositivos…) a la base nueva:
+   ```bash
+   cd ~/monitor-red
+   sudo podman stop app1 app2
+   sudo podman exec monitor-red-postgres psql -U monitor_red -d monitor_red -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+   sudo cat /root/respaldo-pulso/pulso-2026-12-04.dump      | sudo podman exec -i monitor-red-postgres pg_restore -U monitor_red -d monitor_red --no-owner --no-privileges
+   sudo podman start app1 app2
+   ```
+   Con esto no hace falta `crear-admin.sh`: se entra con el mismo usuario de antes.
+
+Para regresar al despliegue anterior: `sudo podman-compose down` (en `~/monitor-red`),
+devolver los archivos de `/root/respaldo-pulso/quadlets/` a `/etc/containers/systemd/`,
+`sudo systemctl daemon-reload`, `sudo systemctl start pulso.service` y
+`sudo systemctl enable --now nginx.service`.
+
+### Túnel de Cloudflare (para abrirlo desde internet)
+
+Si el servidor ya tiene `cloudflared-pulso.service`, `instalar.sh` lo detecta y
+lo engancha (sección "== Túnel de Cloudflare"). La dirección es gratuita, del tipo
+`https://xxxx.trycloudflare.com`, y **cambia cada vez que el servidor se reinicia**.
+Para verla, desde la laptop:
+
+```powershell
+ssh rom@192.168.126.50 pulso-url
+```
+
+Nginx acepta el login que llega desde esa dirección (una petición cuyo `Origin` es
+la misma página del túnel) y sigue rechazando las de otros sitios, así que no hay
+que tocar `.env` ni reiniciar contenedores cuando la dirección cambia.
 
 ---
 
