@@ -77,6 +77,21 @@
           :values="serieActual.values"
         />
 
+        <v-card v-else-if="resumenEstado === 'cargando'" class="state rise" style="--i: 1">
+          <div class="eyebrow">02 · Disponibilidad medida</div>
+
+          <div class="skeleton" style="padding: 0; width: 100%;">
+            <span v-for="i in 3" :key="i" class="skeleton__row" :style="{ '--i': i }" />
+          </div>
+        </v-card>
+
+        <v-card v-else-if="resumenEstado === 'error'" class="state rise" style="--i: 1">
+          <div class="eyebrow">02 · Disponibilidad medida</div>
+          <div class="state__title">No pudimos cargar la disponibilidad.</div>
+          <p class="state__text">{{ resumenError }}</p>
+          <v-btn class="btn-ghost" @click="cargarResumen(true)">Reintentar</v-btn>
+        </v-card>
+
         <v-card v-else class="state rise" style="--i: 1">
           <div class="eyebrow">02 · Disponibilidad medida</div>
           <div class="state__title">Aún no hay suficientes mediciones.</div>
@@ -291,9 +306,11 @@
 </template>
 
 <script lang="ts" setup>
-  import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+  import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
   import { useRoute } from 'vue-router'
   import { severidadInfo, tipoAlerta } from '@/api/alertas'
+  import { ApiError, mensajePorTipo } from '@/api/client'
+  import { dashboardApi, type PeriodoDashboard, type ResumenDashboard } from '@/api/dashboard'
   import { type EstadoDispositivo, estadoInfo } from '@/api/dispositivos'
   import AppFrame from '@/components/AppFrame.vue'
   import IncidentSpotlight from '@/components/dashboard/IncidentSpotlight.vue'
@@ -356,21 +373,73 @@
     return { main: 'Todo en calma.', aside: 'Todos los equipos responden.' }
   })
 
-  /* Periodo de la gráfica de disponibilidad (solo hay 24 h de muestras) */
-  type Periodo = '1h' | '6h' | '24h'
-  const periodo = ref<Periodo>('6h')
-  const periodos: { label: string, value: Periodo }[] = [
-    { label: '1 h', value: '1h' },
-    { label: '6 h', value: '6h' },
-    { label: '24 h', value: '24h' },
+  /*
+   * Gráfica de disponibilidad: la calcula el servidor (GET /api/dashboard)
+   * por día (24 h por hora), semana (7 días por 6 h) o mes (30 días por día).
+   * Se vuelve a pedir al cambiar el periodo y en cada actualización del tablero.
+   */
+  const periodo = ref<PeriodoDashboard>('dia')
+  const periodos: { label: string, value: PeriodoDashboard }[] = [
+    { label: 'Día', value: 'dia' },
+    { label: 'Semana', value: 'semana' },
+    { label: 'Mes', value: 'mes' },
   ]
-  const periodoLabel = computed(() => ({ '1h': 'Última hora', '6h': 'Últimas 6 horas', '24h': 'Últimas 24 horas' })[periodo.value])
-  const ventanas: Record<Periodo, number> = { '1h': 3600e3, '6h': 6 * 3600e3, '24h': 24 * 3600e3 }
+  const periodoLabel = computed(() => ({ dia: 'Últimas 24 horas', semana: 'Últimos 7 días', mes: 'Últimos 30 días' })[periodo.value])
 
-  // Dependen de las muestras: se recalculan en cada actualización del tablero.
+  const resumen = ref<ResumenDashboard | null>(null)
+  const resumenEstado = ref<'cargando' | 'listo' | 'error'>('cargando')
+  const resumenError = ref('')
+  let ctrlResumen: AbortController | null = null
+
+  async function cargarResumen (reiniciar = false) {
+    ctrlResumen?.abort()
+    ctrlResumen = new AbortController()
+    const signal = ctrlResumen.signal
+    const pedido = periodo.value
+    if (reiniciar || !resumen.value || resumen.value.periodo !== pedido) {
+      resumenEstado.value = 'cargando'
+    }
+    try {
+      const r = await dashboardApi.resumen(pedido, signal)
+      if (signal.aborted) return
+      resumen.value = r
+      resumenEstado.value = 'listo'
+    } catch (error_) {
+      if (signal.aborted) return
+      resumenError.value = error_ instanceof ApiError && (error_.tipo === 'red' || error_.tipo === 'no-disponible')
+        ? mensajePorTipo[error_.tipo]
+        : (error_ instanceof ApiError ? error_.message : mensajePorTipo.desconocido)
+      // Si ya había una serie de este periodo se conserva; si no, se explica el error.
+      if (resumen.value?.periodo !== pedido) resumenEstado.value = 'error'
+    }
+  }
+
+  onMounted(() => cargarResumen())
+  onBeforeUnmount(() => ctrlResumen?.abort())
+  watch(periodo, () => cargarResumen(true))
+  // El tablero se actualiza cada 30 s: la serie también.
+  watch(() => t.actualizado.value, () => cargarResumen())
+
+  const fmtHora = new Intl.DateTimeFormat('es-MX', { hour: '2-digit', minute: '2-digit', hour12: false })
+  const fmtSemana = new Intl.DateTimeFormat('es-MX', { weekday: 'short', hour: '2-digit', hour12: false })
+  const fmtMes = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short' })
+
+  /** Solo intervalos con mediciones: un hueco sin datos no se dibuja como cero. */
   const serieActual = computed(() => {
-    void t.muestras.value
-    return t.serie(ventanas[periodo.value], 12)
+    const r = resumen.value
+    if (!r || r.periodo !== periodo.value) return { values: [] as number[], labels: [] as string[] }
+    const values: number[] = []
+    const labels: string[] = []
+    for (const [i, p] of r.serie.entries()) {
+      if (p.valor === null) continue
+      values.push(p.valor)
+      const d = new Date(p.t)
+      if (i === r.serie.length - 1) labels.push(r.periodo === 'mes' ? 'Hoy' : 'Ahora')
+      else if (r.periodo === 'dia') labels.push(fmtHora.format(d))
+      else if (r.periodo === 'semana') labels.push(`${fmtSemana.format(d)} h`)
+      else labels.push(fmtMes.format(d))
+    }
+    return { values, labels }
   })
   const disp24 = computed(() => {
     void t.muestras.value
