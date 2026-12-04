@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/netip"
@@ -27,6 +28,8 @@ type Result struct {
 	OK      bool   `json:"ok"`
 	Code    string `json:"code"`
 	Message string `json:"message"`
+	// Metrics solo se llena en Observe, para equipos RESTCONF disponibles.
+	Metrics *Metrics `json:"-"`
 }
 
 type Prober struct {
@@ -42,7 +45,19 @@ func NewProber(policy *Policy, cipher *devices.CredentialCipher, timeout time.Du
 	return &Prober{policy: policy, cipher: cipher, timeout: timeout, slots: make(chan struct{}, 4), active: make(map[int64]bool)}
 }
 
+// Test es la prueba de conectividad: solo confirma la disponibilidad.
 func (p *Prober) Test(ctx context.Context, target devices.ProbeTarget) Result {
+	return p.run(ctx, target, false)
+}
+
+// Observe es la sonda del colector: además mide CPU, memoria e interfaces de
+// los equipos RESTCONF que responden.
+func (p *Prober) Observe(ctx context.Context, target devices.ProbeTarget) Result {
+	return p.run(ctx, target, true)
+}
+
+func (p *Prober) run(ctx context.Context, target devices.ProbeTarget, withMetrics bool) Result {
+	parent := ctx
 	method := target.Method
 	result := Result{Method: method}
 	set := func(code, message string) Result {
@@ -100,7 +115,8 @@ func (p *Prober) Test(ctx context.Context, target devices.ProbeTarget) Result {
 				return set("credentials_required", "vuelve a configurar las credenciales RESTCONF")
 			}
 		}
-		status, probeErr := testRESTCONF(ctx, target.Host, ip, settings.Port, settings.Username, password, nil, (&net.Dialer{}).DialContext)
+		session := newRESTCONFSession(target.Host, ip, settings.Port, settings.Username, password, nil, (&net.Dialer{}).DialContext)
+		status, _, probeErr := session.get(ctx, "/restconf", 0)
 		switch {
 		case probeErr != nil:
 			err = probeErr
@@ -108,6 +124,10 @@ func (p *Prober) Test(ctx context.Context, target devices.ProbeTarget) Result {
 			return set("authentication", "el dispositivo rechazó la autenticación RESTCONF")
 		case status < 200 || status >= 300:
 			return set("restconf", "el servicio no confirmó la raíz RESTCONF")
+		}
+		if probeErr == nil && withMetrics {
+			// Cada modelo tiene su propio plazo: la disponibilidad ya se confirmó.
+			result.Metrics = session.metrics(parent, p.timeout)
 		}
 	} else {
 		err = ping(ctx, ip)
@@ -135,7 +155,16 @@ func (e handshakeError) Unwrap() error { return e.error }
 
 type dialContext func(context.Context, string, string) (net.Conn, error)
 
-func testRESTCONF(ctx context.Context, host string, ip netip.Addr, port int, username, password string, tlsConfig *tls.Config, dial dialContext) (int, error) {
+// restconfSession hace peticiones GET a un equipo con TLS verificado, contra la
+// IP ya validada por la política de destinos.
+type restconfSession struct {
+	client             *http.Client
+	host               string
+	port               int
+	username, password string
+}
+
+func newRESTCONFSession(host string, ip netip.Addr, port int, username, password string, tlsConfig *tls.Config, dial dialContext) *restconfSession {
 	if tlsConfig == nil {
 		tlsConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 	} else {
@@ -160,23 +189,64 @@ func testRESTCONF(ctx context.Context, host string, ip netip.Addr, port int, use
 			return secure, nil
 		},
 	}
-	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	endpoint := url.URL{Scheme: "https", Host: net.JoinHostPort(host, portText), Path: "/restconf"}
+	return &restconfSession{client: client, host: host, port: port, username: username, password: password}
+}
+
+var errBodyTooLarge = errors.New("respuesta RESTCONF demasiado grande")
+
+// get devuelve el estado HTTP y, si limit > 0, hasta limit bytes del cuerpo.
+func (s *restconfSession) get(ctx context.Context, path string, limit int64) (int, []byte, error) {
+	endpoint := url.URL{Scheme: "https", Host: net.JoinHostPort(s.host, strconv.Itoa(s.port)), Path: path}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), nil)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	req.Header.Set("Accept", "application/yang-data+json")
-	if username != "" {
-		req.SetBasicAuth(username, password)
+	if s.username != "" {
+		req.SetBasicAuth(s.username, s.password)
 	}
-	resp, err := client.Do(req)
+	resp, err := s.client.Do(req)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	defer resp.Body.Close()
-	return resp.StatusCode, nil
+	if limit <= 0 {
+		return resp.StatusCode, nil, nil
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil {
+		return resp.StatusCode, nil, err
+	}
+	if int64(len(body)) > limit {
+		return resp.StatusCode, nil, errBodyTooLarge
+	}
+	return resp.StatusCode, body, nil
+}
+
+// metrics consulta cada modelo por separado. Un modelo que falla (HTTP no 2xx,
+// tiempo agotado, cuerpo excesivo o formato inválido) deja solo su campo en nil.
+func (s *restconfSession) metrics(ctx context.Context, timeout time.Duration) *Metrics {
+	fetch := func(path string) []byte {
+		ctx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		status, body, err := s.get(ctx, path, maxMetricsBody)
+		if err != nil || status < 200 || status >= 300 {
+			return nil
+		}
+		return body
+	}
+	metrics := &Metrics{}
+	if body := fetch(restconfCPUPath); body != nil {
+		metrics.CPU = parseCPU(body)
+	}
+	if body := fetch(restconfMemoryPath); body != nil {
+		metrics.Memory = parseMemory(body)
+	}
+	if body := fetch(restconfInterfacesPath); body != nil {
+		metrics.Interfaces = parseInterfaces(body)
+	}
+	return metrics
 }
 
 func ping(ctx context.Context, ip netip.Addr) error {

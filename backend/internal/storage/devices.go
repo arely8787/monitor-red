@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"monitor-red/backend/internal/devices"
@@ -27,7 +28,11 @@ var deviceColumns = fmt.Sprintf(`id, nombre, ip, tipo, ubicacion, descripcion, e
   fabricante, modelo, updated_at,
   restconf_port, restconf_usuario, restconf_insecure_tls,
   CASE WHEN octet_length(restconf_password_ciphertext) >= %d
-       THEN substring(restconf_password_ciphertext FOR %d) END`, devices.CredentialMinimumSize, devices.CredentialHeaderSize)
+       THEN substring(restconf_password_ciphertext FOR %d) END,
+  (SELECT ms.cpu_percent FROM metric_samples ms WHERE ms.device_id = devices.id
+   ORDER BY ms.sampled_at DESC, ms.id DESC LIMIT 1),
+  (SELECT ms.memory_percent FROM metric_samples ms WHERE ms.device_id = devices.id
+   ORDER BY ms.sampled_at DESC, ms.id DESC LIMIT 1)`, devices.CredentialMinimumSize, devices.CredentialHeaderSize)
 
 func (s *DeviceStore) List(ctx context.Context) ([]devices.Device, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+deviceColumns+` FROM devices ORDER BY id`)
@@ -165,8 +170,10 @@ func scanDevice(row rowScanner) (devices.Device, error) {
 	var updatedAt time.Time
 	var settings devices.RESTCONF
 	var header []byte
+	var cpu *float64
 	err := row.Scan(&item.ID, &item.Nombre, &item.IP, &item.Tipo, &item.Ubicacion, &item.Descripcion, &item.Estado,
-		&item.Metodo, &item.Fabricante, &item.Modelo, &updatedAt, &settings.Port, &settings.Username, &settings.InsecureTLS, &header)
+		&item.Metodo, &item.Fabricante, &item.Modelo, &updatedAt, &settings.Port, &settings.Username, &settings.InsecureTLS, &header,
+		&cpu, &item.Memoria)
 	if err != nil {
 		return devices.Device{}, err
 	}
@@ -175,8 +182,11 @@ func scanDevice(row rowScanner) (devices.Device, error) {
 		item.RESTCONF = &settings
 	}
 	item.UltimoPing = devices.Timestamp(updatedAt)
-	// No hay monitoreo real en esta fase; el contrato de la UI exige estas métricas.
-	item.CPU, item.Memoria, item.Uptime = 0, 0, 0
+	if cpu != nil {
+		value := int(math.Round(*cpu))
+		item.CPU = &value
+	}
+	// Ningún modelo consultado da el uptime: queda en null (nil).
 	return item, nil
 }
 

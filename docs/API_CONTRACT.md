@@ -21,6 +21,10 @@ español, también en los errores genéricos: por ejemplo, 401 sin sesión respo
 inválidas, 404 para IDs inexistentes, 409 para IP o hostname duplicado y
 500 para errores inesperados.
 
+Todas las fechas que devuelve la API están en ISO 8601 UTC con sufijo `Z`
+(por ejemplo `2026-12-04T01:00:00Z`), sin importar la zona horaria del
+servidor ni del proceso. Pueden llevar fracciones de segundo.
+
 ## Autenticación y usuarios implementados
 
 | Método y ruta | Acceso | Entrada y resultado |
@@ -86,7 +90,7 @@ X-CSRF-Protection: 1
 
 ## Dispositivos
 
-La escritura de dispositivos acepta `nombre`, `ip`, `tipo`, `ubicacion`, `metodo`, `descripcion`, `fabricante` y `modelo`. `tipo` admite `router|switch|servidor` y `metodo` admite `ping|snmp|restconf`. Se acepta `comunidadSnmp` por compatibilidad y se descarta. La respuesta devuelve `id`, `nombre`, `ip`, `tipo`, `ubicacion`, `descripcion`, `estado`, `cpu`, `memoria`, `uptime`, `metodo`, `fabricante`, `modelo` y `ultimoPing`. `descripcion` se devuelve en la lista, el detalle, el alta y la edición; es `""` si está vacía. `fabricante` y `modelo` también se devuelven como `""` cuando están vacíos; la presentación (por ejemplo, un guion) le toca al cliente. Como `PUT` reemplaza el registro completo, el cliente debe reenviar `descripcion` para conservarla; si la omite, queda vacía. Hoy las métricas se devuelven como cero y `ultimoPing` contiene la fecha de edición. Pulso debe tratarlos como valores provisionales hasta que haya sondeo real.
+La escritura de dispositivos acepta `nombre`, `ip`, `tipo`, `ubicacion`, `metodo`, `descripcion`, `fabricante` y `modelo`. `tipo` admite `router|switch|servidor` y `metodo` admite `ping|snmp|restconf`. Se acepta `comunidadSnmp` por compatibilidad y se descarta. La respuesta devuelve `id`, `nombre`, `ip`, `tipo`, `ubicacion`, `descripcion`, `estado`, `cpu`, `memoria`, `uptime`, `metodo`, `fabricante`, `modelo` y `ultimoPing`. `descripcion` se devuelve en la lista, el detalle, el alta y la edición; es `""` si está vacía. `fabricante` y `modelo` también se devuelven como `""` cuando están vacíos; la presentación (por ejemplo, un guion) le toca al cliente. Como `PUT` reemplaza el registro completo, el cliente debe reenviar `descripcion` para conservarla; si la omite, queda vacía. `cpu` y `memoria` son los de la última muestra del equipo, o `null` si no se midieron (ver "CPU, memoria e interfaces implementados"). `uptime` es `null` mientras no se mida (ningún modelo consultado lo da), nunca `0`. `ultimoPing` contiene la fecha de edición y sigue siendo provisional.
 
 ### Configuración RESTCONF
 
@@ -197,8 +201,9 @@ método consultado. Esto describe la sonda desde el colector. Los errores de
 TLS, autenticación, configuración, permisos o política registran
 `available=null` y `warning`. Un resultado ocupado o cancelado no se
 almacena. Las muestras anteriores pueden tener `diagnosticCode=null`.
-Estos endpoints solo devuelven disponibilidad. El colector deja CPU y RAM
-en NULL y conserva el valor vacío del campo de interfaces.
+Para equipos RESTCONF, las muestras incluyen además `cpu`, `memoria` e
+`interfaces` (ver "CPU, memoria e interfaces implementados"); en los demás
+casos esos campos son `null`.
 
 La hora de observación real es `sampledAt`. Usa ese campo para mostrar la
 antigüedad del resultado. El campo `ultimoPing` del CRUD sigue siendo
@@ -340,6 +345,88 @@ resolverse una alerta, su ticket conserva estado, asignación y comentarios.
 Si se elimina la alerta desde mantenimiento de base de datos, el vínculo
 queda en `null` y se conserva el ticket.
 
+## CPU, memoria e interfaces implementados
+
+Las muestras de `/api/dispositivos/:id/estado` (`latest`),
+`/metricas/ultima` y `/metricas` incluyen tres campos de métricas. Si no se
+midieron, valen `null`, nunca `0`. Ejemplo con valores reales del CSR1000v del
+laboratorio (se omiten GigabitEthernet2 a 4):
+
+```json
+{
+  "id": 31,
+  "deviceId": 1,
+  "sampledAt": "2026-12-04T01:00:00Z",
+  "available": true,
+  "diagnosticCode": "ok",
+  "cpu": 1,
+  "memoria": {
+    "porcentaje": 28.3,
+    "totalBytes": 1249870192,
+    "usadaBytes": 353726496,
+    "pools": [
+      {"nombre": "Processor", "totalBytes": 1249870192, "usadaBytes": 353726496, "libreBytes": 896143696},
+      {"nombre": "lsmpi_io", "totalBytes": 3149400, "usadaBytes": 3148576, "libreBytes": 824}
+    ]
+  },
+  "interfaces": [
+    {
+      "nombre": "GigabitEthernet1",
+      "tipo": "ethernetCsmacd",
+      "estadoAdmin": "up",
+      "estadoOper": "up",
+      "velocidadBps": 1024000000,
+      "mac": "0c:0b:57:10:00:00",
+      "bytesEntrada": 33547,
+      "bytesSalida": 1903,
+      "erroresEntrada": 0,
+      "erroresSalida": 0,
+      "descartesEntrada": 0,
+      "descartesSalida": 0,
+      "contadoresDesde": "2026-12-04T00:19:23.000781Z"
+    }
+  ]
+}
+```
+
+| Campo | Modelo YANG de IOS-XE 16.8 (ruta RESTCONF) | Cálculo |
+|---|---|---|
+| `cpu` | `Cisco-IOS-XE-process-cpu-oper:cpu-usage/cpu-utilization/one-minute` | Porcentaje entero del promedio de un minuto. Se pide solo esa hoja: el contenedor completo trae la lista de procesos (unos 184 KB en el CSR). |
+| `memoria` | `Cisco-IOS-XE-memory-oper:memory-statistics/memory-statistic` | La lista de pools se recorre completa: `pools` trae cada entrada (`name`, `total-memory`, `used-memory`, `free-memory`) como detalle. `porcentaje`, `totalBytes` y `usadaBytes` salen **solo del pool `Processor`**: `porcentaje` = `used-memory / total-memory × 100`, redondeado a 2 decimales. Los demás pools (por ejemplo `lsmpi_io`, que en el CSR está casi lleno) no entran en el porcentaje. Si no viene el pool `Processor`, o algún pool trae valores inválidos, `memoria` es `null`. |
+| `interfaces` | `ietf-interfaces:interfaces-state/interface` | Solo interfaces físicas, ordenadas por nombre: `name`, `type` sin prefijo, `admin-status`, `oper-status`, `speed`, `phys-address` y los contadores `in-octets`, `out-octets`, `in-errors`, `out-errors`, `in-discards`, `out-discards` y `discontinuity-time`. Se excluyen los tipos `other` (como `Control Plane`), `softwareLoopback`, `tunnel`, `propVirtual`, `l2vlan`, `l3ipvlan` e `ieee8023adLag`. |
+
+Reglas:
+
+- Solo se miden los equipos con `metodo=restconf` del colector periódico, con
+  la misma política de destinos (`MONITOR_ALLOWED_CIDRS`), las mismas
+  credenciales cifradas y el mismo TLS verificado que la prueba de
+  conectividad. Para `ping` y `snmp`, `cpu`, `memoria` e `interfaces` son
+  `null`. La prueba manual de conectividad no mide métricas.
+- Las métricas se piden solo si la raíz RESTCONF respondió. Cada modelo se
+  consulta por separado y con su propio plazo de `MONITOR_TIMEOUT`. Si uno
+  falla (HTTP no 2xx, tiempo agotado, respuesta mayor a 1 MiB o formato
+  inválido), solo ese campo queda en `null`. La disponibilidad no cambia por
+  un fallo de métricas.
+- RESTCONF manda los enteros de 64 bits como texto (RFC 7951); se convierten a
+  número. Dentro de una interfaz, un valor faltante o inválido deja `null` en
+  ese campo, no `0`.
+- Los contadores de interfaces son acumulados, tal como los da el equipo. El
+  backend no calcula tasas; las calcula el frontend con dos muestras.
+  `contadoresDesde` indica desde cuándo cuentan: si cambia entre dos
+  muestras, los contadores se reiniciaron.
+- `interfaces` es `[]` si se midió y no hay interfaces físicas, y `null` si no
+  se midió o el equipo reporta más de 256 interfaces físicas.
+- Almacenamiento: `cpu` en `cpu_percent`, `memoria.porcentaje` en
+  `memory_percent`, el objeto `memoria` completo en `memory_detail` (JSONB,
+  migración `00011`) e `interfaces` en `interfaces` (JSONB). Las muestras
+  anteriores devuelven `null` en los tres campos.
+- La lista, el detalle, el alta y la edición de dispositivos devuelven `cpu`
+  (entero) y `memoria` (el `porcentaje`, número) de la **última muestra**
+  del equipo, o `null` si esa muestra no los midió o no hay muestras.
+- Para confiar en una CA privada de los equipos, el backend lee
+  `RESTCONF_CA_FILE` (ver README). Sin una CA de confianza la conexión se
+  rechaza con el diagnóstico `tls`.
+
 ## Dashboard implementado
 
 | Método y ruta | Acceso | Entrada y resultado |
@@ -402,6 +489,128 @@ base. La migración `00010` agrega un índice sobre
 `metric_samples(sampled_at)` para que la consulta de un mes no recorra toda
 la tabla.
 
+## Topología implementada
+
+Los enlaces los captura un admin: no se descubren por CDP ni LLDP. Cada enlace
+une dos extremos. Un extremo es un dispositivo del inventario más una
+interfaz, o un **extremo externo**: un nombre libre para un equipo fuera del
+inventario (por ejemplo el host Linux del laboratorio). Al menos un extremo
+debe ser un dispositivo. El estado sale de las interfaces que ya mide el
+colector ("CPU, memoria e interfaces implementados"); si no hay medición
+vigente, es `desconocido`, nunca supuesto.
+
+| Método y ruta | Acceso | Entrada y resultado |
+|---|---|---|
+| GET `/api/topologia` | Admin y lector | 200 con `{nodos,enlaces}`. |
+| POST `/api/enlaces` | Solo admin, con `X-CSRF-Protection: 1` | JSON `{extremos,descripcion}`. 201 con el enlace, en el mismo formato que en `/api/topologia`. |
+| DELETE `/api/enlaces/:id` | Solo admin, con `X-CSRF-Protection: 1` | 204 sin cuerpo. 404 si no existe. |
+
+No hay edición: para cambiar un enlace, se borra y se vuelve a crear.
+
+Ejemplo real con el CSR1000v del laboratorio (Gi1 arriba y Gi2 apagada):
+
+```json
+{
+  "nodos": [
+    {"id": 1, "nombre": "R1", "tipo": "router", "ip": "192.168.122.187", "estado": "online"}
+  ],
+  "enlaces": [
+    {
+      "id": 1,
+      "descripcion": "Gi1 hacia el host del laboratorio",
+      "estado": "up",
+      "extremos": [
+        {"externo": false, "deviceId": 1, "nombre": null, "interfaz": "GigabitEthernet1", "estado": "up", "observadoEn": "2026-12-04T00:56:34.939223Z"},
+        {"externo": true, "deviceId": null, "nombre": "Host Linux (virbr0)", "interfaz": null, "estado": null, "observadoEn": null}
+      ],
+      "createdAt": "2026-12-04T00:56:46.402107Z"
+    },
+    {
+      "id": 2,
+      "descripcion": "",
+      "estado": "down",
+      "extremos": [
+        {"externo": true, "deviceId": null, "nombre": "Puerto sin cable", "interfaz": null, "estado": null, "observadoEn": null},
+        {"externo": false, "deviceId": 1, "nombre": null, "interfaz": "GigabitEthernet2", "estado": "down", "observadoEn": "2026-12-04T00:56:34.939223Z"}
+      ],
+      "createdAt": "2026-12-04T00:56:46.416663Z"
+    }
+  ]
+}
+```
+
+**Nodos:** todos los dispositivos del inventario, tengan o no enlaces,
+ordenados por `id`, con `id`, `nombre`, `tipo`, `ip` y `estado` (el estado
+persistido del dispositivo). Los extremos externos no son nodos.
+
+**Extremos:** todos tienen las mismas claves. En un extremo con dispositivo,
+`externo=false`, `nombre=null`, y `deviceId` e `interfaz` con valor. En un
+extremo externo, `externo=true`, `nombre` con valor, y `deviceId`,
+`interfaz`, `estado` y `observadoEn` en `null`.
+
+**Estado de un extremo con dispositivo**, tomado de la **última muestra** del
+dispositivo:
+
+| `estado` | Cuándo |
+|---|---|
+| `up` | La última muestra midió interfaces, no es vieja, y la interfaz con ese nombre exacto tiene `estadoOper="up"`. |
+| `down` | Igual, con `estadoOper="down"` o `"lowerLayerDown"`. |
+| `desconocido` | No hay muestras; la última muestra no midió interfaces (`interfaces=null`, por ejemplo un equipo `ping` o un fallo de RESTCONF); la muestra es **vieja**; la interfaz no aparece en la medición; o su `estadoOper` falta o es otro valor (`testing`, `unknown`, `dormant`, `notPresent`). |
+
+Una muestra es vieja si tiene más de **3 × `MONITOR_INTERVAL`** de
+antigüedad (con el valor por defecto, 3 minutos), por ejemplo si el monitoreo
+se apagó. `observadoEn` es el `sampledAt` de la muestra usada, también cuando
+es vieja; es `null` si no hay muestras o la última no midió interfaces.
+
+**Estado del enlace**, solo con los extremos con dispositivo (los externos no
+cuentan):
+- `down` si algún extremo medido está `down`;
+- `up` si todos los extremos con dispositivo están `up`;
+- `desconocido` en cualquier otro caso.
+
+**Alta (`POST /api/enlaces`):**
+
+```json
+{
+  "extremos": [
+    {"deviceId": 1, "interfaz": "GigabitEthernet1"},
+    {"nombre": "Host Linux (virbr0)"}
+  ],
+  "descripcion": "Gi1 hacia el host del laboratorio"
+}
+```
+
+- `extremos` debe traer exactamente dos elementos. Cada uno lleva
+  `deviceId` e `interfaz`, o solo `nombre` para un extremo externo; mezclar
+  las dos formas es inválido. Al menos uno debe tener `deviceId`.
+- `interfaz` y `nombre` se recortan y deben tener de 1 a 64 caracteres, sin
+  caracteres de control. `interfaz` se compara con el nombre medido tal cual,
+  distinguiendo mayúsculas (`GigabitEthernet1`).
+- Los dos extremos pueden ser del mismo dispositivo si usan interfaces
+  distintas. El mismo dispositivo con la misma interfaz dos veces es inválido.
+- `descripcion` es opcional, de hasta 255 caracteres sin caracteres de
+  control; vale `""` si se omite.
+- No se exige que la interfaz ya esté medida: mientras no se mida, su estado
+  es `desconocido`.
+- Errores: 400 si el cuerpo es inválido o un `deviceId` no existe (`el
+  dispositivo del extremo no existe`); 409 si la interfaz de un dispositivo
+  ya pertenece a otro enlace (`la interfaz ya pertenece a otro enlace`). Esta
+  regla solo aplica a extremos con dispositivo; un nombre externo puede
+  repetirse. 401 sin sesión, 403 para lector o sin CSRF, 415 si el cuerpo no
+  es JSON.
+
+**Orden y borrado:** `enlaces` va ordenado por `id` y cada enlace conserva sus
+extremos en el orden en que se capturaron. Al eliminar un dispositivo se
+eliminan sus enlaces.
+
+**Almacenamiento:** la migración `00012` crea la tabla `links` con los dos
+extremos (`device_*_id` e `interface_*`, o `external_*`), `descripcion` y
+`created_at`. Las llaves foráneas a `devices` usan `ON DELETE CASCADE`. Los
+`CHECK` de la tabla rechazan extremos mezclados, enlaces sin dispositivo, el
+mismo extremo dos veces y textos fuera de rango. Que una interfaz esté en un
+solo enlace, como extremo A o B, lo garantizan índices únicos por columna más
+una validación en el alta, dentro de una transacción con bloqueo.
+
 ## Convenciones propuestas
 
 - Mantener JSON y el campo de error `message`. Devolver 401 sin sesión, 403 cuando el rol carezca de permiso y 404 para un recurso inexistente o fuera del alcance del usuario.
@@ -416,7 +625,6 @@ implementar cada módulo.
 
 | Método y ruta | Permiso propuesto | Entrada y resultado |
 |---|---|---|
-| GET `/api/topologia` | Admin y lector | `{nodos,enlaces}`. Nodos por ID de dispositivo. Enlaces con IDs de extremos, interfaces y estado observado. |
 | GET `/api/notificaciones` | Admin y lector | Bandeja del usuario autenticado. Filtro de lectura. |
 | PATCH `/api/notificaciones/:id` | Admin y lector, solo propias | `{leida:true}`. 200 con el registro actualizado. |
 | POST `/api/notificaciones/leer-todas` | Admin y lector, solo propias | Marca la bandeja propia como leída. 204. |

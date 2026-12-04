@@ -108,7 +108,7 @@ func run(command string) error {
 	deviceStore := storage.NewDeviceStore(pool, cipher, cfg.MonitorAlertFailureThreshold)
 	prober := monitoring.NewProber(policy, cipher, cfg.MonitorTimeout)
 	connectivity := api.NewConnectivity(deviceStore, prober)
-	app := api.New(deviceStore, cfg.AllowedOrigins, ping, authentication, connectivity, deviceStore, storage.NewAlertStore(pool), storage.NewTicketStore(pool), storage.NewDashboardStore(pool))
+	app := api.New(deviceStore, cfg.AllowedOrigins, ping, authentication, connectivity, deviceStore, storage.NewAlertStore(pool), storage.NewTicketStore(pool), storage.NewDashboardStore(pool), storage.NewTopologyStore(pool), cfg.MonitorInterval)
 	stop, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stopSignals()
 	if cfg.MonitorEnabled {

@@ -5,7 +5,10 @@ import (
 	"database/sql"
 	"embed"
 	"fmt"
+	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -15,7 +18,15 @@ import (
 var migrations embed.FS
 
 func Connect(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
-	pool, err := pgxpool.New(ctx, databaseURL)
+	config, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		return nil, err
+	}
+	config.AfterConnect = func(_ context.Context, conn *pgx.Conn) error {
+		scanTimestamptzAsUTC(conn.TypeMap())
+		return nil
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		return nil, err
 	}
@@ -41,4 +52,15 @@ func Migrate(ctx context.Context, databaseURL string) error {
 		return err
 	}
 	return nil
+}
+
+// scanTimestamptzAsUTC hace que toda fecha TIMESTAMPTZ leída de PostgreSQL
+// llegue en UTC. Sin esto pgx usa la zona del proceso y la API respondería,
+// por ejemplo, "-06:00" en lugar de "Z" fuera de un contenedor en UTC.
+func scanTimestamptzAsUTC(typeMap *pgtype.Map) {
+	typeMap.RegisterType(&pgtype.Type{
+		Name:  "timestamptz",
+		OID:   pgtype.TimestamptzOID,
+		Codec: &pgtype.TimestamptzCodec{ScanLocation: time.UTC},
+	})
 }

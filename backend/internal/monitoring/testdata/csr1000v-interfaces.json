@@ -1,0 +1,136 @@
+{
+  "ietf-interfaces:interfaces-state": {
+    "interface": [
+      {
+        "name": "GigabitEthernet1",
+        "type": "iana-if-type:ethernetCsmacd",
+        "admin-status": "up",
+        "oper-status": "up",
+        "last-change": "2026-12-04T00:21:42.000005+00:00",
+        "if-index": 1,
+        "phys-address": "0c:0b:57:10:00:00",
+        "speed": "1024000000",
+        "statistics": {
+          "discontinuity-time": "2026-12-04T00:19:23.000781+00:00",
+          "in-octets": "33547",
+          "in-unicast-pkts": "543",
+          "in-broadcast-pkts": "0",
+          "in-multicast-pkts": "0",
+          "in-discards": 0,
+          "in-errors": 0,
+          "in-unknown-protos": 0,
+          "out-octets": "1903",
+          "out-unicast-pkts": "26",
+          "out-broadcast-pkts": "0",
+          "out-multicast-pkts": "0",
+          "out-discards": 0,
+          "out-errors": 0
+        }
+      },
+      {
+        "name": "GigabitEthernet2",
+        "type": "iana-if-type:ethernetCsmacd",
+        "admin-status": "down",
+        "oper-status": "down",
+        "last-change": "2026-12-04T00:21:33.000393+00:00",
+        "if-index": 2,
+        "phys-address": "0c:0b:57:10:00:01",
+        "speed": "1024000000",
+        "statistics": {
+          "discontinuity-time": "2026-12-04T00:19:23.000774+00:00",
+          "in-octets": "0",
+          "in-unicast-pkts": "0",
+          "in-broadcast-pkts": "0",
+          "in-multicast-pkts": "0",
+          "in-discards": 0,
+          "in-errors": 0,
+          "in-unknown-protos": 0,
+          "out-octets": "0",
+          "out-unicast-pkts": "0",
+          "out-broadcast-pkts": "0",
+          "out-multicast-pkts": "0",
+          "out-discards": 0,
+          "out-errors": 0
+        }
+      },
+      {
+        "name": "GigabitEthernet3",
+        "type": "iana-if-type:ethernetCsmacd",
+        "admin-status": "down",
+        "oper-status": "down",
+        "last-change": "2026-12-04T00:21:33.000413+00:00",
+        "if-index": 3,
+        "phys-address": "0c:0b:57:10:00:02",
+        "speed": "1024000000",
+        "statistics": {
+          "discontinuity-time": "2026-12-04T00:19:23.000773+00:00",
+          "in-octets": "0",
+          "in-unicast-pkts": "0",
+          "in-broadcast-pkts": "0",
+          "in-multicast-pkts": "0",
+          "in-discards": 0,
+          "in-errors": 0,
+          "in-unknown-protos": 0,
+          "out-octets": "0",
+          "out-unicast-pkts": "0",
+          "out-broadcast-pkts": "0",
+          "out-multicast-pkts": "0",
+          "out-discards": 0,
+          "out-errors": 0
+        }
+      },
+      {
+        "name": "GigabitEthernet4",
+        "type": "iana-if-type:ethernetCsmacd",
+        "admin-status": "down",
+        "oper-status": "down",
+        "last-change": "2026-12-04T00:21:33.000432+00:00",
+        "if-index": 4,
+        "phys-address": "0c:0b:57:10:00:03",
+        "speed": "1024000000",
+        "statistics": {
+          "discontinuity-time": "2026-12-04T00:19:23.000773+00:00",
+          "in-octets": "0",
+          "in-unicast-pkts": "0",
+          "in-broadcast-pkts": "0",
+          "in-multicast-pkts": "0",
+          "in-discards": 0,
+          "in-errors": 0,
+          "in-unknown-protos": 0,
+          "out-octets": "0",
+          "out-unicast-pkts": "0",
+          "out-broadcast-pkts": "0",
+          "out-multicast-pkts": "0",
+          "out-discards": 0,
+          "out-errors": 0
+        }
+      },
+      {
+        "name": "Control Plane",
+        "type": "iana-if-type:other",
+        "admin-status": "up",
+        "oper-status": "up",
+        "last-change": "2026-12-04T00:21:31.000497+00:00",
+        "if-index": 0,
+        "phys-address": "00:00:00:00:00:00",
+        "speed": "1650065408",
+        "statistics": {
+          "discontinuity-time": "2026-12-04T00:19:23.000773+00:00",
+          "in-octets": "0",
+          "in-unicast-pkts": "0",
+          "in-broadcast-pkts": "0",
+          "in-multicast-pkts": "0",
+          "in-discards": 0,
+          "in-errors": 0,
+          "in-unknown-protos": 0,
+          "out-octets": "0",
+          "out-unicast-pkts": "0",
+          "out-broadcast-pkts": "0",
+          "out-multicast-pkts": "0",
+          "out-discards": 0,
+          "out-errors": 0
+        }
+      }
+    ]
+  }
+}

@@ -29,7 +29,7 @@ func (f *availabilityFixture) RecordAvailability(_ context.Context, _ devices.Pr
 
 type probeFunc func(context.Context, devices.ProbeTarget) Result
 
-func (p probeFunc) Test(ctx context.Context, target devices.ProbeTarget) Result {
+func (p probeFunc) Observe(ctx context.Context, target devices.ProbeTarget) Result {
 	return p(ctx, target)
 }
 
@@ -97,5 +97,23 @@ func TestCollectorConcurrencyAndShutdown(t *testing.T) {
 	}
 	if len(f.samples) != 0 || len(started) != 0 {
 		t.Fatal("collector wrote a canceled observation or started another probe")
+	}
+}
+
+func TestCollectorStoresMetrics(t *testing.T) {
+	cpu := 7
+	metrics := &Metrics{CPU: &cpu, Memory: &Memory{Percent: 28.3}, Interfaces: []Interface{{Name: "GigabitEthernet1"}}}
+	f := &availabilityFixture{}
+	prober := probeFunc(func(context.Context, devices.ProbeTarget) Result { return Result{Code: "ok", Metrics: metrics} })
+	NewAvailabilityCollector(f, prober, []int64{1}, time.Second, 1).cycle(t.Context())
+	s := f.samples[0]
+	if s.CPU == nil || *s.CPU != 7 || s.Memory == nil || s.Memory.Percent != 28.3 || len(s.Interfaces) != 1 {
+		t.Fatalf("la muestra debe llevar las métricas: %+v", s)
+	}
+
+	f = &availabilityFixture{}
+	NewAvailabilityCollector(f, probeFunc(func(context.Context, devices.ProbeTarget) Result { return Result{Code: "timeout"} }), []int64{1}, time.Second, 1).cycle(t.Context())
+	if s := f.samples[0]; s.CPU != nil || s.Memory != nil || s.Interfaces != nil {
+		t.Fatalf("sin métricas los campos quedan null: %+v", s)
 	}
 }

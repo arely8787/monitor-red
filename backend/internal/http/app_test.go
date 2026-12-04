@@ -269,3 +269,30 @@ func TestDeviceEmptyVendorAndModelAreEmptyStrings(t *testing.T) {
 		}
 	}
 }
+
+func TestDeviceMetricsAreNullWhenUnmeasured(t *testing.T) {
+	repository := newMemoryRepository()
+	created, _ := repository.Create(context.Background(), devices.Input{Nombre: "uno", IP: "10.0.0.9", Tipo: "router", Metodo: "ping"})
+	cpu, memory := 12, 28.3
+	measured := created
+	measured.ID, measured.IP, measured.CPU, measured.Memoria = 2, "10.0.0.10", &cpu, &memory
+	repository.items[2] = measured
+	app := testDevices(repository)
+	for id, want := range map[string][2]string{"1": {"null", "null"}, "2": {"12", "28.3"}} {
+		response, err := app.Test(httptest.NewRequest("GET", "/api/dispositivos/"+id, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body map[string]json.RawMessage
+		if err := json.NewDecoder(response.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		if string(body["cpu"]) != want[0] || string(body["memoria"]) != want[1] {
+			t.Errorf("dispositivo %s: cpu = %s, memoria = %s", id, body["cpu"], body["memoria"])
+		}
+		if uptime, exists := body["uptime"]; !exists || string(uptime) != "null" {
+			t.Errorf("dispositivo %s: uptime = %s, se esperaba null", id, uptime)
+		}
+	}
+}

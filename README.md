@@ -132,10 +132,27 @@ es `5s`. La sonda evita redirecciones y proxies, verifica todas las respuestas
 DNS y conecta a una IP validada. Bloquea metadatos de nube, direcciones del
 propio backend y los hosts configurados de PostgreSQL y Redis. Aplica también
 restricciones de egreso en la red de producción y mantén los servicios
-sensibles fuera de las subredes de gestión. En redes con CA privada, instala
-la CA de gestión en el almacén de confianza del contenedor.
+sensibles fuera de las subredes de gestión.
 
-El colector de disponibilidad reutiliza las sondas Ping y RESTCONF. Para
+Para equipos RESTCONF con certificados de una CA privada (como la del
+laboratorio GNS3, ver `docs/PRUEBAS_GNS3.md`), define en `backend/.env`
+`RESTCONF_CA_FILE` con la ruta absoluta, en el host, al certificado PEM de esa
+CA. Compose lo monta de solo lectura en `/etc/pulso/restconf-ca` y el backend
+lo suma a las CA del sistema mediante `SSL_CERT_DIR`, sin reemplazarlas. La
+verificación TLS sigue siendo obligatoria; no hay modo inseguro. Monta solo el
+certificado de la CA, nunca su llave privada, y guárdalo fuera del repositorio.
+Sin la variable se monta `/dev/null` y solo cuentan las CA del sistema.
+
+En hosts con SELinux activo, como AlmaLinux, el volumen de la CA necesita la
+opción `:Z` para que el contenedor pueda leerlo. En `docker-compose.yml`,
+cambia `:ro` por `:ro,Z` en el montaje de `restconf-ca.crt` (EndeavourOS no
+usa SELinux y no la necesita).
+
+El colector de disponibilidad reutiliza las sondas Ping y RESTCONF. En los
+equipos RESTCONF disponibles mide además CPU (`one-minute`), memoria (pool
+`Processor`) e interfaces físicas con los modelos operativos de IOS-XE; ver
+`docs/API_CONTRACT.md`. Cada modelo se consulta con su propio plazo de
+`MONITOR_TIMEOUT`. Para
 activarlo, aplica antes la migración 00007 en una base autorizada y configura
 `MONITOR_ENABLED=true`, `MONITOR_DEVICE_IDS` con IDs positivos separados por
 comas y `MONITOR_ALLOWED_CIDRS` con las redes de gestión correspondientes.

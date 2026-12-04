@@ -1,0 +1,22 @@
+{
+  "Cisco-IOS-XE-memory-oper:memory-statistics": {
+    "memory-statistic": [
+      {
+        "name": "Processor",
+        "total-memory": "1249870192",
+        "used-memory": "353726496",
+        "free-memory": "896143696",
+        "lowest-usage": "895010296",
+        "highest-usage": "631266852"
+      },
+      {
+        "name": "lsmpi_io",
+        "total-memory": "3149400",
+        "used-memory": "3148576",
+        "free-memory": "824",
+        "lowest-usage": "824",
+        "highest-usage": "412"
+      }
+    ]
+  }
+}

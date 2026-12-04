@@ -2,7 +2,9 @@ package storage
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"math"
 	"time"
 
 	"monitor-red/backend/internal/devices"
@@ -32,9 +34,16 @@ func (s *DeviceStore) RecordAvailability(ctx context.Context, target devices.Pro
 
 	var sampleID int64
 	var sampledAt time.Time
-	err = tx.QueryRow(ctx, `INSERT INTO metric_samples(device_id,sampled_at,available,diagnostic_code)
-		VALUES ($1,$2,$3,$4) RETURNING id,sampled_at`,
-		target.DeviceID, sample.SampledAt, sample.Available, sample.DiagnosticCode).Scan(&sampleID, &sampledAt)
+	cpu, memoryPercent, memoryDetail, interfaces, err := sampleMetricsParams(sample)
+	if err != nil {
+		return err
+	}
+	// interfaces conserva '{}' (su valor por defecto) cuando no se midieron.
+	err = tx.QueryRow(ctx, `INSERT INTO metric_samples(device_id,sampled_at,available,diagnostic_code,
+		cpu_percent,memory_percent,memory_detail,interfaces)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,COALESCE($8::jsonb,'{}'::jsonb)) RETURNING id,sampled_at`,
+		target.DeviceID, sample.SampledAt, sample.Available, sample.DiagnosticCode,
+		cpu, memoryPercent, memoryDetail, interfaces).Scan(&sampleID, &sampledAt)
 	if err != nil {
 		return err
 	}
@@ -56,14 +65,16 @@ func (s *DeviceStore) CurrentAvailability(ctx context.Context, id int64) (monito
 	var sampleID *int64
 	var sample monitoring.AvailabilitySample
 	var sampledAt *time.Time
+	var metrics sampleMetricsRow
 	err := s.pool.QueryRow(ctx, `
-SELECT d.id,d.estado,m.id,m.sampled_at,m.available,m.diagnostic_code
+SELECT d.id,d.estado,m.id,m.sampled_at,m.available,m.diagnostic_code,`+sampleMetricsColumns+`
 FROM devices d
 LEFT JOIN LATERAL (
-  SELECT id,sampled_at,available,diagnostic_code FROM metric_samples
+  SELECT * FROM metric_samples
   WHERE device_id=d.id ORDER BY sampled_at DESC,id DESC LIMIT 1
 ) m ON true
-WHERE d.id=$1`, id).Scan(&current.DeviceID, &current.State, &sampleID, &sampledAt, &sample.Available, &sample.DiagnosticCode)
+WHERE d.id=$1`, id).Scan(&current.DeviceID, &current.State, &sampleID, &sampledAt, &sample.Available, &sample.DiagnosticCode,
+		&metrics.cpu, &metrics.memory, &metrics.interfaces)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return current, devices.ErrNotFound
 	}
@@ -74,6 +85,9 @@ WHERE d.id=$1`, id).Scan(&current.DeviceID, &current.State, &sampleID, &sampledA
 		sample.ID = *sampleID
 		sample.DeviceID = current.DeviceID
 		sample.SampledAt = *sampledAt
+		if err := metrics.apply(&sample); err != nil {
+			return current, err
+		}
 		current.Latest = &sample
 	}
 	return current, nil
@@ -81,10 +95,10 @@ WHERE d.id=$1`, id).Scan(&current.DeviceID, &current.State, &sampleID, &sampledA
 
 func (s *DeviceStore) AvailabilityHistory(ctx context.Context, id int64, query monitoring.HistoryQuery) ([]monitoring.AvailabilitySample, error) {
 	rows, err := s.pool.Query(ctx, `
-SELECT d.id,m.id,m.sampled_at,m.available,m.diagnostic_code
+SELECT d.id,m.id,m.sampled_at,m.available,m.diagnostic_code,`+sampleMetricsColumns+`
 FROM devices d
 LEFT JOIN LATERAL (
-  SELECT id,sampled_at,available,diagnostic_code FROM metric_samples
+  SELECT * FROM metric_samples
   WHERE device_id=d.id AND ($2::timestamptz IS NULL OR sampled_at >= $2)
     AND ($3::timestamptz IS NULL OR sampled_at < $3)
   ORDER BY sampled_at DESC,id DESC LIMIT $4
@@ -102,12 +116,17 @@ ORDER BY m.sampled_at DESC,m.id DESC`, id, query.From, query.Until, query.Limit)
 		var item monitoring.AvailabilitySample
 		var sampleID *int64
 		var sampledAt *time.Time
-		if err := rows.Scan(&item.DeviceID, &sampleID, &sampledAt, &item.Available, &item.DiagnosticCode); err != nil {
+		var metrics sampleMetricsRow
+		if err := rows.Scan(&item.DeviceID, &sampleID, &sampledAt, &item.Available, &item.DiagnosticCode,
+			&metrics.cpu, &metrics.memory, &metrics.interfaces); err != nil {
 			return nil, err
 		}
 		if sampleID != nil {
 			item.ID = *sampleID
 			item.SampledAt = *sampledAt
+			if err := metrics.apply(&item); err != nil {
+				return nil, err
+			}
 			items = append(items, item)
 		}
 	}
@@ -118,4 +137,54 @@ ORDER BY m.sampled_at DESC,m.id DESC`, id, query.From, query.Until, query.Limit)
 		return nil, devices.ErrNotFound
 	}
 	return items, nil
+}
+
+// Columnas de métricas de la muestra m. interfaces solo cuenta si es un
+// arreglo: '{}' es el valor de las muestras sin medición.
+const sampleMetricsColumns = `m.cpu_percent, m.memory_detail,
+  CASE WHEN jsonb_typeof(m.interfaces)='array' THEN m.interfaces END`
+
+type sampleMetricsRow struct {
+	cpu        *float64
+	memory     []byte
+	interfaces []byte
+}
+
+func (r sampleMetricsRow) apply(sample *monitoring.AvailabilitySample) error {
+	if r.cpu != nil {
+		cpu := int(math.Round(*r.cpu))
+		sample.CPU = &cpu
+	}
+	if r.memory != nil {
+		var memory monitoring.Memory
+		if err := json.Unmarshal(r.memory, &memory); err != nil {
+			return err
+		}
+		sample.Memory = &memory
+	}
+	if r.interfaces != nil {
+		interfaces := make([]monitoring.Interface, 0)
+		if err := json.Unmarshal(r.interfaces, &interfaces); err != nil {
+			return err
+		}
+		sample.Interfaces = interfaces
+	}
+	return nil
+}
+
+func sampleMetricsParams(sample monitoring.AvailabilitySample) (cpu, memoryPercent *float64, memoryDetail, interfaces []byte, err error) {
+	if sample.CPU != nil {
+		value := float64(*sample.CPU)
+		cpu = &value
+	}
+	if sample.Memory != nil {
+		memoryPercent = &sample.Memory.Percent
+		if memoryDetail, err = json.Marshal(sample.Memory); err != nil {
+			return
+		}
+	}
+	if sample.Interfaces != nil {
+		interfaces, err = json.Marshal(sample.Interfaces)
+	}
+	return
 }
