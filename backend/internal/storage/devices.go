@@ -23,8 +23,8 @@ func NewDeviceStore(pool *pgxpool.Pool, cipher *devices.CredentialCipher, alertF
 	return &DeviceStore{pool: pool, cipher: cipher, alertFailureThreshold: alertFailureThreshold}
 }
 
-var deviceColumns = fmt.Sprintf(`id, nombre, ip, tipo, ubicacion, estado, metodo,
-  COALESCE(NULLIF(fabricante, ''), '—'), COALESCE(NULLIF(modelo, ''), '—'), updated_at,
+var deviceColumns = fmt.Sprintf(`id, nombre, ip, tipo, ubicacion, descripcion, estado, metodo,
+  fabricante, modelo, updated_at,
   restconf_port, restconf_usuario, restconf_insecure_tls,
   CASE WHEN octet_length(restconf_password_ciphertext) >= %d
        THEN substring(restconf_password_ciphertext FOR %d) END`, devices.CredentialMinimumSize, devices.CredentialHeaderSize)
@@ -165,7 +165,7 @@ func scanDevice(row rowScanner) (devices.Device, error) {
 	var updatedAt time.Time
 	var settings devices.RESTCONF
 	var header []byte
-	err := row.Scan(&item.ID, &item.Nombre, &item.IP, &item.Tipo, &item.Ubicacion, &item.Estado,
+	err := row.Scan(&item.ID, &item.Nombre, &item.IP, &item.Tipo, &item.Ubicacion, &item.Descripcion, &item.Estado,
 		&item.Metodo, &item.Fabricante, &item.Modelo, &updatedAt, &settings.Port, &settings.Username, &settings.InsecureTLS, &header)
 	if err != nil {
 		return devices.Device{}, err

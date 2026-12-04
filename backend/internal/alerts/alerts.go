@@ -8,6 +8,12 @@ import (
 
 const AvailabilityOutage = "caida_disponibilidad"
 
+// Origen de la resolución de una alerta.
+const (
+	ResolvedAutomatically = "automatica"
+	ResolvedManually      = "manual"
+)
+
 var ErrNotFound = errors.New("alerta no encontrada")
 
 type Alert struct {
@@ -19,6 +25,8 @@ type Alert struct {
 	State      string     `json:"estado"`
 	StartedAt  time.Time  `json:"inicio"`
 	ResolvedAt *time.Time `json:"resolvedAt"`
+	TicketID   *int64     `json:"ticketId"`
+	Resolution *string    `json:"resolucion"`
 }
 
 type Query struct {

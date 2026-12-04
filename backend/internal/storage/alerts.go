@@ -15,11 +15,14 @@ type AlertStore struct{ pool *pgxpool.Pool }
 
 func NewAlertStore(pool *pgxpool.Pool) *AlertStore { return &AlertStore{pool: pool} }
 
-const alertColumns = "id, device_id, dispositivo, tipo, severidad, estado, inicio, resolved_at"
+// tickets.alert_id es único: la subconsulta devuelve como máximo un ticket.
+// Se usa una subconsulta y no un JOIN para poder reutilizarla en UPDATE ... RETURNING.
+const alertColumns = `id, device_id, dispositivo, tipo, severidad, estado, inicio, resolved_at, resolution_source,
+  (SELECT t.id FROM tickets t WHERE t.alert_id = alerts.id) AS ticket_id`
 
 func scanAlert(row rowScanner) (alerts.Alert, error) {
 	var alert alerts.Alert
-	err := row.Scan(&alert.ID, &alert.DeviceID, &alert.Device, &alert.Type, &alert.Severity, &alert.State, &alert.StartedAt, &alert.ResolvedAt)
+	err := row.Scan(&alert.ID, &alert.DeviceID, &alert.Device, &alert.Type, &alert.Severity, &alert.State, &alert.StartedAt, &alert.ResolvedAt, &alert.Resolution, &alert.TicketID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return alert, alerts.ErrNotFound
 	}
@@ -56,14 +59,15 @@ func (s *AlertStore) Get(ctx context.Context, id int64) (alerts.Alert, error) {
 func (s *AlertStore) Resolve(ctx context.Context, id int64) (alerts.Alert, error) {
 	return scanAlert(s.pool.QueryRow(ctx, `
 UPDATE alerts SET resolved_at=CASE WHEN estado='abierta' THEN GREATEST(inicio,now()) ELSE resolved_at END,
+ resolution_source=CASE WHEN estado='abierta' THEN $2 ELSE resolution_source END,
  estado='resuelta'
-WHERE id=$1 RETURNING `+alertColumns, id))
+WHERE id=$1 RETURNING `+alertColumns, id, alerts.ResolvedManually))
 }
 
 func resolveAvailabilityAlerts(ctx context.Context, tx pgx.Tx, id int64, observedAt time.Time) error {
 	_, err := tx.Exec(ctx, `UPDATE alerts
-SET estado='resuelta', resolved_at=GREATEST(inicio,$3::timestamptz)
-WHERE device_id=$1 AND tipo=$2 AND estado='abierta'`, id, alerts.AvailabilityOutage, observedAt)
+SET estado='resuelta', resolved_at=GREATEST(inicio,$3::timestamptz), resolution_source=$4
+WHERE device_id=$1 AND tipo=$2 AND estado='abierta'`, id, alerts.AvailabilityOutage, observedAt, alerts.ResolvedAutomatically)
 	return err
 }
 
