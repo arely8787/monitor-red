@@ -340,6 +340,68 @@ resolverse una alerta, su ticket conserva estado, asignación y comentarios.
 Si se elimina la alerta desde mantenimiento de base de datos, el vínculo
 queda en `null` y se conserva el ticket.
 
+## Dashboard implementado
+
+| Método y ruta | Acceso | Entrada y resultado |
+|---|---|---|
+| GET `/api/dashboard?periodo=dia` | Admin y lector | `periodo` admite `dia`, `semana` o `mes`; `dia` por defecto. 200 con el resumen. 400 si `periodo` no es válido. 401 sin sesión. |
+
+Una sola llamada devuelve todo lo que necesita el tablero:
+
+```json
+{
+  "periodo": "dia",
+  "desde": "2026-12-02T06:00:00Z",
+  "hasta": "2026-12-03T06:00:00Z",
+  "intervaloSegundos": 3600,
+  "equipos": {"total": 5, "online": 3, "warning": 1, "offline": 1, "desconocido": 0},
+  "alertasAbiertas": 2,
+  "disponibilidad": {"valor": 97.83, "muestras": 1380},
+  "serie": [
+    {"t": "2026-12-02T06:00:00Z", "valor": null, "muestras": 0},
+    {"t": "2026-12-02T07:00:00Z", "valor": 100, "muestras": 60},
+    {"t": "2026-12-03T05:00:00Z", "valor": 95.5, "muestras": 58}
+  ]
+}
+```
+
+- `equipos`: cuántos dispositivos hay en cada `estado` persistido y el total.
+  Siempre trae las cuatro claves, con `0` si no hay ninguno.
+- `alertasAbiertas`: número de alertas con `estado=abierta`, de cualquier
+  severidad.
+- `serie`: un punto por intervalo, del más antiguo al más reciente, con
+  longitud fija según el periodo:
+
+  | `periodo` | Intervalo (`intervaloSegundos`) | Puntos | Ventana |
+  |---|---|---|---|
+  | `dia` | 1 hora (3600) | 24 | 24 horas |
+  | `semana` | 6 horas (21600) | 28 | 7 días |
+  | `mes` | 1 día (86400) | 30 | 30 días |
+
+  Los intervalos se cortan en hora de México (`America/Mexico_City`): `dia`
+  a la hora en punto, `semana` a las 00:00, 06:00, 12:00 y 18:00 locales y
+  `mes` a la medianoche local. Las fechas `desde`, `hasta` y `t` se devuelven
+  en ISO 8601 UTC; por ejemplo, la medianoche del 3 de diciembre en México
+  es `2026-12-03T06:00:00Z`. El último punto es el intervalo en curso, así
+  que puede estar incompleto. `hasta` es el final de ese intervalo (fuera
+  de la ventana) y `desde` el inicio del primero; `t` es el inicio de cada
+  intervalo.
+- `valor`: porcentaje de 0 a 100, redondeado a 2 decimales, de las muestras
+  con `available=true` sobre las muestras con `available` no nulo, sumando
+  todos los equipos. Es `null` si el intervalo no tiene mediciones; nunca `0`
+  por falta de datos.
+- `muestras`: número de muestras con `available` no nulo en el intervalo. Las
+  muestras indeterminadas (`available=null`) no cuentan como disponibles ni
+  como caídas, ni entran en `muestras`.
+- `disponibilidad`: el mismo cálculo sobre toda la ventana (`valor` y
+  `muestras`), para el resumen del periodo. `valor` es `null` si no hubo
+  mediciones.
+
+Los conteos de equipos y alertas y la serie se leen de la misma foto de la
+base. La migración `00010` agrega un índice sobre
+`metric_samples(sampled_at)` para que la consulta de un mes no recorra toda
+la tabla.
+
 ## Convenciones propuestas
 
 - Mantener JSON y el campo de error `message`. Devolver 401 sin sesión, 403 cuando el rol carezca de permiso y 404 para un recurso inexistente o fuera del alcance del usuario.
@@ -354,7 +416,6 @@ implementar cada módulo.
 
 | Método y ruta | Permiso propuesto | Entrada y resultado |
 |---|---|---|
-| GET `/api/dashboard` | Admin y lector | `periodo=dia|semana|mes`. Devuelve totales por estado, alertas abiertas y series agregadas con fecha y valor. |
 | GET `/api/topologia` | Admin y lector | `{nodos,enlaces}`. Nodos por ID de dispositivo. Enlaces con IDs de extremos, interfaces y estado observado. |
 | GET `/api/notificaciones` | Admin y lector | Bandeja del usuario autenticado. Filtro de lectura. |
 | PATCH `/api/notificaciones/:id` | Admin y lector, solo propias | `{leida:true}`. 200 con el registro actualizado. |
