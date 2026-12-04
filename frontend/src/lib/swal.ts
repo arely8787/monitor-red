@@ -29,6 +29,8 @@ const toast = BaseSwal.mixin({
   showConfirmButton: false,
   timer: 2400,
   timerProgressBar: false,
+  // Sin fondo oscuro: un aviso breve no debe tapar la página.
+  backdrop: false,
   showClass: { popup: 'pulso-toast-in' },
   hideClass: { popup: 'pulso-toast-out' },
   customClass: { popup: 'pulso-swal' },

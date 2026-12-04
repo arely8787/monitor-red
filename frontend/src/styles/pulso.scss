@@ -792,6 +792,11 @@ h3,
   backdrop-filter: blur(6px);
 }
 
+/* Los avisos breves (toast) no oscurecen ni desenfocan la página. */
+.swal2-no-backdrop .swal2-container {
+  backdrop-filter: none;
+}
+
 .swal2-popup.pulso-swal {
   background:
     radial-gradient(120% 60% at 50% 0%, rgba(255, 77, 46, 0.05), transparent 60%),

@@ -163,7 +163,11 @@ const grupos = computed(() => {
 const resumen = useResumenRed()
 const badges = computed<Record<string, { n: number, tone: string } | undefined>>(() => {
   const abiertas = resumen.alertasActivas.value.length
-  return { '/alertas': abiertas > 0 ? { n: abiertas, tone: 'crit' } : undefined }
+  const noLeidas = resumen.noLeidas.value
+  return {
+    '/alertas': abiertas > 0 ? { n: abiertas, tone: 'crit' } : undefined,
+    '/notificaciones': noLeidas > 0 ? { n: noLeidas, tone: 'mute' } : undefined,
+  }
 })
 
 /* ── Indicador activo que se desliza con resorte ── */

@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef } from 'vue'
 import { type Alerta, alertasApi, ordenAlertas } from '@/api/alertas'
 import { type Dispositivo, dispositivosApi, type EstadoDispositivo } from '@/api/dispositivos'
+import { notificacionesApi } from '@/api/notificaciones'
 import { ticketsApi } from '@/api/tickets'
 import { useSesion } from '@/composables/useSesion'
 
@@ -24,6 +25,8 @@ const INTERVALO_MS = 30_000
 const dispositivos = shallowRef<Dispositivo[]>([])
 const alertasActivas = shallowRef<Alerta[]>([])
 const tickets = ref<{ abiertos: number, enProgreso: number } | null>(null)
+/** Notificaciones sin leer del usuario (campana y menú). */
+const noLeidas = ref(0)
 const estado = ref<'cargando' | 'listo' | 'error'>('cargando')
 const actualizado = ref<number | null>(null)
 
@@ -43,16 +46,19 @@ async function vuelta () {
   ctrl = new AbortController()
   const signal = ctrl.signal
   try {
-    const [devs, activas, abiertos, enProgreso] = await Promise.all([
+    const [devs, activas, abiertos, enProgreso, bandeja] = await Promise.all([
       dispositivosApi.listar(signal),
       alertasApi.activas(signal),
       ticketsApi.todos({ estado: 'Abierto' }, signal),
       ticketsApi.todos({ estado: 'En progreso' }, signal),
+      // Solo interesa el total sin leer (noLeidas), no la página.
+      notificacionesApi.pagina({ leida: false, limit: 1 }, signal),
     ])
     dispositivos.value = devs
     // eslint-disable-next-line unicorn/no-array-sort -- arreglo propio y nuevo; el tsconfig aún no incluye toSorted
     alertasActivas.value = [...activas].sort(ordenAlertas)
     tickets.value = { abiertos: abiertos.length, enProgreso: enProgreso.length }
+    noLeidas.value = bandeja.noLeidas
     estado.value = 'listo'
     actualizado.value = Date.now()
   } catch {
@@ -105,6 +111,7 @@ export function detenerResumenRed () {
   dispositivos.value = []
   alertasActivas.value = []
   tickets.value = null
+  noLeidas.value = 0
   estado.value = 'cargando'
   actualizado.value = null
 }
@@ -142,6 +149,7 @@ export function useResumenRed () {
     dispositivos: computed(() => dispositivos.value),
     alertasActivas: computed(() => alertasActivas.value),
     tickets: computed(() => tickets.value),
+    noLeidas: computed(() => noLeidas.value),
     estado: computed(() => estado.value),
     actualizado: computed(() => actualizado.value),
     conteo,

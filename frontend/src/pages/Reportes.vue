@@ -14,20 +14,34 @@
         <v-btn
           color="primary"
           density="comfortable"
-          :disabled="estado !== 'listo' || incidentes.length === 0"
+          :disabled="estado !== 'listo' || !reporte || reporte.resumen.incidentes === 0"
+          download
+          :href="urlCsv ?? undefined"
           prepend-icon="mdi-download"
-          @click="exportarCsv"
         >
           Descargar CSV
         </v-btn>
       </div>
     </div>
 
+    <div class="filters">
+      <v-select
+        v-model="equipo"
+        class="filters__field"
+        clearable
+        density="compact"
+        :disabled="equipos === null"
+        hide-details
+        :items="opcionesEquipo"
+        :label="equipos === null ? 'Equipo (no se pudo cargar la lista)' : 'Todos los equipos'"
+      />
+    </div>
+
     <p class="note is-muted method">
       <v-icon icon="mdi-information-outline" size="15" />
 
       <span>
-        Calculado con las alertas reales de caída del rango elegido. El tiempo caído va desde que el monitoreo confirmó la caída hasta que se resolvió
+        Lo calcula el servidor con las alertas de caída del rango. El tiempo caído va desde que el monitoreo confirmó la caída hasta que se resolvió
         (o hasta ahora, si sigue abierta), recortado al rango. No cuenta los primeros fallos antes de confirmar ni los resultados indeterminados.
       </span>
     </p>
@@ -36,7 +50,7 @@
       <span v-for="i in 3" :key="i" class="skeleton__row" :style="{ '--i': i, height: i === 1 ? '96px' : '160px' }" />
     </div>
 
-    <v-card v-else-if="estado === 'error'" class="state">
+    <v-card v-else-if="estado === 'error' || !reporte" class="state">
       <v-icon class="state__icon is-crit" icon="mdi-cloud-alert-outline" size="28" />
       <div class="state__title">No pudimos armar el reporte.</div>
       <p class="state__text">{{ error }}</p>
@@ -44,30 +58,30 @@
     </v-card>
 
     <template v-else>
-      <!-- Resumen -->
+      <!-- Resumen (de todo el rango, no solo de la página) -->
       <div class="tiles">
         <div class="tile">
-          <span class="tile__n font-display tabular" :class="{ 'is-crit': incidentes.length > 0 }">{{ incidentes.length }}</span>
-          <span class="tile__l">{{ incidentes.length === 1 ? 'Incidente' : 'Incidentes' }}</span>
+          <span class="tile__n font-display tabular" :class="{ 'is-crit': reporte.resumen.incidentes > 0 }">{{ reporte.resumen.incidentes }}</span>
+          <span class="tile__l">{{ reporte.resumen.incidentes === 1 ? 'Incidente' : 'Incidentes' }}</span>
         </div>
 
         <div class="tile">
-          <span class="tile__n font-display tabular">{{ porEquipo.length }}</span>
-          <span class="tile__l">{{ porEquipo.length === 1 ? 'Equipo afectado' : 'Equipos afectados' }}</span>
+          <span class="tile__n font-display tabular">{{ reporte.resumen.equiposAfectados }}</span>
+          <span class="tile__l">{{ reporte.resumen.equiposAfectados === 1 ? 'Equipo afectado' : 'Equipos afectados' }}</span>
         </div>
 
         <div class="tile">
-          <span class="tile__n font-display tabular">{{ incidentes.length > 0 ? fmtMs(totalMs) : '0' }}</span>
+          <span class="tile__n font-display tabular">{{ reporte.resumen.incidentes > 0 ? fmtMs(reporte.resumen.msTotal) : '0' }}</span>
           <span class="tile__l">Tiempo caído (suma)</span>
         </div>
 
         <div class="tile">
-          <span class="tile__n font-display tabular">{{ masLargo ? fmtMs(masLargo.ms) : '—' }}</span>
-          <span class="tile__l">{{ masLargo ? `Más largo · ${masLargo.alerta.dispositivo}` : 'Incidente más largo' }}</span>
+          <span class="tile__n font-display tabular">{{ reporte.resumen.masLargo ? fmtMs(reporte.resumen.masLargo.ms) : '—' }}</span>
+          <span class="tile__l">{{ reporte.resumen.masLargo ? `Más largo · ${reporte.resumen.masLargo.dispositivo}` : 'Incidente más largo' }}</span>
         </div>
       </div>
 
-      <v-card v-if="incidentes.length === 0" class="state">
+      <v-card v-if="reporte.resumen.incidentes === 0" class="state">
         <v-icon class="state__icon is-ok" icon="mdi-check-circle-outline" size="28" />
         <div class="state__title">Sin incidentes en {{ rangoTexto }}.</div>
         <p class="state__text">Ningún equipo monitoreado tuvo una caída confirmada en este periodo.</p>
@@ -82,29 +96,29 @@
             class="bg-transparent"
             :headers="headersEquipo"
             hide-default-footer
-            :items="porEquipo"
+            :items="reporte.porEquipo"
             :items-per-page="-1"
           >
-            <template #item.nombre="{ item }">
-              <router-link v-if="item.deviceId !== null" class="who" :to="`/dispositivos/${item.deviceId}`">{{ item.nombre }}</router-link>
-              <span v-else class="who">{{ item.nombre }} <span class="who__sub">· equipo eliminado</span></span>
+            <template #item.dispositivo="{ item }">
+              <router-link v-if="item.deviceId !== null" class="who" :to="`/dispositivos/${item.deviceId}`">{{ item.dispositivo }}</router-link>
+              <span v-else class="who">{{ item.dispositivo }} <span class="who__sub">· equipo eliminado</span></span>
             </template>
 
-            <template #item.ms="{ item }">
-              <span class="font-mono">{{ fmtMs(item.ms) }}</span>
+            <template #item.msTotal="{ item }">
+              <span class="font-mono">{{ fmtMs(item.msTotal) }}</span>
             </template>
 
-            <template #item.maxMs="{ item }">
-              <span class="font-mono">{{ fmtMs(item.maxMs) }}</span>
+            <template #item.msMax="{ item }">
+              <span class="font-mono">{{ fmtMs(item.msMax) }}</span>
             </template>
 
-            <template #item.ultimo="{ item }">
-              <span class="font-mono muted">{{ fechaCorta(item.ultimo) }}</span>
+            <template #item.ultimoInicio="{ item }">
+              <span class="font-mono muted">{{ fechaCorta(item.ultimoInicio) }}</span>
             </template>
           </v-data-table>
         </v-card>
 
-        <!-- Incidentes -->
+        <!-- Incidentes (paginados) -->
         <h2 class="section-title">Incidentes</h2>
 
         <v-card>
@@ -116,49 +130,53 @@
             :items-per-page="-1"
           >
             <template #item.dispositivo="{ item }">
-              <router-link class="who" :to="`/alertas?estado=todas&alerta=${item.alerta.id}`">
-                {{ item.alerta.dispositivo }}
-                <span class="who__sub">#{{ item.alerta.id }} · {{ tipoAlerta(item.alerta.tipo) }}</span>
+              <router-link class="who" :to="`/alertas?estado=todas&alerta=${item.id}`">
+                {{ item.dispositivo }}
+                <span class="who__sub">#{{ item.id }} · {{ tipoAlerta(item.tipo) }}<template v-if="resolucionTexto(item)"> · {{ resolucionTexto(item) }}</template></span>
               </router-link>
             </template>
 
             <template #item.inicio="{ item }">
-              <span class="font-mono muted">{{ fechaCorta(item.alerta.inicio) }}</span>
+              <span class="font-mono muted">{{ fechaCorta(item.inicio) }}</span>
             </template>
 
             <template #item.fin="{ item }">
-              <span v-if="item.alerta.resolvedAt" class="font-mono muted">{{ fechaCorta(item.alerta.resolvedAt) }}</span>
+              <span v-if="item.resolvedAt" class="font-mono muted">{{ fechaCorta(item.resolvedAt) }}</span>
               <span v-else class="pill pill--crit">Sigue abierta</span>
             </template>
 
-            <template #item.ms="{ item }">
-              <span class="font-mono" :class="{ 'is-live': !item.alerta.resolvedAt }">{{ fmtMs(item.ms) }}</span>
+            <template #item.msEnRango="{ item }">
+              <span class="font-mono" :class="{ 'is-live': !item.resolvedAt }">{{ fmtMs(item.msEnRango) }}</span>
             </template>
           </v-data-table>
-        </v-card>
 
-        <p v-if="truncado" class="note is-warn mt-4">
-          <v-icon icon="mdi-alert-outline" size="15" />
-          El rango tiene demasiadas alertas; el reporte incluye las {{ alertas.length }} más recientes.
-        </p>
+          <div v-if="reporte.nextCursor !== null" class="more">
+            <v-btn class="btn-ghost" :loading="cargandoMas" @click="cargarMas">
+              Cargar más ({{ incidentes.length }} de {{ reporte.resumen.incidentes }})
+            </v-btn>
+          </div>
+        </v-card>
       </template>
     </template>
   </AppFrame>
 </template>
 
 <script lang="ts" setup>
-  import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-  import { type Alerta, alertasApi, tipoAlerta } from '@/api/alertas'
+  import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+  import { resolucionTexto, tipoAlerta } from '@/api/alertas'
   import { ApiError, mensajePorTipo } from '@/api/client'
+  import { type Dispositivo, dispositivosApi } from '@/api/dispositivos'
+  import { type IncidenteReporte, type ReporteIncidentes, reportesApi } from '@/api/reportes'
   import AppFrame from '@/components/AppFrame.vue'
   import SegmentedControl from '@/components/SegmentedControl.vue'
   import Swal from '@/lib/swal'
   import { duracion, fechaCorta } from '@/lib/tiempo'
 
   /*
-   * Reporte de incidentes calculado en el navegador con alertas reales.
-   * El contrato prevé /api/reportes (con CSV desde el servidor), pero no
-   * está implementado; cuando exista, esta pantalla debe migrar a él.
+   * Reporte de incidentes calculado por el servidor (GET /api/reportes).
+   * La primera página se pide con desde = ahora − rango y sin hasta; las
+   * siguientes reutilizan el desde y el hasta que devolvió la primera, para
+   * que todas usen el mismo corte. El CSV lo genera el servidor.
    */
 
   type Rango = '24h' | '7d' | '30d'
@@ -173,14 +191,16 @@
   const rango = ref<Rango>('7d')
   const rangoTexto = computed(() => rangoNombre[rango.value])
 
-  const PAGINAS_MAX = 30
+  /* Filtro por equipo */
+  const equipo = ref<number | null>(null)
+  const equipos = ref<Dispositivo[] | null>([])
+  const opcionesEquipo = computed(() => (equipos.value ?? []).map(d => ({ title: d.nombre, value: d.id })))
 
-  const alertas = shallowRef<Alerta[]>([])
+  const reporte = ref<ReporteIncidentes | null>(null)
+  const incidentes = ref<IncidenteReporte[]>([])
   const estado = ref<'cargando' | 'listo' | 'error'>('cargando')
   const error = ref('')
-  const truncado = ref(false)
-  /** Momento del cálculo: fija "ahora" para que el reporte sea coherente. */
-  const corte = ref(Date.now())
+  const cargandoMas = ref(false)
   let ctrl: AbortController | null = null
 
   function textoError (e: unknown) {
@@ -188,40 +208,19 @@
     return e.tipo === 'red' || e.tipo === 'no-disponible' ? mensajePorTipo[e.tipo] : e.message
   }
 
-  /**
-   * Las alertas vienen de la más nueva a la más vieja. Se avanza hasta pasar
-   * el inicio del rango y una página más (por caídas largas que empezaron
-   * antes y terminaron dentro); las abiertas se suman aparte.
-   */
+  const deviceId = () => equipo.value ?? undefined
+
   async function cargar () {
     ctrl?.abort()
     ctrl = new AbortController()
     const signal = ctrl.signal
     estado.value = 'cargando'
-    truncado.value = false
-    const ahora = Date.now()
-    const desde = ahora - rangoMs[rango.value]
     try {
-      const out = new Map<number, Alerta>()
-      let cursor: number | null = null
-      let extra = 1
-      let paginas = 0
-      for (; paginas < PAGINAS_MAX; paginas++) {
-        const p = await alertasApi.pagina({ cursor, limit: 100 }, signal)
-        for (const a of p.items) out.set(a.id, a)
-        cursor = p.nextCursor
-        if (cursor === null) break
-        const ultimo = p.items.at(-1)
-        if (ultimo && Date.parse(ultimo.inicio) < desde) {
-          if (extra === 0) break
-          extra--
-        }
-      }
-      truncado.value = paginas >= PAGINAS_MAX && cursor !== null
-      for (const a of await alertasApi.activas(signal)) out.set(a.id, a)
+      const desde = new Date(Date.now() - rangoMs[rango.value]).toISOString()
+      const r = await reportesApi.pagina({ desde, deviceId: deviceId(), limit: 100 }, signal)
       if (signal.aborted) return
-      alertas.value = [...out.values()]
-      corte.value = ahora
+      reporte.value = r
+      incidentes.value = r.items
       estado.value = 'listo'
     } catch (error_) {
       if (signal.aborted) return
@@ -230,94 +229,79 @@
     }
   }
 
-  watch(rango, cargar)
-  onMounted(cargar)
+  async function cargarMas () {
+    const r = reporte.value
+    if (!r || r.nextCursor === null) return
+    cargandoMas.value = true
+    try {
+      const p = await reportesApi.pagina({ desde: r.desde, hasta: r.hasta, deviceId: deviceId(), cursor: r.nextCursor, limit: 100 })
+      const vistos = new Set(incidentes.value.map(i => i.id))
+      incidentes.value.push(...p.items.filter(i => !vistos.has(i.id)))
+      reporte.value = { ...r, nextCursor: p.nextCursor }
+    } catch (error_) {
+      Swal.fire({ toast: true, icon: 'error', title: textoError(error_) })
+    } finally {
+      cargandoMas.value = false
+    }
+  }
+
+  /** El CSV del mismo rango y corte que se ve en pantalla. */
+  const urlCsv = computed(() => {
+    const r = reporte.value
+    return r ? reportesApi.urlCsv({ desde: r.desde, hasta: r.hasta, deviceId: deviceId() }) : null
+  })
+
+  watch([rango, equipo], cargar)
+  onMounted(async () => {
+    cargar()
+    try {
+      equipos.value = await dispositivosApi.listar()
+    } catch {
+      equipos.value = null
+    }
+  })
   onBeforeUnmount(() => ctrl?.abort())
-
-  /* ───── Cálculo ───── */
-  interface Incidente { alerta: Alerta, ms: number }
-
-  const incidentes = computed<Incidente[]>(() => {
-    const fin = corte.value
-    const desde = fin - rangoMs[rango.value]
-    const out: Incidente[] = []
-    for (const a of alertas.value) {
-      const ini = Date.parse(a.inicio)
-      const res = a.resolvedAt ? Date.parse(a.resolvedAt) : fin
-      if (res < desde || ini > fin) continue
-      out.push({ alerta: a, ms: Math.max(0, Math.min(res, fin) - Math.max(ini, desde)) })
-    }
-    // eslint-disable-next-line unicorn/no-array-sort -- arreglo propio y nuevo
-    return out.sort((x, y) => Date.parse(y.alerta.inicio) - Date.parse(x.alerta.inicio))
-  })
-
-  const totalMs = computed(() => incidentes.value.reduce((s, i) => s + i.ms, 0))
-  const masLargo = computed(() => incidentes.value.reduce<Incidente | null>((m, i) => (!m || i.ms > m.ms ? i : m), null))
-
-  const porEquipo = computed(() => {
-    const m = new Map<string, { clave: string, deviceId: number | null, nombre: string, n: number, ms: number, maxMs: number, ultimo: string }>()
-    for (const { alerta: a, ms } of incidentes.value) {
-      const clave = a.deviceId === null ? `n:${a.dispositivo}` : `d:${a.deviceId}`
-      const fila = m.get(clave) ?? { clave, deviceId: a.deviceId, nombre: a.dispositivo, n: 0, ms: 0, maxMs: 0, ultimo: a.inicio }
-      fila.n++
-      fila.ms += ms
-      fila.maxMs = Math.max(fila.maxMs, ms)
-      if (Date.parse(a.inicio) > Date.parse(fila.ultimo)) fila.ultimo = a.inicio
-      m.set(clave, fila)
-    }
-    // eslint-disable-next-line unicorn/no-array-sort -- arreglo nuevo
-    return [...m.values()].sort((x, y) => y.ms - x.ms)
-  })
 
   const fmtMs = (ms: number) => duracion(new Date(0).toISOString(), ms, false)
 
   const headersEquipo = [
-    { title: 'Equipo', key: 'nombre' },
-    { title: 'Incidentes', key: 'n', align: 'end' },
-    { title: 'Tiempo caído', key: 'ms', align: 'end' },
-    { title: 'Más largo', key: 'maxMs', align: 'end' },
-    { title: 'Último', key: 'ultimo', align: 'end' },
+    { title: 'Equipo', key: 'dispositivo' },
+    { title: 'Incidentes', key: 'incidentes', align: 'end' },
+    { title: 'Tiempo caído', key: 'msTotal', align: 'end' },
+    { title: 'Más largo', key: 'msMax', align: 'end' },
+    { title: 'Último', key: 'ultimoInicio', align: 'end' },
   ] as const
 
   const headersIncidente = [
     { title: 'Equipo', key: 'dispositivo', sortable: false },
     { title: 'Inicio', key: 'inicio', sortable: false },
     { title: 'Fin', key: 'fin', sortable: false },
-    { title: 'Tiempo en el rango', key: 'ms', sortable: false, align: 'end' },
+    { title: 'Tiempo en el rango', key: 'msEnRango', sortable: false, align: 'end' },
   ] as const
-
-  /* ───── Exportar ───── */
-  function exportarCsv () {
-    const campo = (v: string | number) => {
-      const s = String(v)
-      // Evita fórmulas al abrir en hojas de cálculo y escapa comillas.
-      const seguro = /^[=+\-@]/.test(s) ? `'${s}` : s
-      return `"${seguro.replaceAll('"', '""')}"`
-    }
-    const filas = [
-      ['alerta_id', 'equipo', 'equipo_id', 'tipo', 'severidad', 'estado', 'inicio_utc', 'fin_utc', 'segundos_en_rango'],
-      ...incidentes.value.map(({ alerta: a, ms }) => [
-        a.id, a.dispositivo, a.deviceId ?? '', a.tipo, a.severidad, a.estado, a.inicio, a.resolvedAt ?? '', Math.round(ms / 1000),
-      ]),
-    ]
-    // Marca BOM para que Excel abra bien los acentos.
-    const csv = String.fromCodePoint(0xFE_FF) + filas.map(f => f.map(v => campo(v)).join(',')).join('\r\n')
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-    const a = document.createElement('a')
-    const fecha = new Date(corte.value).toISOString().slice(0, 10)
-    a.href = url
-    a.download = `incidentes-${rango.value}-${fecha}.csv`
-    document.body.append(a)
-    a.click()
-    a.remove()
-    URL.revokeObjectURL(url)
-    Swal.fire({ toast: true, icon: 'success', title: 'Reporte descargado' })
-  }
 </script>
 
 <style scoped>
 .method {
   margin: -6px 0 18px;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.filters__field {
+  flex: 0 1 280px;
+  min-width: 200px;
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+  padding: 14px;
+  border-top: 1px solid var(--line);
 }
 
 .head-actions {

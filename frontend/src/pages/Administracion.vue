@@ -127,20 +127,11 @@
       </v-card>
     </div>
 
-    <!-- ───────── Pestañas aún sin backend ───────── -->
-    <v-card v-else class="state">
-      <v-icon class="state__icon" icon="mdi-progress-wrench" size="28" />
+    <!-- ───────── Bitácora (GET /api/auditoria) ───────── -->
+    <BitacoraAuditoria v-else-if="activeTab === 'Bitácora'" :usuarios="usuarios" />
 
-      <div class="state__title font-display">
-        {{ activeTab === 'Bitácora' ? 'La bitácora de auditoría todavía no existe.' : 'La configuración todavía no se edita desde aquí.' }}
-      </div>
-
-      <p class="state__text">
-        {{ activeTab === 'Bitácora'
-          ? 'El backend aún no publica un registro de acciones administrativas. Esta pestaña se conectará cuando exista en el contrato de la API.'
-          : 'Los parámetros de monitoreo (intervalo, umbral de alertas, redes permitidas) hoy se definen en las variables de entorno del servidor.' }}
-      </p>
-    </v-card>
+    <!-- ───────── Configuración del monitoreo (GET/PATCH /api/configuracion) ───────── -->
+    <ConfiguracionMonitoreo v-else />
 
     <!-- ───────── Alta / edición ───────── -->
     <v-dialog v-model="dlgUsuario" max-width="480" :persistent="guardando">
@@ -259,6 +250,8 @@
   import { useRouter } from 'vue-router'
   import { ApiError, mensajePorTipo } from '@/api/client'
   import { type CambiosUsuario, PASSWORD_MIN, usuariosApi, validarPassword } from '@/api/usuarios'
+  import BitacoraAuditoria from '@/components/admin/BitacoraAuditoria.vue'
+  import ConfiguracionMonitoreo from '@/components/admin/ConfiguracionMonitoreo.vue'
   import AppFrame from '@/components/AppFrame.vue'
   import SegmentedControl from '@/components/SegmentedControl.vue'
   import TabBar from '@/components/TabBar.vue'

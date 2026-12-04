@@ -97,6 +97,8 @@ export interface Opciones {
   timeout?: number
   /** No avisar de sesión perdida ante 401 (login y /auth/me lo manejan solos). */
   silencio401?: boolean
+  /** Enviar X-CSRF-Protection también en un GET (GET /api/configuracion lo exige). */
+  csrf?: boolean
 }
 
 function armarUrl (ruta: string, query?: Opciones['query']) {
@@ -119,7 +121,7 @@ export async function api<T> (ruta: string, op: Opciones = {}): Promise<T> {
   if (op.body !== undefined) {
     headers['Content-Type'] = 'application/json'
   }
-  if (method !== 'GET') {
+  if (method !== 'GET' || op.csrf) {
     headers['X-CSRF-Protection'] = '1'
   }
 

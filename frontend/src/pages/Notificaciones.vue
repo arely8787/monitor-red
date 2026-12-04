@@ -4,23 +4,31 @@
     <div class="page-head">
       <div>
         <div class="page-eyebrow eyebrow">
-          06 · Sistema · actividad reciente<template v-if="actualizado"> · actualizado {{ hace(new Date(actualizado).toISOString(), ahora) }}</template>
+          06 · Sistema<template v-if="estado === 'listo'"> · {{ noLeidas === 0 ? 'todo leído' : `${noLeidas} sin leer` }}</template>
         </div>
 
         <h1 class="page-title">Notificaciones</h1>
-        <p class="page-sub font-serif">Lo que pasó en la red, en orden.</p>
+        <p class="page-sub font-serif">Lo que la red quiso decirte.</p>
       </div>
 
-      <v-btn class="btn-ghost" density="comfortable" :loading="actualizando && estado === 'listo'" @click="cargar">
-        <v-icon icon="mdi-refresh" size="16" start />
-        Actualizar
-      </v-btn>
-    </div>
+      <div class="d-flex ga-2 flex-wrap">
+        <v-btn class="btn-ghost" density="comfortable" :loading="actualizando && estado === 'listo'" @click="actualizarAhora">
+          <v-icon icon="mdi-refresh" size="16" start />
+          Actualizar
+        </v-btn>
 
-    <p class="note is-muted intro">
-      <v-icon icon="mdi-information-outline" size="15" />
-      Aquí aparece la actividad real de alertas y tickets. Todavía no hay bandeja personal ni marcas de leído: el servidor aún no las ofrece.
-    </p>
+        <v-btn
+          v-if="noLeidas > 0"
+          color="primary"
+          density="comfortable"
+          :loading="leyendoTodas"
+          @click="leerTodas"
+        >
+          <v-icon icon="mdi-check-all" size="16" start />
+          Marcar todas como leídas
+        </v-btn>
+      </div>
+    </div>
 
     <p v-if="errorRefresco" class="note is-warn">
       <v-icon icon="mdi-sync-alert" size="15" />
@@ -37,17 +45,17 @@
 
     <v-card v-else-if="estado === 'error'" class="state">
       <v-icon class="state__icon is-crit" icon="mdi-cloud-alert-outline" size="28" />
-      <div class="state__title">No pudimos cargar la actividad.</div>
+      <div class="state__title">No pudimos cargar tus notificaciones.</div>
       <p class="state__text">{{ error }}</p>
-      <v-btn class="btn-ghost" @click="cargar">Reintentar</v-btn>
+      <v-btn class="btn-ghost" @click="recargar">Reintentar</v-btn>
     </v-card>
 
-    <v-card v-else-if="visibles.length === 0" class="state">
-      <v-icon class="state__icon" icon="mdi-bell-sleep-outline" size="28" />
-      <div class="state__title">Sin actividad todavía.</div>
+    <v-card v-else-if="items.length === 0" class="state">
+      <v-icon class="state__icon is-ok" icon="mdi-bell-check-outline" size="28" />
+      <div class="state__title">{{ filtro === 'sin-leer' ? 'Todo leído.' : 'Sin notificaciones todavía.' }}</div>
 
       <p class="state__text">
-        Cuando el monitoreo abra o resuelva una alerta, o alguien cree o mueva un ticket, lo verás aquí.
+        Te avisamos aquí cuando el monitoreo abre o resuelve una alerta, y cuando te asignan un ticket.
       </p>
     </v-card>
 
@@ -56,102 +64,134 @@
         <div class="eyebrow feed__label">{{ g.dia }}</div>
 
         <v-card>
-          <router-link
-            v-for="e in g.eventos"
-            :key="e.clave"
+          <button
+            v-for="n in g.items"
+            :key="n.id"
             class="ev"
-            :class="`is-${e.tono}`"
-            :to="e.to"
+            :class="[`is-${n.tipo ? tipoNotificacionInfo[n.tipo].tono : 'info'}`, { 'is-unread': !n.leida }]"
+            type="button"
+            @click="abrir(n)"
           >
-            <span class="ev__icon"><v-icon :icon="e.icono" size="18" /></span>
+            <span class="ev__icon"><v-icon :icon="n.tipo ? tipoNotificacionInfo[n.tipo].icono : 'mdi-bell-outline'" size="18" /></span>
 
             <span class="ev__body">
-              <span class="ev__title">{{ e.titulo }}</span>
-              <span class="ev__text">{{ e.texto }}</span>
+              <span class="ev__title">{{ n.titulo }}</span>
+              <span class="ev__text">{{ n.mensaje }}</span>
             </span>
 
-            <span class="ev__when font-mono" :title="fechaCorta(e.t)">{{ hora(e.t).slice(0, 5) }}</span>
-          </router-link>
+            <span class="ev__side">
+              <span class="ev__when font-mono" :title="fechaCorta(n.createdAt)">{{ hora(n.createdAt).slice(0, 5) }}</span>
+              <span v-if="!n.leida" aria-label="Sin leer" class="ev__dot" />
+            </span>
+          </button>
         </v-card>
       </section>
 
-      <p class="feed__foot">Se muestran las 50 alertas y los 50 tickets más recientes.</p>
+      <div v-if="siguiente !== null" class="more">
+        <v-btn class="btn-ghost" :disabled="actualizando" :loading="cargandoMas" @click="cargarMas">Cargar más</v-btn>
+      </div>
     </div>
   </AppFrame>
 </template>
 
 <script lang="ts" setup>
-  import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
-  import { type Alerta, alertasApi, tipoAlerta } from '@/api/alertas'
+  import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+  import { useRouter } from 'vue-router'
   import { ApiError, mensajePorTipo } from '@/api/client'
-  import { type Ticket, ticketsApi } from '@/api/tickets'
+  import { destinoNotificacion, type Notificacion, notificacionesApi, tipoNotificacionInfo } from '@/api/notificaciones'
   import AppFrame from '@/components/AppFrame.vue'
   import SegmentedControl from '@/components/SegmentedControl.vue'
+  import { refrescarResumenRed } from '@/composables/useResumenRed'
   import { useSesion } from '@/composables/useSesion'
-  import { fechaCorta, hace, hora } from '@/lib/tiempo'
+  import Swal from '@/lib/swal'
+  import { fechaCorta, hora } from '@/lib/tiempo'
 
   /*
-   * Actividad reciente derivada de alertas y tickets reales. El contrato
-   * prevé /api/notificaciones (bandeja propia con leído/no leído), pero no
-   * está implementado; cuando exista, esta pantalla debe migrar a él.
+   * Bandeja propia (GET /api/notificaciones). Al abrir una notificación se
+   * marca como leída y se va a su alerta o ticket. Se actualiza cada 30 s sin
+   * peticiones superpuestas y con pausa en la pestaña oculta.
    */
 
   const INTERVALO_MS = 30_000
-
-  interface Evento {
-    clave: string
-    t: string
-    tipo: 'alerta' | 'ticket'
-    tono: 'crit' | 'ok' | 'info' | 'warn'
-    icono: string
-    titulo: string
-    texto: string
-    to: string
-  }
+  const PAGINAS_MAX = 20
 
   const sesion = useSesion()
-  const alertas = shallowRef<Alerta[]>([])
-  const tickets = shallowRef<Ticket[]>([])
+  const router = useRouter()
+
+  type Filtro = 'todas' | 'sin-leer'
+  const filtro = ref<Filtro>('todas')
+  const opciones: { label: string, value: Filtro }[] = [
+    { label: 'Todas', value: 'todas' },
+    { label: 'Sin leer', value: 'sin-leer' },
+  ]
+
+  const items = ref<Notificacion[]>([])
+  const siguiente = ref<number | null>(null)
+  const noLeidas = ref(0)
   const estado = ref<'cargando' | 'listo' | 'error'>('cargando')
   const error = ref('')
   const errorRefresco = ref<string | null>(null)
-  const actualizado = ref<number | null>(null)
   const actualizando = ref(false)
+  const cargandoMas = ref(false)
+  const actualizado = ref<number | null>(null)
 
-  const filtro = ref<'todo' | 'alerta' | 'ticket'>('todo')
-  const opciones: { label: string, value: 'todo' | 'alerta' | 'ticket' }[] = [
-    { label: 'Todo', value: 'todo' },
-    { label: 'Alertas', value: 'alerta' },
-    { label: 'Tickets', value: 'ticket' },
-  ]
+  let ctrl: AbortController | null = null
+  let timer: number | undefined
+  let generacion = 0
+  let vivo = true
 
   function textoError (e: unknown) {
     if (!(e instanceof ApiError)) return mensajePorTipo.desconocido
     return e.tipo === 'red' || e.tipo === 'no-disponible' ? mensajePorTipo[e.tipo] : e.message
   }
 
-  let ctrl: AbortController | null = null
-  let timer: number | undefined
-  let vivo = true
+  const leidaParam = () => (filtro.value === 'sin-leer' ? false : undefined)
 
-  async function cargar () {
-    if (actualizando.value || !vivo || sesion.estado.value !== 'autenticado') return
-    actualizando.value = true
+  /** Primera página, o todas las necesarias para cubrir lo ya cargado. */
+  async function recorrer (hastaId: number | null, signal: AbortSignal) {
+    const out: Notificacion[] = []
+    let cursor: number | null = null
+    let total = 0
+    for (let i = 0; i < PAGINAS_MAX; i++) {
+      const p = await notificacionesApi.pagina({ leida: leidaParam(), cursor, limit: hastaId === null ? 50 : 100 }, signal)
+      out.push(...p.items)
+      total = p.noLeidas
+      cursor = p.nextCursor
+      const ultimo = p.items.at(-1)?.id
+      if (cursor === null || hastaId === null || ultimo === undefined || ultimo <= hastaId) break
+    }
+    return { items: out, siguiente: cursor, noLeidas: total }
+  }
+
+  async function vuelta (reiniciar = false) {
+    if (!vivo || sesion.estado.value !== 'autenticado') return
+    if (!reiniciar && (actualizando.value || cargandoMas.value)) {
+      programar()
+      return
+    }
+    ctrl?.abort()
+    const mia = ++generacion
     ctrl = new AbortController()
     const signal = ctrl.signal
     clearTimeout(timer)
+    actualizando.value = true
+    if (reiniciar) {
+      estado.value = 'cargando'
+      items.value = []
+      siguiente.value = null
+    }
+    const hastaId = reiniciar || items.value.length === 0 ? null : items.value.at(-1)!.id
     try {
-      const [a, t] = await Promise.all([
-        alertasApi.pagina({ limit: 50 }, signal),
-        ticketsApi.pagina({ limit: 50 }, signal),
-      ])
-      alertas.value = a.items
-      tickets.value = t.items
+      const r = await recorrer(hastaId, signal)
+      if (mia !== generacion) return
+      items.value = r.items
+      siguiente.value = r.siguiente
+      noLeidas.value = r.noLeidas
       estado.value = 'listo'
       errorRefresco.value = null
       actualizado.value = Date.now()
     } catch (error_) {
-      if (signal.aborted) return
+      if (mia !== generacion || signal.aborted) return
       if (estado.value === 'listo') {
         errorRefresco.value = textoError(error_)
       } else {
@@ -159,15 +199,47 @@
         estado.value = 'error'
       }
     } finally {
-      actualizando.value = false
-      programar()
+      if (mia === generacion) {
+        actualizando.value = false
+        programar()
+      }
     }
   }
 
   function programar () {
     clearTimeout(timer)
     if (!vivo || document.hidden) return
-    timer = window.setTimeout(cargar, INTERVALO_MS)
+    timer = window.setTimeout(() => vuelta(), INTERVALO_MS)
+  }
+
+  function recargar () {
+    vuelta(true)
+  }
+
+  function actualizarAhora () {
+    if (estado.value === 'listo') {
+      if (!actualizando.value) vuelta()
+    } else {
+      recargar()
+    }
+  }
+
+  async function cargarMas () {
+    if (siguiente.value === null || actualizando.value) return
+    cargandoMas.value = true
+    const mia = generacion
+    try {
+      const p = await notificacionesApi.pagina({ leida: leidaParam(), cursor: siguiente.value, limit: 50 })
+      if (mia !== generacion) return
+      const vistos = new Set(items.value.map(n => n.id))
+      items.value.push(...p.items.filter(n => !vistos.has(n.id)))
+      siguiente.value = p.nextCursor
+      noLeidas.value = p.noLeidas
+    } catch (error_) {
+      Swal.fire({ toast: true, icon: 'error', title: textoError(error_) })
+    } finally {
+      cargandoMas.value = false
+    }
   }
 
   function onVisible () {
@@ -175,118 +247,88 @@
       clearTimeout(timer)
       return
     }
-    if (!actualizado.value || Date.now() - actualizado.value >= INTERVALO_MS) cargar()
+    if (!actualizado.value || Date.now() - actualizado.value >= INTERVALO_MS) vuelta()
     else programar()
   }
 
-  const ahora = ref(Date.now())
-  let reloj: number | undefined
+  watch(filtro, () => vuelta(true))
+  watch(() => sesion.estado.value, e => {
+    if (e !== 'autenticado') {
+      vivo = false
+      clearTimeout(timer)
+      ctrl?.abort()
+    }
+  })
+
   onMounted(() => {
-    cargar()
+    vuelta(true)
     document.addEventListener('visibilitychange', onVisible)
-    reloj = window.setInterval(() => (ahora.value = Date.now()), 30_000)
   })
   onBeforeUnmount(() => {
     vivo = false
     ctrl?.abort()
     clearTimeout(timer)
-    clearInterval(reloj)
     document.removeEventListener('visibilitychange', onVisible)
   })
 
-  /* ───── Eventos ───── */
-  const eventos = computed<Evento[]>(() => {
-    const ev: Evento[] = []
-    for (const a of alertas.value) {
-      const to = `/alertas?estado=todas&alerta=${a.id}`
-      ev.push({
-        clave: `a${a.id}`,
-        t: a.inicio,
-        tipo: 'alerta',
-        tono: a.severidad === 'critica' ? 'crit' : 'warn',
-        icono: 'mdi-alert-octagon-outline',
-        titulo: `${a.dispositivo}: ${tipoAlerta(a.tipo).toLowerCase()}`,
-        texto: `Se abrió la alerta #${a.id}.`,
-        to,
-      })
-      if (a.resolvedAt) {
-        ev.push({
-          clave: `r${a.id}`,
-          t: a.resolvedAt,
-          tipo: 'alerta',
-          tono: 'ok',
-          icono: 'mdi-check-circle-outline',
-          titulo: `${a.dispositivo}: alerta resuelta`,
-          texto: a.resolucion === 'automatica' ? `La alerta #${a.id} se resolvió sola: el equipo volvió a responder.` : (a.resolucion === 'manual' ? `La alerta #${a.id} la resolvió un administrador.` : `La alerta #${a.id} quedó resuelta.`),
-          to,
-        })
+  /* ───── Leer ───── */
+  async function abrir (n: Notificacion) {
+    if (!n.leida) {
+      try {
+        const nueva = await notificacionesApi.marcarLeida(n.id)
+        const i = items.value.findIndex(x => x.id === n.id)
+        if (filtro.value === 'sin-leer') items.value.splice(i, 1)
+        else if (i !== -1) items.value[i] = nueva
+        noLeidas.value = Math.max(0, noLeidas.value - 1)
+        refrescarResumenRed()
+      } catch (error_) {
+        // Si ya no existe (404) o falla, se avisa pero igual se intenta ir al recurso.
+        Swal.fire({ toast: true, icon: 'error', title: textoError(error_) })
       }
     }
-    for (const t of tickets.value) {
-      const to = `/tickets?ticket=${t.id}`
-      ev.push({
-        clave: `t${t.id}`,
-        t: t.createdAt,
-        tipo: 'ticket',
-        tono: 'info',
-        icono: 'mdi-ticket-confirmation-outline',
-        titulo: `Ticket #${t.id}: ${t.titulo}`,
-        texto: t.alertId === null ? `Abierto por ${t.creadoPorNombre ?? 'un usuario'}.` : 'Abierto automáticamente por el monitoreo.',
-        to,
-      })
-      // Solo se conoce el último cambio (updatedAt), no el historial completo.
-      if (Date.parse(t.updatedAt) - Date.parse(t.createdAt) > 1000) {
-        ev.push({
-          clave: `u${t.id}`,
-          t: t.updatedAt,
-          tipo: 'ticket',
-          tono: t.estado === 'Cerrado' ? 'ok' : 'info',
-          icono: t.estado === 'Cerrado' ? 'mdi-ticket-confirmation' : 'mdi-ticket-outline',
-          titulo: `Ticket #${t.id}: ${t.titulo}`,
-          texto: `Última actividad · ahora está ${t.estado.toLowerCase()}${t.asignadoNombre ? `, con ${t.asignadoNombre}` : ', sin responsable'}.`,
-          to,
-        })
-      }
+    const destino = destinoNotificacion(n)
+    if (destino) router.push(destino)
+  }
+
+  const leyendoTodas = ref(false)
+  async function leerTodas () {
+    leyendoTodas.value = true
+    try {
+      await notificacionesApi.leerTodas()
+      Swal.fire({ toast: true, icon: 'success', title: 'Todo marcado como leído' })
+      refrescarResumenRed()
+      vuelta(true)
+    } catch (error_) {
+      Swal.fire({ title: 'No se pudo marcar', text: textoError(error_), icon: 'error', confirmButtonText: 'Entendido' })
+    } finally {
+      leyendoTodas.value = false
     }
-    // eslint-disable-next-line unicorn/no-array-sort -- arreglo propio y nuevo
-    return ev.sort((x, y) => Date.parse(y.t) - Date.parse(x.t))
-  })
+  }
 
-  const visibles = computed(() => (filtro.value === 'todo' ? eventos.value : eventos.value.filter(e => e.tipo === filtro.value)))
-
+  /* ───── Agrupación por día ───── */
   const fmtDia = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })
   function etiquetaDia (iso: string) {
     const d = new Date(iso)
-    const hoy = new Date(ahora.value)
-    const ayer = new Date(ahora.value - 86_400_000)
+    const hoy = new Date()
+    const ayer = new Date(Date.now() - 86_400_000)
     if (d.toDateString() === hoy.toDateString()) return 'Hoy'
     if (d.toDateString() === ayer.toDateString()) return 'Ayer'
     return fmtDia.format(d)
   }
 
   const grupos = computed(() => {
-    const out: { dia: string, eventos: Evento[] }[] = []
-    for (const e of visibles.value) {
-      const dia = etiquetaDia(e.t)
+    const out: { dia: string, items: Notificacion[] }[] = []
+    for (const n of items.value) {
+      const dia = etiquetaDia(n.createdAt)
       const ultimo = out.at(-1)
-      if (ultimo && ultimo.dia === dia) ultimo.eventos.push(e)
-      else out.push({ dia, eventos: [e] })
+      if (ultimo && ultimo.dia === dia) ultimo.items.push(n)
+      else out.push({ dia, items: [n] })
     }
     return out
   })
 </script>
 
 <style scoped>
-.intro {
-  max-width: 760px;
-  margin: -6px 0 16px;
-}
-
-.note.is-muted {
-  color: var(--fg-3);
-  background: rgba(var(--tint), 0.03);
-}
-
 .toolbar {
   margin-bottom: 16px;
 }
@@ -307,8 +349,9 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
+  width: 100%;
   padding: 14px 18px;
-  text-decoration: none;
+  text-align: left;
   border-bottom: 1px solid var(--line);
   transition: background-color 0.2s;
 }
@@ -333,7 +376,6 @@
 }
 
 .is-crit .ev__icon { color: var(--crit); background: var(--crit-soft); }
-.is-warn .ev__icon { color: var(--warn); background: var(--warn-soft); }
 .is-ok .ev__icon { color: var(--ok); background: var(--ok-soft); }
 .is-info .ev__icon { color: var(--info); background: var(--info-soft); }
 
@@ -347,11 +389,16 @@
 
 .ev__title {
   overflow: hidden;
-  font-weight: 600;
+  font-weight: 500;
   font-size: 13.5px;
-  color: var(--fg-1);
+  color: var(--fg-2);
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.is-unread .ev__title {
+  font-weight: 650;
+  color: var(--fg-1);
 }
 
 .ev__text {
@@ -359,15 +406,32 @@
   color: var(--fg-3);
 }
 
-.ev__when {
+.ev__side {
+  display: flex;
   flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.ev__when {
   font-size: 11.5px;
   color: var(--fg-4);
 }
 
-.feed__foot {
-  margin: 0;
-  font-size: 12px;
-  color: var(--fg-4);
+.ev__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+}
+
+.state__icon.is-ok {
+  color: var(--ok);
 }
 </style>

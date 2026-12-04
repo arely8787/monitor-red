@@ -58,15 +58,15 @@
         </v-btn>
 
         <v-btn
-          :aria-label="alertasAbiertas > 0 ? `Actividad: ${alertasAbiertas} alertas abiertas` : 'Actividad reciente'"
+          :aria-label="noLeidas > 0 ? `Notificaciones: ${noLeidas} sin leer` : 'Notificaciones'"
           class="bell topbar__btn"
           icon
           to="/notificaciones"
           variant="text"
         >
           <v-icon icon="mdi-bell-outline" size="19" />
-          <!-- Solo hay punto si algo real pide atención: una alerta abierta. -->
-          <span v-if="alertasAbiertas > 0" class="bell__dot" />
+          <!-- Punto solo si hay notificaciones sin leer (dato real de la bandeja). -->
+          <span v-if="noLeidas > 0" class="bell__dot" />
         </v-btn>
       </header>
 
@@ -168,7 +168,7 @@ const { esClaro, alternar: alternarTema } = useTema()
 
 /* Resumen compartido de la red (una sola consulta para todo el marco). */
 const resumen = useResumenRed()
-const alertasAbiertas = computed(() => resumen.alertasActivas.value.length)
+const noLeidas = computed(() => resumen.noLeidas.value)
 const ahora = ref(Date.now())
 const conexion = computed(() => {
   const t = resumen.actualizado.value

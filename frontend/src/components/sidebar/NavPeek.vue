@@ -132,7 +132,7 @@ const textos = computed<Record<string, { tag: string, facts: [string, string][] 
     '/alertas': { tag: 'Todo lo que se salió de lo normal.', facts: [] },
     '/tickets': { tag: 'Cada problema, con nombre y dueño.', facts: t ? [['Abiertos', String(t.abiertos)], ['En progreso', String(t.enProgreso)]] : [] },
     '/reportes': { tag: 'La disponibilidad medida, para llevar.', facts: [] },
-    '/notificaciones': { tag: 'Lo que pasó en la red, en orden.', facts: [] },
+    '/notificaciones': { tag: 'Lo que la red quiso decirte.', facts: [['Sin leer', String(resumen.noLeidas.value)]] },
     '/administracion': { tag: 'Quién entra y qué puede tocar.', facts: [] },
   }
 })
