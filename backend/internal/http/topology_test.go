@@ -26,22 +26,19 @@ func (m *memoryTopology) observationsFor() map[int64]topology.Observation {
 func (m *memoryTopology) Snapshot(context.Context) ([]topology.Node, []topology.StoredLink, map[int64]topology.Observation, error) {
 	return []topology.Node{{ID: 1, Name: "R1", Type: "router", IP: "192.168.122.187", Status: "online"}}, m.links, m.observationsFor(), nil
 }
-func (m *memoryTopology) Observations(context.Context, []int64) (map[int64]topology.Observation, error) {
-	return m.observationsFor(), nil
-}
-func (m *memoryTopology) Create(_ context.Context, input topology.Input) (topology.StoredLink, error) {
+func (m *memoryTopology) Create(_ context.Context, input topology.Input) (topology.StoredLink, map[int64]topology.Observation, error) {
 	endpoints, description, err := topology.Validate(input)
 	if err != nil {
-		return topology.StoredLink{}, err
+		return topology.StoredLink{}, nil, err
 	}
 	for _, endpoint := range endpoints {
 		if endpoint.DeviceID != nil && *endpoint.DeviceID != 1 {
-			return topology.StoredLink{}, topology.ErrDeviceNotFound
+			return topology.StoredLink{}, nil, topology.ErrDeviceNotFound
 		}
 		for _, link := range m.links {
 			for _, used := range link.Endpoints {
 				if endpoint.DeviceID != nil && used.DeviceID != nil && *used.DeviceID == *endpoint.DeviceID && *used.Interface == *endpoint.Interface {
-					return topology.StoredLink{}, topology.ErrInterfaceInUse
+					return topology.StoredLink{}, nil, topology.ErrInterfaceInUse
 				}
 			}
 		}
@@ -49,7 +46,7 @@ func (m *memoryTopology) Create(_ context.Context, input topology.Input) (topolo
 	m.next++
 	link := topology.StoredLink{ID: m.next, Description: description, Endpoints: endpoints, CreatedAt: m.now}
 	m.links = append(m.links, link)
-	return link, nil
+	return link, m.observationsFor(), nil
 }
 func (m *memoryTopology) Delete(_ context.Context, id int64) error {
 	for i, link := range m.links {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"monitor-red/backend/internal/alerts"
+	"monitor-red/backend/internal/audit"
 	"monitor-red/backend/internal/auth"
 	"monitor-red/backend/internal/dashboard"
 	"monitor-red/backend/internal/devices"
@@ -31,7 +32,7 @@ type Handler struct {
 	repository devices.Repository
 }
 
-func New(repository devices.Repository, allowedOrigins string, ping func(context.Context) error, authentication *Authentication, connectivity *Connectivity, availabilityReader monitoring.AvailabilityReader, alertRepository alerts.Repository, ticketRepository tickets.Repository, dashboardRepository dashboard.Repository, topologyRepository topology.Repository, notificationRepository notifications.Repository, reportRepository reports.Repository, monitorInterval time.Duration) *fiber.App {
+func New(repository devices.Repository, allowedOrigins string, ping func(context.Context) error, authentication *Authentication, connectivity *Connectivity, availabilityReader monitoring.AvailabilityReader, alertRepository alerts.Repository, ticketRepository tickets.Repository, dashboardRepository dashboard.Repository, topologyRepository topology.Repository, notificationRepository notifications.Repository, reportRepository reports.Repository, auditRepository audit.Repository, monitorInterval time.Duration) *fiber.App {
 	origins := splitValues(allowedOrigins)
 	app := newApp(origins, ping)
 	protectWrite := csrf(origins)
@@ -51,6 +52,8 @@ func New(repository devices.Repository, allowedOrigins string, ping func(context
 
 	app.Get("/api/dashboard", authentication.require, dashboardHandler{repository: dashboardRepository}.summary)
 	app.Get("/api/reportes", authentication.require, reportHandler{repository: reportRepository}.get)
+
+	app.Get("/api/auditoria", authentication.require, adminOnly, auditHandler{repository: auditRepository}.list)
 
 	topologyAPI := topologyHandler{repository: topologyRepository, maxAge: topology.StaleIntervals * monitorInterval}
 	app.Get("/api/topologia", authentication.require, topologyAPI.get)

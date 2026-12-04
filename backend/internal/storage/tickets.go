@@ -84,19 +84,23 @@ SELECT `+ticketColumns+` FROM changed t`+ticketJoins, input.Title, input.Descrip
 			return tickets.Ticket{}, err
 		}
 	}
+	detail := auditDetail{"titulo": ticket.Title, "prioridad": ticket.Priority, "asignadoA": auditAssignee(ticket.AssigneeID)}
+	if err := appendAudit(ctx, tx, "ticket", "crear", ticket.ID, detail); err != nil {
+		return tickets.Ticket{}, err
+	}
 	return ticket, tx.Commit(ctx)
 }
 
-// Update bloquea el ticket para comparar el responsable anterior con el
-// nuevo: solo un cambio real de responsable notifica.
+// Update compara los campos editables bajo bloqueo. Solo notifica una nueva asignación.
 func (s *TicketStore) Update(ctx context.Context, id int64, changes tickets.Changes, actor int64) (tickets.Ticket, error) {
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return tickets.Ticket{}, err
 	}
 	defer tx.Rollback(ctx)
-	var previous *int64
-	if err := tx.QueryRow(ctx, `SELECT asignado_a FROM tickets WHERE id=$1 FOR UPDATE`, id).Scan(&previous); err != nil {
+	var old tickets.Ticket
+	if err := tx.QueryRow(ctx, `SELECT titulo,descripcion,prioridad,estado,asignado_a FROM tickets WHERE id=$1 FOR UPDATE`, id).
+		Scan(&old.Title, &old.Description, &old.Priority, &old.State, &old.AssigneeID); err != nil {
 		return tickets.Ticket{}, ticketError(err)
 	}
 	ticket, err := scanTicket(tx.QueryRow(ctx, `
@@ -110,12 +114,33 @@ SELECT `+ticketColumns+` FROM changed t`+ticketJoins, id, changes.Title, changes
 	if err != nil {
 		return tickets.Ticket{}, err
 	}
-	if assignee := ticket.AssigneeID; assignee != nil && (previous == nil || *previous != *assignee) {
+	if assignee := ticket.AssigneeID; assignee != nil && (old.AssigneeID == nil || *old.AssigneeID != *assignee) {
 		if err := notifyTicketAssigned(ctx, tx, ticket.ID, *assignee, actor); err != nil {
 			return tickets.Ticket{}, err
 		}
 	}
+	diff := diffAuditFields(ticketAuditFields(old), ticketAuditFields(ticket))
+	if len(diff) > 0 {
+		detail := auditDetail{"titulo": ticket.Title, "cambios": diff}
+		if err := appendAudit(ctx, tx, "ticket", "editar", id, detail); err != nil {
+			return tickets.Ticket{}, err
+		}
+	}
 	return ticket, tx.Commit(ctx)
+}
+
+func auditAssignee(id *int64) any {
+	if id == nil {
+		return nil
+	}
+	return *id
+}
+
+func ticketAuditFields(ticket tickets.Ticket) auditDetail {
+	return auditDetail{
+		"titulo": ticket.Title, "descripcion": ticket.Description, "prioridad": ticket.Priority,
+		"estado": ticket.State, "asignadoA": auditAssignee(ticket.AssigneeID),
+	}
 }
 
 const commentColumns = `c.id,c.ticket_id,c.author_id,u.nombre,c.texto,c.created_at`
@@ -147,7 +172,12 @@ WHERE c.ticket_id=$1 AND c.id>$2 ORDER BY c.id ASC LIMIT $3`, id, cursor, limit)
 }
 
 func (s *TicketStore) AddComment(ctx context.Context, id, author int64, text string) (tickets.Comment, error) {
-	return scanComment(s.pool.QueryRow(ctx, `
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return tickets.Comment{}, err
+	}
+	defer tx.Rollback(ctx)
+	comment, err := scanComment(tx.QueryRow(ctx, `
 WITH touched AS (
  UPDATE tickets SET updated_at=now() WHERE id=$1 RETURNING id
 ), inserted AS (
@@ -155,6 +185,13 @@ WITH touched AS (
  SELECT id,$2,$3 FROM touched RETURNING *
 )
 SELECT `+commentColumns+` FROM inserted c LEFT JOIN users u ON u.id=c.author_id`, id, author, text))
+	if err != nil {
+		return tickets.Comment{}, err
+	}
+	if err := appendAudit(ctx, tx, "ticket", "comentar", id, auditDetail{"comentarioId": comment.ID}); err != nil {
+		return tickets.Comment{}, err
+	}
+	return comment, tx.Commit(ctx)
 }
 
 func scanComment(row rowScanner) (tickets.Comment, error) {

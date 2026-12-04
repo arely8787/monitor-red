@@ -86,6 +86,9 @@ WHERE id=$1 RETURNING `+alertColumns, id, alerts.ResolvedManually))
 		if err := notifyAlertsResolved(ctx, tx, []int64{id}, &actorID); err != nil {
 			return alerts.Alert{}, err
 		}
+		if err := appendAudit(ctx, tx, "alerta", "resolver", id, auditDetail{"dispositivo": alert.Device}); err != nil {
+			return alerts.Alert{}, err
+		}
 	}
 	return alert, tx.Commit(ctx)
 }

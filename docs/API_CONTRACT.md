@@ -845,6 +845,126 @@ responde 200 con el reporte vacío, igual que `/api/alertas`.
 filtrar por tipo y rango en el orden del reporte. Las alertas y el inicio del
 cursor se leen en una sola transacción de solo lectura.
 
+## Auditoría implementada
+
+Bitácora de las escrituras que hacen los administradores por la API. Solo
+se agrega: no hay ruta para editar ni borrar entradas. La consulta no requiere CSRF.
+
+| Método y ruta | Acceso | Entrada y resultado |
+|---|---|---|
+| GET `/api/auditoria` | Solo admin | 200 con `{items,nextCursor}`. |
+
+**Parámetros:** `usuarioId` (quién hizo la acción), `recurso`
+(`usuario`, `dispositivo`, `alerta`, `ticket` o `enlace`), `recursoId`
+(requiere `recurso`), `limit` de 1 a 100 (50 por defecto) y `cursor`.
+`usuarioId`, `recursoId` y `cursor` son enteros positivos. Sin cursor, se
+devuelve la primera página. Para avanzar, envía `nextCursor` como `cursor`
+y conserva los filtros. El cursor es exclusivo y el orden es por `id`
+descendente. `nextCursor` es `null` al terminar. Los filtros son acumulativos
+y funcionan aunque el usuario o el recurso ya no existan. Si no hay
+coincidencias, la respuesta es `{"items":[],"nextCursor":null}`.
+
+```http
+GET /api/auditoria?recurso=dispositivo&limit=2
+```
+
+```json
+{
+  "items": [
+    {
+      "id": 88,
+      "usuarioId": 1,
+      "usuarioNombre": "Admin de prueba",
+      "accion": "dispositivo.editar",
+      "recurso": "dispositivo",
+      "recursoId": 4,
+      "detalle": {
+        "nombre": "R1",
+        "cambios": { "ubicacion": { "antes": "Site A", "despues": "Site B" } },
+        "credencialesCambiadas": ["password"]
+      },
+      "createdAt": "2026-12-04T02:10:00Z"
+    },
+    {
+      "id": 87,
+      "usuarioId": 1,
+      "usuarioNombre": "Admin de prueba",
+      "accion": "dispositivo.eliminar",
+      "recurso": "dispositivo",
+      "recursoId": 9,
+      "detalle": { "nombre": "SW-viejo", "ip": "192.0.2.9" },
+      "createdAt": "2026-12-04T02:05:00Z"
+    }
+  ],
+  "nextCursor": 87
+}
+```
+
+**Acciones registradas:**
+
+| `accion` | Ruta | `detalle` |
+|---|---|---|
+| `usuario.crear` | POST `/api/usuarios` | `{email,nombre,rol,activo}` |
+| `usuario.editar` | PATCH `/api/usuarios/:id` | `{email,cambios}` con los campos que cambiaron de `email`, `nombre`, `rol` y `activo` |
+| `usuario.cambiar_password` | PUT `/api/usuarios/:id/password` | `{email}`; nunca la contraseña ni su hash |
+| `dispositivo.crear` | POST `/api/dispositivos` | `{nombre,ip,tipo,metodo,ubicacion,fabricante,modelo}` y `restconf: {puerto, tlsSinVerificar}` si aplica |
+| `dispositivo.editar` | PUT `/api/dispositivos/:id` | `{nombre,cambios,credencialesCambiadas}` |
+| `dispositivo.eliminar` | DELETE `/api/dispositivos/:id` | `{nombre,ip}` como estaban antes de borrar |
+| `alerta.resolver` | PATCH `/api/alertas/:id` | `{dispositivo}` |
+| `ticket.crear` | POST `/api/tickets` | `{titulo,prioridad,asignadoA}` |
+| `ticket.editar` | PATCH `/api/tickets/:id` | `{titulo,cambios}` con los campos que cambiaron de `titulo`, `descripcion`, `prioridad`, `estado` y `asignadoA` |
+| `ticket.comentar` | POST `/api/tickets/:id/comentarios` | `{comentarioId}` |
+| `enlace.crear` | POST `/api/enlaces` | `{extremos,descripcion}` como se guardaron |
+| `enlace.eliminar` | DELETE `/api/enlaces/:id` | `{extremos,descripcion}` como estaban antes de borrar |
+
+- `cambios` tiene la forma `{campo: {antes, despues}}` y solo lleva los
+  campos que cambiaron. En dispositivos incluye `nombre`, `ip`, `tipo`,
+  `metodo`, `ubicacion`, `descripcion`, `fabricante`, `modelo`,
+  `restconf.puerto` y `restconf.tlsSinVerificar` cuando cambian.
+  En una edición que solo cambia credenciales, `cambios` es `{}`.
+- **Credenciales:** `detalle` nunca guarda contraseñas, hashes, la
+  comunidad SNMP ni el usuario o la contraseña RESTCONF.
+  `credencialesCambiadas` solo contiene `"usuario"` y/o `"password"`, o `[]`.
+  La contraseña RESTCONF anterior se compara en memoria cuando puede
+  descifrarse. Si no puede descifrarse y se guarda un reemplazo, se
+  registra `"password"`. La comunidad SNMP se descarta.
+- `detalle` guarda nombres e IP como estaban en ese momento, para que la
+  entrada se entienda aunque después se edite o elimine el recurso.
+  `recursoId` se conserva aunque el recurso ya no exista.
+
+**Cuándo se registra:** en la **misma transacción** que la escritura, así
+que no hay cambio sin entrada ni entrada sin cambio. Una petición que falla
+(400, 404, 409…) no registra nada. Repetir el `PATCH` de una alerta ya
+resuelta o una edición sin cambios auditables no genera una entrada.
+`usuario.cambiar_password` registra el reemplazo del hash y la
+invalidación de sesiones de la cuenta como una sola acción, sin guardar
+ninguno de los valores de contraseña. Al eliminar un dispositivo,
+`dispositivo.eliminar` cubre su borrado y el de sus enlaces por cascada.
+`enlace.eliminar` corresponde al borrado explícito mediante su ruta.
+
+**No se registra:** las lecturas; el inicio y cierre de sesión; la prueba de
+conectividad (no cambia datos); lo que hace el monitoreo solo (abrir y
+resolver alertas, crear tickets automáticos, notificaciones); y el primer
+admin creado con `bootstrap-admin` desde la consola.
+
+**Campos:** `usuarioId` y `usuarioNombre` se toman del usuario de la sesión
+autenticada en el momento de la acción. Permanecen disponibles aunque ese
+usuario cambie de nombre o se elimine. `createdAt` se devuelve en UTC con
+sufijo `Z`.
+
+**Errores:** 400 si `usuarioId`, `recurso`, `recursoId`, `limit` o
+`cursor` son inválidos, o si llega `recursoId` sin `recurso`; 401 sin
+sesión; 403 para lectores (`Solo un administrador puede hacer esto.`);
+500 si falla la consulta. Los errores usan `{"message":"…"}`.
+
+**Almacenamiento:** la migración `00015` crea
+`audit_log(id, user_id, user_name, accion, recurso, recurso_id, detalle JSONB,
+created_at)`. `user_id`, `user_name` y `recurso_id` se guardan como datos
+históricos. El esquema usa un `CHECK` de los cinco recursos e índices por
+`(user_id, id DESC)`, `(recurso, id DESC)` y
+`(recurso, recurso_id, id DESC)`. No hay borrado automático de entradas
+antiguas.
+
 ## Convenciones propuestas
 
 - Mantener JSON y el campo de error `message`. Devolver 401 sin sesión, 403 cuando el rol carezca de permiso y 404 para un recurso inexistente o fuera del alcance del usuario.

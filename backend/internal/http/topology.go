@@ -37,15 +37,10 @@ func (h topologyHandler) create(c fiber.Ctx) error {
 	if err := jsonBody(c, &input); err != nil {
 		return err
 	}
-	endpoints, _, err := topology.Validate(input)
-	if err != nil {
+	if _, _, err := topology.Validate(input); err != nil {
 		return badRequest(err)
 	}
-	link, err := h.repository.Create(c.Context(), input)
-	if err != nil {
-		return err
-	}
-	observations, err := h.repository.Observations(c.Context(), topology.DeviceIDs(endpoints))
+	link, observations, err := h.repository.Create(c.Context(), input)
 	if err != nil {
 		return err
 	}

@@ -71,22 +71,73 @@ func (s *DeviceStore) Create(ctx context.Context, input devices.Input) (devices.
 			return devices.Device{}, err
 		}
 	}
-	item, err := scanDevice(s.pool.QueryRow(ctx, `INSERT INTO devices
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return devices.Device{}, err
+	}
+	defer tx.Rollback(ctx)
+	item, err := scanDevice(tx.QueryRow(ctx, `INSERT INTO devices
   (nombre, ip, tipo, ubicacion, fabricante, modelo, metodo, descripcion, estado,
    restconf_port, restconf_usuario, restconf_insecure_tls, restconf_password_ciphertext)
   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'desconocido',$9,$10,$11,$12) RETURNING `+deviceColumns,
 		input.Nombre, input.IP, input.Tipo, input.Ubicacion, input.Fabricante, input.Modelo, input.Metodo, input.Descripcion,
 		settings.Port, settings.Username, settings.InsecureTLS, encrypted))
-	return item, mapError(err)
+	if err != nil {
+		return devices.Device{}, mapError(err)
+	}
+	detail := auditDetail{
+		"nombre": item.Nombre, "ip": item.IP, "tipo": item.Tipo, "metodo": item.Metodo,
+		"ubicacion": item.Ubicacion, "fabricante": item.Fabricante, "modelo": item.Modelo,
+	}
+	if item.RESTCONF != nil {
+		detail["restconf"] = auditDetail{"puerto": item.RESTCONF.Port, "tlsSinVerificar": item.RESTCONF.InsecureTLS}
+	}
+	if err := appendAudit(ctx, tx, "dispositivo", "crear", item.ID, detail); err != nil {
+		return devices.Device{}, err
+	}
+	return item, tx.Commit(ctx)
 }
 
-type deviceQuery interface {
-	QueryRow(context.Context, string, ...any) pgx.Row
-}
+func (s *DeviceStore) Update(ctx context.Context, id int64, input devices.Input) (devices.Device, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return devices.Device{}, err
+	}
+	defer tx.Rollback(ctx)
+	var old devices.Device
+	var oldSettings devices.RESTCONF
+	var oldCiphertext []byte
+	replacingPassword := input.RESTCONF != nil && input.RESTCONF.Password != ""
+	if err := tx.QueryRow(ctx, `SELECT nombre,ip,tipo,ubicacion,descripcion,metodo,fabricante,modelo,
+		restconf_port,restconf_usuario,restconf_insecure_tls,
+		CASE WHEN $2::boolean THEN restconf_password_ciphertext END
+		FROM devices WHERE id=$1 FOR UPDATE`, id, replacingPassword).
+		Scan(&old.Nombre, &old.IP, &old.Tipo, &old.Ubicacion, &old.Descripcion, &old.Metodo, &old.Fabricante, &old.Modelo,
+			&oldSettings.Port, &oldSettings.Username, &oldSettings.InsecureTLS, &oldCiphertext); err != nil {
+		return devices.Device{}, mapError(err)
+	}
 
-func updateDevice(ctx context.Context, q deviceQuery, id int64, input devices.Input, encrypted []byte) (devices.Device, error) {
 	port, username, insecure := restconfFields(input.RESTCONF)
-	item, err := scanDevice(q.QueryRow(ctx, `UPDATE devices SET
+	settings := oldSettings
+	applyRESTCONF(&settings, port, username, insecure)
+	credentials := make([]string, 0, 2)
+	if settings.Username != oldSettings.Username {
+		credentials = append(credentials, "usuario")
+	}
+	var encrypted []byte
+	if replacingPassword {
+		password := input.RESTCONF.Password
+		encrypted, err = s.cipher.Encrypt(input.IP, settings, password)
+		if err != nil {
+			return devices.Device{}, err
+		}
+		previous, decryptErr := s.cipher.Decrypt(old.IP, oldSettings, oldCiphertext)
+		if decryptErr != nil || previous != password {
+			credentials = append(credentials, "password")
+		}
+	}
+
+	item, err := scanDevice(tx.QueryRow(ctx, `UPDATE devices SET
   nombre=$2, ip=$3, tipo=$4, ubicacion=$5, fabricante=$6, modelo=$7,
   metodo=$8, descripcion=$9, updated_at=NOW(),
   restconf_port=COALESCE($10,restconf_port), restconf_usuario=COALESCE($11,restconf_usuario),
@@ -95,34 +146,25 @@ func updateDevice(ctx context.Context, q deviceQuery, id int64, input devices.In
   WHERE id=$1 RETURNING `+deviceColumns,
 		id, input.Nombre, input.IP, input.Tipo, input.Ubicacion, input.Fabricante, input.Modelo, input.Metodo, input.Descripcion,
 		port, username, insecure, encrypted))
-	return item, mapError(err)
-}
-
-func (s *DeviceStore) Update(ctx context.Context, id int64, input devices.Input) (devices.Device, error) {
-	if input.RESTCONF == nil || input.RESTCONF.Password == "" {
-		return updateDevice(ctx, s.pool, id, input, nil)
-	}
-	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return devices.Device{}, err
-	}
-	defer tx.Rollback(ctx)
-	var settings devices.RESTCONF
-	if err := tx.QueryRow(ctx, `SELECT restconf_port,restconf_usuario,restconf_insecure_tls FROM devices WHERE id=$1 FOR UPDATE`, id).
-		Scan(&settings.Port, &settings.Username, &settings.InsecureTLS); err != nil {
 		return devices.Device{}, mapError(err)
 	}
-	port, username, insecure := restconfFields(input.RESTCONF)
-	applyRESTCONF(&settings, port, username, insecure)
-	encrypted, err := s.cipher.Encrypt(input.IP, settings, input.RESTCONF.Password)
-	if err != nil {
-		return devices.Device{}, err
-	}
-	item, err := updateDevice(ctx, tx, id, input, encrypted)
-	if err != nil {
-		return devices.Device{}, err
+	diff := diffAuditFields(deviceAuditFields(old, oldSettings), deviceAuditFields(item, settings))
+	if len(diff) > 0 || len(credentials) > 0 {
+		detail := auditDetail{"nombre": item.Nombre, "cambios": diff, "credencialesCambiadas": credentials}
+		if err := appendAudit(ctx, tx, "dispositivo", "editar", id, detail); err != nil {
+			return devices.Device{}, err
+		}
 	}
 	return item, tx.Commit(ctx)
+}
+
+func deviceAuditFields(item devices.Device, settings devices.RESTCONF) auditDetail {
+	return auditDetail{
+		"nombre": item.Nombre, "ip": item.IP, "tipo": item.Tipo, "ubicacion": item.Ubicacion,
+		"descripcion": item.Descripcion, "metodo": item.Metodo, "fabricante": item.Fabricante, "modelo": item.Modelo,
+		"restconf.puerto": settings.Port, "restconf.tlsSinVerificar": settings.InsecureTLS,
+	}
 }
 
 func restconfFields(input *devices.RESTCONFInput) (*int, *string, *bool) {
@@ -153,14 +195,19 @@ func (s *DeviceStore) ProbeTarget(ctx context.Context, id int64) (devices.ProbeT
 }
 
 func (s *DeviceStore) Delete(ctx context.Context, id int64) error {
-	tag, err := s.pool.Exec(ctx, `DELETE FROM devices WHERE id = $1`, id)
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var name, ip string
+	if err := tx.QueryRow(ctx, `DELETE FROM devices WHERE id=$1 RETURNING nombre,ip`, id).Scan(&name, &ip); err != nil {
 		return mapError(err)
 	}
-	if tag.RowsAffected() == 0 {
-		return devices.ErrNotFound
+	if err := appendAudit(ctx, tx, "dispositivo", "eliminar", id, auditDetail{"nombre": name, "ip": ip}); err != nil {
+		return err
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 type rowScanner interface{ Scan(...any) error }
