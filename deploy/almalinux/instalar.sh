@@ -68,6 +68,8 @@ SESSION_TTL=8h
 CORS_ALLOW_ORIGINS=$(unir "${ORIGENES[@]}")
 RESTCONF_ENCRYPTION_KEY=${RESTCONF_ENCRYPTION_KEY}
 EOF
+# Lo completa pulso-tunel-url con la dirección pública del túnel.
+[[ -e $CONF/tunel.env ]] || : > "$CONF/tunel.env"
 
 # Monitoreo: se crea una vez y después se edita a mano si hace falta.
 # Los IDs que todavía no existen se ignoran, así que los equipos nuevos
@@ -198,4 +200,21 @@ if ((${#DOMINIOS[@]})); then
   systemctl restart dnsmasq
 fi
 
+# --- Túnel rápido de Cloudflare: dirección pública gratuita en internet ---
+[[ -s /etc/yum.repos.d/cloudflared.repo ]] ||
+  curl -fsSL -o /etc/yum.repos.d/cloudflared.repo https://pkg.cloudflare.com/cloudflared-ascii.repo
+dnf -y -q install cloudflared >/dev/null
+install -m 755 pulso-tunel-url.sh /usr/local/sbin/pulso-tunel-url
+printf '#!/bin/sh\ncat /etc/pulso-url-publica 2>/dev/null || echo "Sin túnel activo."\n' > /usr/local/bin/pulso-url
+chmod 755 /usr/local/bin/pulso-url
+install -m 644 cloudflared-pulso.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable -q cloudflared-pulso
+if systemctl is-active -q cloudflared-pulso; then
+  /usr/local/sbin/pulso-tunel-url >/dev/null
+else
+  systemctl start cloudflared-pulso
+fi
+
 echo "Pulso listo en: $(unir "${ORIGENES[@]}")"
+echo "En internet: $(cat /etc/pulso-url-publica 2>/dev/null || echo 'sin túnel')"

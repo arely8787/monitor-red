@@ -202,3 +202,23 @@ Para monitorear equipos RESTCONF con CA privada, copia su `ca.crt` a
 `/etc/pulso/restconf-ca.crt`, descomenta las dos líneas indicadas en
 `/etc/containers/systemd/pulso.container` y ejecuta
 `sudo systemctl daemon-reload && sudo systemctl restart pulso`.
+
+### Publicación en internet (túnel rápido de Cloudflare)
+
+El instalador agrega el repositorio oficial de Cloudflare, instala
+`cloudflared` y deja el servicio `cloudflared-pulso` (sin privilegios), que
+abre un túnel saliente hacia Cloudflare y publica Nginx en una dirección
+`https://<palabras>.trycloudflare.com` con certificado válido. No requiere
+cuenta ni abrir puertos en el módem, pero la dirección cambia cada vez que el
+servicio o el servidor se reinician y Cloudflare no garantiza su
+disponibilidad. Para verla:
+
+```bash
+ssh <usuario>@<servidor> pulso-url
+```
+
+Al arrancar, `pulso-tunel-url` lee la dirección, la agrega a
+`CORS_ALLOW_ORIGINS` en `/etc/pulso/tunel.env` y reinicia Pulso. Nginx toma la
+IP real del visitante de `CF-Connecting-IP` para el límite del login. Para una
+dirección fija se necesita un dominio propio en Cloudflare y un túnel con
+nombre; entonces el dominio se agrega a `dominios.txt`.

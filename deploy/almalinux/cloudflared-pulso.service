@@ -1,0 +1,16 @@
+[Unit]
+Description=Túnel rápido de Cloudflare para Pulso (dirección pública gratuita)
+Wants=network-online.target
+After=network-online.target nginx.service
+
+[Service]
+# cloudflared corre sin privilegios; solo el paso que actualiza Pulso es root.
+DynamicUser=yes
+ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate --metrics 127.0.0.1:20241 --url https://127.0.0.1:443 --no-tls-verify
+# Si no obtiene la dirección, el túnel sigue y se puede reintentar.
+ExecStartPost=-+/usr/local/sbin/pulso-tunel-url
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

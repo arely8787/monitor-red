@@ -9,6 +9,8 @@ ContainerName=pulso
 Network=pulso.network
 EnvironmentFile=/etc/pulso/pulso.env
 EnvironmentFile=/etc/pulso/monitoreo.env
+# Lo escribe pulso-tunel-url: orígenes permitidos más la dirección pública.
+EnvironmentFile=/etc/pulso/tunel.env
 # Solo loopback: Nginx termina HTTPS y reenvía aquí.
 PublishPort=127.0.0.1:8081:8080
 Sysctl="net.ipv4.ping_group_range=101 101"
