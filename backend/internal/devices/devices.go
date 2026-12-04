@@ -16,21 +16,22 @@ var (
 )
 
 type Device struct {
-	ID          int64     `json:"id"`
-	Nombre      string    `json:"nombre"`
-	IP          string    `json:"ip"`
-	Tipo        string    `json:"tipo"`
-	Ubicacion   string    `json:"ubicacion"`
-	Descripcion string    `json:"descripcion"`
-	Estado      string    `json:"estado"`
-	CPU         int       `json:"cpu"`
-	Memoria     int       `json:"memoria"`
-	Uptime      int64     `json:"uptime"`
-	Metodo      string    `json:"metodo"`
-	Fabricante  string    `json:"fabricante"`
-	Modelo      string    `json:"modelo"`
-	UltimoPing  string    `json:"ultimoPing"`
-	RESTCONF    *RESTCONF `json:"restconf,omitempty"`
+	ID          int64  `json:"id"`
+	Nombre      string `json:"nombre"`
+	IP          string `json:"ip"`
+	Tipo        string `json:"tipo"`
+	Ubicacion   string `json:"ubicacion"`
+	Descripcion string `json:"descripcion"`
+	Estado      string `json:"estado"`
+	// CPU y Memoria son los de la última muestra; null si no se midieron.
+	CPU        *int      `json:"cpu"`
+	Memoria    *float64  `json:"memoria"`
+	Uptime     int64     `json:"uptime"`
+	Metodo     string    `json:"metodo"`
+	Fabricante string    `json:"fabricante"`
+	Modelo     string    `json:"modelo"`
+	UltimoPing string    `json:"ultimoPing"`
+	RESTCONF   *RESTCONF `json:"restconf,omitempty"`
 }
 
 type Input struct {

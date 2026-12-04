@@ -16,6 +16,11 @@ type AvailabilitySample struct {
 	SampledAt      time.Time `json:"sampledAt"`
 	Available      *bool     `json:"available"`
 	DiagnosticCode *string   `json:"diagnosticCode"`
+	// Mediciones RESTCONF; null si no se midieron (equipos ping, fallos o
+	// muestras anteriores a la Tarea 9).
+	CPU        *int        `json:"cpu"`
+	Memory     *Memory     `json:"memoria"`
+	Interfaces []Interface `json:"interfaces"`
 }
 
 type CurrentAvailability struct {
@@ -40,7 +45,7 @@ type AvailabilityStore interface {
 }
 
 type probeRunner interface {
-	Test(context.Context, devices.ProbeTarget) Result
+	Observe(context.Context, devices.ProbeTarget) Result
 }
 
 type AvailabilityCollector struct {
@@ -107,7 +112,7 @@ func (c *AvailabilityCollector) collect(ctx context.Context, id int64) {
 	if target.Method != "ping" && target.Method != "restconf" {
 		return
 	}
-	result := c.prober.Test(ctx, target)
+	result := c.prober.Observe(ctx, target)
 	if ctx.Err() != nil || result.Code == "busy" {
 		return
 	}
@@ -121,6 +126,9 @@ func (c *AvailabilityCollector) collect(ctx context.Context, id int64) {
 
 func observation(id int64, result Result, sampledAt time.Time) (AvailabilitySample, string) {
 	sample := AvailabilitySample{DeviceID: id, SampledAt: sampledAt, DiagnosticCode: &result.Code}
+	if result.Metrics != nil {
+		sample.CPU, sample.Memory, sample.Interfaces = result.Metrics.CPU, result.Metrics.Memory, result.Metrics.Interfaces
+	}
 	switch result.Code {
 	case "ok":
 		available := true

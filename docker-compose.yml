@@ -21,6 +21,11 @@ services:
       dockerfile: Dockerfile.backend
     sysctls:
       net.ipv4.ping_group_range: "101 101"
+    volumes:
+      # CA que firmó los certificados de los equipos RESTCONF, de solo lectura.
+      # Sin RESTCONF_CA_FILE se monta /dev/null y solo cuentan las CA del sistema.
+      # En hosts con SELinux (por ejemplo AlmaLinux) agrega :Z: ...:ro,Z
+      - ${RESTCONF_CA_FILE:-/dev/null}:/etc/pulso/restconf-ca/restconf-ca.crt:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -31,6 +36,8 @@ services:
       DATABASE_URL: ${DATABASE_URL:?Define DATABASE_URL}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       RESTCONF_ENCRYPTION_KEY: ${RESTCONF_ENCRYPTION_KEY:-}
+      # Go lee todas las carpetas: conserva las CA del sistema y suma la de RESTCONF.
+      SSL_CERT_DIR: /etc/ssl/certs:/etc/pulso/restconf-ca
       MONITOR_ALLOWED_CIDRS: ${MONITOR_ALLOWED_CIDRS:-}
       MONITOR_DENIED_CIDRS: ${MONITOR_DENIED_CIDRS:-}
       MONITOR_RESTCONF_PORTS: ${MONITOR_RESTCONF_PORTS:-443}

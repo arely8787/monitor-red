@@ -86,7 +86,7 @@ X-CSRF-Protection: 1
 
 ## Dispositivos
 
-La escritura de dispositivos acepta `nombre`, `ip`, `tipo`, `ubicacion`, `metodo`, `descripcion`, `fabricante` y `modelo`. `tipo` admite `router|switch|servidor` y `metodo` admite `ping|snmp|restconf`. Se acepta `comunidadSnmp` por compatibilidad y se descarta. La respuesta devuelve `id`, `nombre`, `ip`, `tipo`, `ubicacion`, `descripcion`, `estado`, `cpu`, `memoria`, `uptime`, `metodo`, `fabricante`, `modelo` y `ultimoPing`. `descripcion` se devuelve en la lista, el detalle, el alta y la edición; es `""` si está vacía. `fabricante` y `modelo` también se devuelven como `""` cuando están vacíos; la presentación (por ejemplo, un guion) le toca al cliente. Como `PUT` reemplaza el registro completo, el cliente debe reenviar `descripcion` para conservarla; si la omite, queda vacía. Hoy las métricas se devuelven como cero y `ultimoPing` contiene la fecha de edición. Pulso debe tratarlos como valores provisionales hasta que haya sondeo real.
+La escritura de dispositivos acepta `nombre`, `ip`, `tipo`, `ubicacion`, `metodo`, `descripcion`, `fabricante` y `modelo`. `tipo` admite `router|switch|servidor` y `metodo` admite `ping|snmp|restconf`. Se acepta `comunidadSnmp` por compatibilidad y se descarta. La respuesta devuelve `id`, `nombre`, `ip`, `tipo`, `ubicacion`, `descripcion`, `estado`, `cpu`, `memoria`, `uptime`, `metodo`, `fabricante`, `modelo` y `ultimoPing`. `descripcion` se devuelve en la lista, el detalle, el alta y la edición; es `""` si está vacía. `fabricante` y `modelo` también se devuelven como `""` cuando están vacíos; la presentación (por ejemplo, un guion) le toca al cliente. Como `PUT` reemplaza el registro completo, el cliente debe reenviar `descripcion` para conservarla; si la omite, queda vacía. `cpu` y `memoria` son los de la última muestra del equipo, o `null` si no se midieron (ver "CPU, memoria e interfaces implementados"). `uptime` todavía se devuelve como `0` y `ultimoPing` contiene la fecha de edición; Pulso debe tratar esos dos como provisionales.
 
 ### Configuración RESTCONF
 
@@ -197,8 +197,9 @@ método consultado. Esto describe la sonda desde el colector. Los errores de
 TLS, autenticación, configuración, permisos o política registran
 `available=null` y `warning`. Un resultado ocupado o cancelado no se
 almacena. Las muestras anteriores pueden tener `diagnosticCode=null`.
-Estos endpoints solo devuelven disponibilidad. El colector deja CPU y RAM
-en NULL y conserva el valor vacío del campo de interfaces.
+Para equipos RESTCONF, las muestras incluyen además `cpu`, `memoria` e
+`interfaces` (ver "CPU, memoria e interfaces implementados"); en los demás
+casos esos campos son `null`.
 
 La hora de observación real es `sampledAt`. Usa ese campo para mostrar la
 antigüedad del resultado. El campo `ultimoPing` del CRUD sigue siendo
@@ -339,6 +340,88 @@ por diagnósticos indeterminados ni se rellenan alertas históricas. Al
 resolverse una alerta, su ticket conserva estado, asignación y comentarios.
 Si se elimina la alerta desde mantenimiento de base de datos, el vínculo
 queda en `null` y se conserva el ticket.
+
+## CPU, memoria e interfaces implementados
+
+Las muestras de `/api/dispositivos/:id/estado` (`latest`),
+`/metricas/ultima` y `/metricas` incluyen tres campos de métricas. Si no se
+midieron, valen `null`, nunca `0`. Ejemplo con valores reales del CSR1000v del
+laboratorio (se omiten GigabitEthernet2 a 4):
+
+```json
+{
+  "id": 31,
+  "deviceId": 1,
+  "sampledAt": "2026-12-04T01:00:00Z",
+  "available": true,
+  "diagnosticCode": "ok",
+  "cpu": 1,
+  "memoria": {
+    "porcentaje": 28.3,
+    "totalBytes": 1249870192,
+    "usadaBytes": 353726496,
+    "pools": [
+      {"nombre": "Processor", "totalBytes": 1249870192, "usadaBytes": 353726496, "libreBytes": 896143696},
+      {"nombre": "lsmpi_io", "totalBytes": 3149400, "usadaBytes": 3148576, "libreBytes": 824}
+    ]
+  },
+  "interfaces": [
+    {
+      "nombre": "GigabitEthernet1",
+      "tipo": "ethernetCsmacd",
+      "estadoAdmin": "up",
+      "estadoOper": "up",
+      "velocidadBps": 1024000000,
+      "mac": "0c:0b:57:10:00:00",
+      "bytesEntrada": 33547,
+      "bytesSalida": 1903,
+      "erroresEntrada": 0,
+      "erroresSalida": 0,
+      "descartesEntrada": 0,
+      "descartesSalida": 0,
+      "contadoresDesde": "2026-12-04T00:19:23.000781Z"
+    }
+  ]
+}
+```
+
+| Campo | Modelo YANG de IOS-XE 16.8 (ruta RESTCONF) | Cálculo |
+|---|---|---|
+| `cpu` | `Cisco-IOS-XE-process-cpu-oper:cpu-usage/cpu-utilization/one-minute` | Porcentaje entero del promedio de un minuto. Se pide solo esa hoja: el contenedor completo trae la lista de procesos (unos 184 KB en el CSR). |
+| `memoria` | `Cisco-IOS-XE-memory-oper:memory-statistics/memory-statistic` | La lista de pools se recorre completa: `pools` trae cada entrada (`name`, `total-memory`, `used-memory`, `free-memory`) como detalle. `porcentaje`, `totalBytes` y `usadaBytes` salen **solo del pool `Processor`**: `porcentaje` = `used-memory / total-memory × 100`, redondeado a 2 decimales. Los demás pools (por ejemplo `lsmpi_io`, que en el CSR está casi lleno) no entran en el porcentaje. Si no viene el pool `Processor`, o algún pool trae valores inválidos, `memoria` es `null`. |
+| `interfaces` | `ietf-interfaces:interfaces-state/interface` | Solo interfaces físicas, ordenadas por nombre: `name`, `type` sin prefijo, `admin-status`, `oper-status`, `speed`, `phys-address` y los contadores `in-octets`, `out-octets`, `in-errors`, `out-errors`, `in-discards`, `out-discards` y `discontinuity-time`. Se excluyen los tipos `other` (como `Control Plane`), `softwareLoopback`, `tunnel`, `propVirtual`, `l2vlan`, `l3ipvlan` e `ieee8023adLag`. |
+
+Reglas:
+
+- Solo se miden los equipos con `metodo=restconf` del colector periódico, con
+  la misma política de destinos (`MONITOR_ALLOWED_CIDRS`), las mismas
+  credenciales cifradas y el mismo TLS verificado que la prueba de
+  conectividad. Para `ping` y `snmp`, `cpu`, `memoria` e `interfaces` son
+  `null`. La prueba manual de conectividad no mide métricas.
+- Las métricas se piden solo si la raíz RESTCONF respondió. Cada modelo se
+  consulta por separado y con su propio plazo de `MONITOR_TIMEOUT`. Si uno
+  falla (HTTP no 2xx, tiempo agotado, respuesta mayor a 1 MiB o formato
+  inválido), solo ese campo queda en `null`. La disponibilidad no cambia por
+  un fallo de métricas.
+- RESTCONF manda los enteros de 64 bits como texto (RFC 7951); se convierten a
+  número. Dentro de una interfaz, un valor faltante o inválido deja `null` en
+  ese campo, no `0`.
+- Los contadores de interfaces son acumulados, tal como los da el equipo. El
+  backend no calcula tasas; las calcula el frontend con dos muestras.
+  `contadoresDesde` indica desde cuándo cuentan: si cambia entre dos
+  muestras, los contadores se reiniciaron.
+- `interfaces` es `[]` si se midió y no hay interfaces físicas, y `null` si no
+  se midió o el equipo reporta más de 256 interfaces físicas.
+- Almacenamiento: `cpu` en `cpu_percent`, `memoria.porcentaje` en
+  `memory_percent`, el objeto `memoria` completo en `memory_detail` (JSONB,
+  migración `00011`) e `interfaces` en `interfaces` (JSONB). Las muestras
+  anteriores devuelven `null` en los tres campos.
+- La lista, el detalle, el alta y la edición de dispositivos devuelven `cpu`
+  (entero) y `memoria` (el `porcentaje`, número) de la **última muestra**
+  del equipo, o `null` si esa muestra no los midió o no hay muestras.
+- Para confiar en una CA privada de los equipos, el backend lee
+  `RESTCONF_CA_FILE` (ver README). Sin una CA de confianza la conexión se
+  rechaza con el diagnóstico `tls`.
 
 ## Dashboard implementado
 
