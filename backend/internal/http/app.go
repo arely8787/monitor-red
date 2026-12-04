@@ -9,6 +9,7 @@ import (
 
 	"monitor-red/backend/internal/alerts"
 	"monitor-red/backend/internal/auth"
+	"monitor-red/backend/internal/dashboard"
 	"monitor-red/backend/internal/devices"
 	"monitor-red/backend/internal/monitoring"
 	"monitor-red/backend/internal/tickets"
@@ -27,7 +28,7 @@ type Handler struct {
 	repository devices.Repository
 }
 
-func New(repository devices.Repository, allowedOrigins string, ping func(context.Context) error, authentication *Authentication, connectivity *Connectivity, availabilityReader monitoring.AvailabilityReader, alertRepository alerts.Repository, ticketRepository tickets.Repository) *fiber.App {
+func New(repository devices.Repository, allowedOrigins string, ping func(context.Context) error, authentication *Authentication, connectivity *Connectivity, availabilityReader monitoring.AvailabilityReader, alertRepository alerts.Repository, ticketRepository tickets.Repository, dashboardRepository dashboard.Repository) *fiber.App {
 	origins := splitValues(allowedOrigins)
 	app := newApp(origins, ping)
 	protectWrite := csrf(origins)
@@ -44,6 +45,8 @@ func New(repository devices.Repository, allowedOrigins string, ping func(context
 	users.Post("/", protectWrite, authentication.createUser)
 	users.Patch("/:id", protectWrite, authentication.updateUser)
 	users.Put("/:id/password", protectWrite, authentication.changePassword)
+
+	app.Get("/api/dashboard", authentication.require, dashboardHandler{repository: dashboardRepository}.summary)
 
 	h := Handler{repository: repository}
 	devicesGroup := app.Group("/api/dispositivos", authentication.require)
