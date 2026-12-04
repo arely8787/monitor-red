@@ -180,8 +180,19 @@ PostgreSQL y Redis corren en la red privada `pulso-privada` sin puertos
 publicados; la aplicación usa el rol `pulso` (dueño de la base, sin
 privilegios globales) y la cuenta ACL `pulso` de Redis (usuario `default`
 deshabilitado). Pulso publica `127.0.0.1:8081` y Nginx sirve HTTPS con un
-certificado autofirmado (`/etc/pki/tls/certs/pulso.crt`) y redirige el 80.
+certificado autofirmado con los dominios y las IP (`/etc/pki/tls/certs/pulso.crt`) y redirige el 80.
 Todo arranca solo al encender el servidor.
+
+### Dominios y DNS de la red
+
+`deploy/almalinux/dominios.txt` lista los nombres de Pulso
+(`monitor.red.ar.com` como principal y `monitor.areyrom.com`). El instalador
+los agrega al certificado y a `CORS_ALLOW_ORIGINS`, y monta `dnsmasq` en el
+servidor como DNS de las redes conectadas: responde esos nombres con la IP de
+la red por la que llega la consulta y reenvía el resto al DNS del servidor.
+Los demás equipos entran por nombre si usan la IP del servidor como DNS
+(manual o por DHCP). En Windows, sin cambiar el DNS, también sirve
+`deploy/windows/registrar-dominios.ps1`, que los agrega al archivo hosts.
 
 En una base nueva crea el primer administrador con
 `sudo /usr/local/sbin/pulso-crear-admin`, que pide correo, nombre y

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Instala o actualiza Pulso en AlmaLinux 9 con Podman (quadlets de systemd)
-# y Nginx como proxy HTTPS. Se puede ejecutar de nuevo para actualizar: los
-# secretos, el certificado y la configuración de monitoreo se conservan.
+# Instala o actualiza Pulso en AlmaLinux 9 con Podman (quadlets de systemd),
+# Nginx como proxy HTTPS y dnsmasq como DNS de la red para los dominios de
+# dominios.txt. Se puede ejecutar de nuevo para actualizar: los secretos y la
+# configuración de monitoreo se conservan, y el certificado solo se rehace si
+# le falta algún dominio o IP.
 #
 # Uso, como root, en una carpeta con este directorio y, junto a él:
 #   app                 binario de ./build.sh (Linux amd64 con el frontend)
@@ -20,12 +22,22 @@ CONF=/etc/pulso
 QUADLETS=/etc/containers/systemd
 install -d -m 700 "$CONF"
 
-# Direcciones IPv4 del servidor, sin interfaces de contenedores.
+# --- Paquetes, firewall y SELinux ---
+dnf -y -q install nginx dnsmasq openssl policycoreutils-python-utils >/dev/null
+firewall-cmd -q --permanent --add-service=http --add-service=https --add-service=dns
+firewall-cmd -q --reload
+# Nginx necesita conectarse a 127.0.0.1:8081.
+[[ $(getsebool httpd_can_network_connect) == *on ]] || setsebool -P httpd_can_network_connect 1
+
+# Interfaces y direcciones IPv4 del servidor, sin las de contenedores.
+mapfile -t INTERFACES < <(ip -4 -o addr show scope global |
+  awk '$2 !~ /^(podman|cni|veth|virbr)/ {print $2}' | sort -u)
 mapfile -t IPS < <(ip -4 -o addr show scope global |
   awk '$2 !~ /^(podman|cni|veth|virbr)/ {split($4, a, "/"); print a[1]}')
 mapfile -t REDES < <(ip -4 -o route show scope link proto kernel |
   awk '$3 !~ /^(podman|cni|veth|virbr)/ && $1 ~ /\// {print $1}' | sort -u)
 ((${#IPS[@]})) || { echo "No se encontraron direcciones IPv4." >&2; exit 1; }
+mapfile -t DOMINIOS < <(grep -vE '^[[:space:]]*(#|$)' dominios.txt 2>/dev/null | tr -d ' \t\r' | sed '/^$/d' || true)
 
 unir() { local IFS=,; echo "$*"; }
 
@@ -45,6 +57,7 @@ source "$CONF/secretos.env"
 printf 'POSTGRES_PASSWORD=%s\n' "$POSTGRES_SUPER_PASSWORD" > "$CONF/postgres.env"
 
 ORIGENES=()
+for d in "${DOMINIOS[@]}"; do ORIGENES+=("https://$d"); done
 for ip in "${IPS[@]}"; do ORIGENES+=("https://$ip"); done
 cat > "$CONF/pulso.env" <<EOF
 PORT=8080
@@ -86,14 +99,25 @@ user pulso on #${HASH} ~monitor-red:* resetchannels +@all -@dangerous
 EOF
 chmod 644 "$CONF/redis-users.acl"   # solo contiene el hash
 
-# --- Certificado HTTPS autofirmado con las IP del servidor ---
+# --- Certificado HTTPS autofirmado con los dominios y las IP del servidor ---
 CRT=/etc/pki/tls/certs/pulso.crt
 KEY=/etc/pki/tls/private/pulso.key
+SAN=()
+for d in "${DOMINIOS[@]}"; do SAN+=("DNS:$d"); done
+for ip in "${IPS[@]}"; do SAN+=("IP:$ip"); done
+rehacer=false
 if [[ ! -s $CRT || ! -s $KEY ]]; then
-  SAN=()
-  for ip in "${IPS[@]}"; do SAN+=("IP:$ip"); done
+  rehacer=true
+else
+  ACTUAL=$(openssl x509 -in "$CRT" -noout -ext subjectAltName 2>/dev/null | tr -d ' \n' | tr ',' '\n' | sed 's/^.*Name://')
+  for s in "${SAN[@]}"; do
+    grep -qxF "${s/IP:/IPAddress:}" <<<"$ACTUAL" || rehacer=true
+  done
+fi
+if $rehacer; then
+  CN=${DOMINIOS[0]:-${IPS[0]}}
   openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 825 \
-    -subj "/O=Pulso/CN=${IPS[0]}" \
+    -subj "/O=Pulso/CN=$CN" \
     -addext "subjectAltName=$(unir "${SAN[@]}")" \
     -addext "extendedKeyUsage=serverAuth" \
     -keyout "$KEY" -out "$CRT" 2>/dev/null
@@ -149,5 +173,29 @@ systemctl enable -q nginx
 systemctl reload-or-restart nginx
 
 install -m 755 crear-admin.sh /usr/local/sbin/pulso-crear-admin
+
+# --- DNS de la red para los dominios de Pulso ---
+# dnsmasq contesta solo por las interfaces del servidor (no choca con el DNS
+# de Podman) y, con localise-queries, entrega la IP de la red por la que llegó
+# la consulta. El resto de los nombres se reenvía al DNS de /etc/resolv.conf.
+if ((${#DOMINIOS[@]})); then
+  for ip in "${IPS[@]}"; do echo "$ip ${DOMINIOS[*]}"; done > /etc/hosts.pulso
+  {
+    echo "# Generado por instalar.sh de Pulso; se sobrescribe al reinstalar."
+    for i in "${INTERFACES[@]}"; do echo "interface=$i"; done
+    echo "localise-queries"
+    echo "addn-hosts=/etc/hosts.pulso"
+    echo "domain-needed"
+    echo "bogus-priv"
+  } > /etc/dnsmasq.d/pulso.conf
+  install -d /etc/systemd/system/dnsmasq.service.d
+  printf '[Unit]\nWants=network-online.target\nAfter=network-online.target\n' \
+    > /etc/systemd/system/dnsmasq.service.d/pulso.conf
+  restorecon -q /etc/hosts.pulso /etc/dnsmasq.d/pulso.conf || true
+  systemctl daemon-reload
+  dnsmasq --test >/dev/null 2>&1 || { echo "Configuración de dnsmasq inválida." >&2; exit 1; }
+  systemctl enable -q dnsmasq
+  systemctl restart dnsmasq
+fi
 
 echo "Pulso listo en: $(unir "${ORIGENES[@]}")"
