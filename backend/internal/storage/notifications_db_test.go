@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"monitor-red/backend/internal/audit"
 	"monitor-red/backend/internal/devices"
 	"monitor-red/backend/internal/monitoring"
 	"monitor-red/backend/internal/notifications"
@@ -152,6 +153,8 @@ func TestTicketAssignmentNotifiesOnlyTheNewAssignee(t *testing.T) {
 }
 
 func TestAlertsNotifyActiveUsers(t *testing.T) {
+	t.Setenv("MONITOR_INTERVAL", "")
+	t.Setenv("MONITOR_ALERT_FAILURE_THRESHOLD", "3")
 	pool := testDatabase(t)
 	seedUsers(t, pool)
 	ctx := context.Background()
@@ -161,7 +164,11 @@ RETURNING id,updated_at`).Scan(&target.DeviceID, &target.UpdatedAt)
 	if err != nil {
 		t.Fatal(err)
 	}
-	deviceStore := NewDeviceStore(pool, nil, 3)
+	deviceStore := NewDeviceStore(pool, nil)
+	settings, err := NewMonitorSettingsStore(ctx, pool)
+	if err != nil {
+		t.Fatal(err)
+	}
 	at := target.UpdatedAt
 	record := func(ok bool) {
 		t.Helper()
@@ -171,7 +178,8 @@ RETURNING id,updated_at`).Scan(&target.DeviceID, &target.UpdatedAt)
 			code, state = "timeout", "offline"
 		}
 		sample := monitoring.AvailabilitySample{DeviceID: target.DeviceID, SampledAt: at, Available: &ok, DiagnosticCode: &code}
-		if err := deviceStore.RecordAvailability(ctx, target, sample, state); err != nil {
+		current, _ := settings.Snapshot()
+		if err := deviceStore.RecordAvailability(ctx, target, sample, state, current.FailureThreshold); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -220,6 +228,14 @@ RETURNING id,updated_at`).Scan(&target.DeviceID, &target.UpdatedAt)
 	// Segunda caída, resuelta a mano dos veces: solo la primera avisa.
 	record(false)
 	record(false)
+	actor := audit.WithActor(ctx, audit.Actor{ID: 1, Name: "Admin de prueba"})
+	if _, err := settings.Patch(actor, monitoring.SettingsPatch{FailureThreshold: new(2)}); err != nil {
+		t.Fatal(err)
+	}
+	if n := countOf(notifications.AlertOpened); n != 2 {
+		t.Fatalf("editar el umbral no debe abrir alertas ni enviar avisos: %d", n)
+	}
+	record(false) // La siguiente observación puede contar la racha vigente.
 	record(false)
 	alertStore := NewAlertStore(pool)
 	alert, err := alertStore.Resolve(ctx, 2, 1)

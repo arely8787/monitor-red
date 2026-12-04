@@ -105,14 +105,18 @@ func run(command string) error {
 	if err != nil {
 		return err
 	}
-	deviceStore := storage.NewDeviceStore(pool, cipher, cfg.MonitorAlertFailureThreshold)
+	settings, err := storage.NewMonitorSettingsStore(ctx, pool)
+	if err != nil {
+		return err
+	}
+	deviceStore := storage.NewDeviceStore(pool, cipher)
 	prober := monitoring.NewProber(policy, cipher, cfg.MonitorTimeout)
 	connectivity := api.NewConnectivity(deviceStore, prober)
-	app := api.New(deviceStore, cfg.AllowedOrigins, ping, authentication, connectivity, deviceStore, storage.NewAlertStore(pool), storage.NewTicketStore(pool), storage.NewDashboardStore(pool), storage.NewTopologyStore(pool), storage.NewNotificationStore(pool), storage.NewReportStore(pool), storage.NewAuditStore(pool), cfg.MonitorInterval)
+	app := api.New(deviceStore, cfg.AllowedOrigins, ping, authentication, connectivity, deviceStore, storage.NewAlertStore(pool), storage.NewTicketStore(pool), storage.NewDashboardStore(pool), storage.NewTopologyStore(pool), storage.NewNotificationStore(pool), storage.NewReportStore(pool), storage.NewAuditStore(pool), settings)
 	stop, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stopSignals()
 	if cfg.MonitorEnabled {
-		collector := monitoring.NewAvailabilityCollector(deviceStore, prober, cfg.MonitorDeviceIDs, cfg.MonitorInterval, cfg.MonitorConcurrency)
+		collector := monitoring.NewAvailabilityCollector(deviceStore, prober, cfg.MonitorDeviceIDs, settings, cfg.MonitorConcurrency)
 		done := make(chan struct{})
 		go func() {
 			defer close(done)

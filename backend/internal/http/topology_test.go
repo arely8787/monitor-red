@@ -58,6 +58,12 @@ func (m *memoryTopology) Delete(_ context.Context, id int64) error {
 	return topology.ErrNotFound
 }
 
+type topologySettings struct{ interval time.Duration }
+
+func (s *topologySettings) Snapshot() (monitoring.Settings, <-chan struct{}) {
+	return monitoring.Settings{Interval: s.interval}, nil
+}
+
 func TestTopologyRoutes(t *testing.T) {
 	adminToken, readerToken := strings.Repeat("E", 43), strings.Repeat("F", 43)
 	users := &memoryUsers{next: 3, items: map[int64]auth.User{1: {ID: 1, Role: auth.Admin, Active: true}, 2: {ID: 2, Role: auth.Reader, Active: true}}}
@@ -65,7 +71,8 @@ func TestTopologyRoutes(t *testing.T) {
 	authentication := &Authentication{Users: users, Sessions: sessions, TTL: time.Hour}
 	now := time.Date(2026, 12, 4, 1, 0, 0, 0, time.UTC)
 	repository := &memoryTopology{now: now}
-	h := topologyHandler{repository: repository, maxAge: 3 * time.Minute, now: func() time.Time { return now }}
+	settings := &topologySettings{interval: time.Minute}
+	h := topologyHandler{repository: repository, settings: settings, now: func() time.Time { return now }}
 	app := newApp([]string{"http://localhost:3000"}, func(context.Context) error { return nil })
 	protectWrite := csrf([]string{"http://localhost:3000"})
 	app.Get("/api/topologia", authentication.require, h.get)
@@ -134,6 +141,14 @@ func TestTopologyRoutes(t *testing.T) {
 		if status != 200 || !strings.Contains(body, `"nodos":[{"id":1`) || !strings.Contains(body, `"interfaz":"GigabitEthernet1","estado":"up"`) {
 			t.Fatalf("topología: %d %s", status, body)
 		}
+	}
+
+	// La misma observación se vuelve vieja al reducir el intervalo efectivo.
+	now = now.Add(10 * time.Second)
+	settings.interval = time.Second
+	if status, body := call("GET", "/api/topologia", readerToken, "", false); status != 200 ||
+		!strings.Contains(body, `"interfaz":"GigabitEthernet1","estado":"desconocido"`) {
+		t.Fatalf("topología con el intervalo nuevo: %d %s", status, body)
 	}
 
 	if status, body := call("DELETE", "/api/enlaces/1", readerToken, "", true); status != 403 {

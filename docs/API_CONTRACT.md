@@ -54,6 +54,7 @@ La cookie `monitor_red_session` es `HttpOnly`, `SameSite=Lax`, de alcance
 `/` y `Secure` con HTTPS de producción. Redis conserva la sesión durante
 `SESSION_TTL` sin renovarla en cada petición. Envía
 `X-CSRF-Protection: 1` en login, logout y todas las escrituras autenticadas.
+La lectura de `/api/configuracion` también exige esta cabecera.
 Cuando el navegador envía `Origin`, debe coincidir con un origen de
 `CORS_ALLOW_ORIGINS`. Usa `credentials: 'include'` al consumir la API
 desde el puerto de Vite y el mismo hostname en ambas URLs. En producción
@@ -557,7 +558,7 @@ dispositivo:
 | `down` | Igual, con `estadoOper="down"` o `"lowerLayerDown"`. |
 | `desconocido` | No hay muestras; la última muestra no midió interfaces (`interfaces=null`, por ejemplo un equipo `ping` o un fallo de RESTCONF); la muestra es **vieja**; la interfaz no aparece en la medición; o su `estadoOper` falta o es otro valor (`testing`, `unknown`, `dormant`, `notPresent`). |
 
-Una muestra es vieja si tiene más de **3 × `MONITOR_INTERVAL`** de
+Una muestra es vieja si tiene más de **3 × el intervalo efectivo de monitoreo** de
 antigüedad (con el valor por defecto, 3 minutos), por ejemplo si el monitoreo
 se apagó. `observadoEn` es el `sampledAt` de la muestra usada, también cuando
 es vieja; es `null` si no hay muestras o la última no midió interfaces.
@@ -855,7 +856,7 @@ se agrega: no hay ruta para editar ni borrar entradas. La consulta no requiere C
 | GET `/api/auditoria` | Solo admin | 200 con `{items,nextCursor}`. |
 
 **Parámetros:** `usuarioId` (quién hizo la acción), `recurso`
-(`usuario`, `dispositivo`, `alerta`, `ticket` o `enlace`), `recursoId`
+(`usuario`, `dispositivo`, `alerta`, `ticket`, `enlace` o `configuracion`), `recursoId`
 (requiere `recurso`), `limit` de 1 a 100 (50 por defecto) y `cursor`.
 `usuarioId`, `recursoId` y `cursor` son enteros positivos. Sin cursor, se
 devuelve la primera página. Para avanzar, envía `nextCursor` como `cursor`
@@ -916,6 +917,7 @@ GET /api/auditoria?recurso=dispositivo&limit=2
 | `ticket.comentar` | POST `/api/tickets/:id/comentarios` | `{comentarioId}` |
 | `enlace.crear` | POST `/api/enlaces` | `{extremos,descripcion}` como se guardaron |
 | `enlace.eliminar` | DELETE `/api/enlaces/:id` | `{extremos,descripcion}` como estaban antes de borrar |
+| `configuracion.editar` | PATCH `/api/configuracion` | `{cambios}` con el intervalo o el umbral que cambió. Usa `recursoId=1`. |
 
 - `cambios` tiene la forma `{campo: {antes, despues}}` y solo lleva los
   campos que cambiaron. En dispositivos incluye `nombre`, `ip`, `tipo`,
@@ -960,10 +962,76 @@ sesión; 403 para lectores (`Solo un administrador puede hacer esto.`);
 **Almacenamiento:** la migración `00015` crea
 `audit_log(id, user_id, user_name, accion, recurso, recurso_id, detalle JSONB,
 created_at)`. `user_id`, `user_name` y `recurso_id` se guardan como datos
-históricos. El esquema usa un `CHECK` de los cinco recursos e índices por
+históricos. La migración `00016` agrega `configuracion` al `CHECK` de
+recursos admitidos. Se mantienen los índices por
 `(user_id, id DESC)`, `(recurso, id DESC)` y
 `(recurso, recurso_id, id DESC)`. No hay borrado automático de entradas
 antiguas.
+
+## Configuración del monitoreo
+
+| Método y ruta | Acceso | Resultado |
+|---|---|---|
+| GET `/api/configuracion` | Admin con sesión y CSRF | 200 con los ajustes efectivos. |
+| PATCH `/api/configuracion` | Admin con sesión y CSRF | 200 con los ajustes efectivos después de aplicar los campos enviados. |
+
+**Integración con Vue.** Envía `X-CSRF-Protection: 1` en **ambas solicitudes**.
+El cliente actual agrega esa cabecera automáticamente para las escrituras.
+Para consultar la pestaña Configuración, agrega la cabecera explícitamente
+al GET. Usa la cookie de sesión y un origen permitido cuando el navegador
+envíe `Origin`.
+
+| Campo | Predeterminado | Valores admitidos |
+|---|---|---|
+| `intervaloMonitoreo` | `"1m0s"` (60 segundos) | Duración de Go como cadena, de `1s` a `24h` inclusive. Acepta fracciones de segundo y devuelve la forma normalizada. |
+| `umbralFallosAlerta` | `3` | Entero JSON de `2` a `100` inclusive. |
+
+```http
+PATCH /api/configuracion
+Content-Type: application/json
+X-CSRF-Protection: 1
+
+{"intervaloMonitoreo":"90s"}
+```
+
+```json
+{"intervaloMonitoreo":"1m30s","umbralFallosAlerta":3}
+```
+
+Envía uno o ambos campos. Los campos omitidos conservan su valor efectivo.
+Un ajuste que coincide con su valor efectivo devuelve 200 sin crear una
+sobrescritura ni una entrada de auditoría. Se devuelve 400 ante un cuerpo
+vacío, JSON inválido, campos desconocidos, valores nulos, tipos incorrectos
+o valores fuera de rango. Se devuelve 401 sin sesión, 403 por rol
+insuficiente o CSRF, 415 si PATCH carece de `Content-Type: application/json`
+y 500 si falla la escritura. Los errores usan `{"message":"…"}` en español.
+
+**Precedencia por campo.** Primero se usa el valor guardado en PostgreSQL.
+En su ausencia se usa `MONITOR_INTERVAL` o
+`MONITOR_ALERT_FAILURE_THRESHOLD`, y si la variable está vacía se usa el
+predeterminado. Al arrancar, el backend carga los valores persistidos y
+valida el respaldo de entorno de cada campo que lo necesita. La API también
+funciona con `MONITOR_ENABLED=false` y el colector sigue apagado. La
+activación, los IDs de equipos, las redes permitidas y denegadas, los puertos
+RESTCONF, el timeout, la concurrencia y la política de conectividad se
+controlan desde el entorno del backend.
+
+**Aplicación.** Se publican los ajustes en el proceso una vez confirmada
+la transacción de PostgreSQL. Cada ciclo utiliza una sola instantánea.
+Si cambia el intervalo durante la espera, se calcula el próximo ciclo a
+partir del fin del último, sin solapar sondeos. El umbral se usa desde el
+siguiente ciclo y puede contar la racha vigente. Editar los ajustes por sí
+solo no genera ni resuelve alertas. La topología aplica tres veces el
+intervalo efectivo para evaluar la antigüedad de las muestras.
+
+La aplicación inmediata corresponde a la instancia que atiende el cambio.
+Las otras instancias no reciben avisos de actualización. Cargan la
+configuración persistida al reiniciarse o al atender un PATCH de esta ruta.
+
+**Auditoría.** Un cambio efectivo registra `configuracion.editar` sobre
+`configuracion` con `recursoId=1`, en la misma transacción. Si falla la
+auditoría, se revierte el ajuste y la configuración activa del proceso se
+conserva. Se puede consultar con `GET /api/auditoria?recurso=configuracion`.
 
 ## Convenciones propuestas
 

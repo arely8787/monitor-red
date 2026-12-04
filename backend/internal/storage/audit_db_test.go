@@ -20,6 +20,7 @@ import (
 	api "monitor-red/backend/internal/http"
 	"monitor-red/backend/internal/monitoring"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -72,10 +73,14 @@ func TestAuditAdministrativeRoutes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	deviceStore := NewDeviceStore(pool, cipher, 2)
+	deviceStore := NewDeviceStore(pool, cipher)
+	settings, err := NewMonitorSettingsStore(ctx, pool)
+	if err != nil {
+		t.Fatal(err)
+	}
 	app := api.New(deviceStore, "http://localhost:3000", pool.Ping, authentication, nil, deviceStore, NewAlertStore(pool),
 		NewTicketStore(pool), NewDashboardStore(pool), NewTopologyStore(pool), NewNotificationStore(pool),
-		NewReportStore(pool), NewAuditStore(pool), time.Minute)
+		NewReportStore(pool), NewAuditStore(pool), settings)
 
 	call := func(method, path, token, body string, wantStatus int) []byte {
 		t.Helper()
@@ -87,7 +92,8 @@ func TestAuditAdministrativeRoutes(t *testing.T) {
 		if token != "" {
 			req.Header.Set("Cookie", "monitor_red_session="+token)
 		}
-		resp, err := app.Test(req)
+		// Las operaciones con bcrypt pueden superar el plazo de Fiber con -race.
+		resp, err := app.Test(req, fiber.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -253,7 +259,7 @@ VALUES ($1,'R1','caida_disponibilidad','critica') RETURNING id`, deviceID).Scan(
 			diagnostic, state = "timeout", "offline"
 		}
 		sample := monitoring.AvailabilitySample{DeviceID: deviceID, SampledAt: at, Available: &available, DiagnosticCode: &diagnostic}
-		if err := deviceStore.RecordAvailability(ctx, target, sample, state); err != nil {
+		if err := deviceStore.RecordAvailability(ctx, target, sample, state, 2); err != nil {
 			t.Fatal(err)
 		}
 	}

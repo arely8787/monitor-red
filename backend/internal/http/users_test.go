@@ -109,7 +109,8 @@ func TestProfileIncludesCreatedAt(t *testing.T) {
 		if cookie != "" {
 			request.Header.Set("Cookie", cookie)
 		}
-		response, err := app.Test(request)
+		// Las operaciones con bcrypt pueden superar el plazo de Fiber con -race.
+		response, err := app.Test(request, fiber.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
 		if err != nil {
 			t.Fatal(err)
 		}

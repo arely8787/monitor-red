@@ -7,25 +7,25 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"monitor-red/backend/internal/monitoring"
 )
 
 type Config struct {
-	Port                         string
-	DatabaseURL                  string
-	RedisURL                     string
-	AllowedOrigins               string
-	SessionTTL                   time.Duration
-	SecureCookie                 bool
-	RESTCONFKey                  string
-	MonitorAllowedCIDRs          string
-	MonitorDeniedCIDRs           string
-	MonitorRESTCONFPorts         string
-	MonitorTimeout               time.Duration
-	MonitorEnabled               bool
-	MonitorDeviceIDs             []int64
-	MonitorInterval              time.Duration
-	MonitorAlertFailureThreshold int
-	MonitorConcurrency           int
+	Port                 string
+	DatabaseURL          string
+	RedisURL             string
+	AllowedOrigins       string
+	SessionTTL           time.Duration
+	SecureCookie         bool
+	RESTCONFKey          string
+	MonitorAllowedCIDRs  string
+	MonitorDeniedCIDRs   string
+	MonitorRESTCONFPorts string
+	MonitorTimeout       time.Duration
+	MonitorEnabled       bool
+	MonitorDeviceIDs     []int64
+	MonitorConcurrency   int
 }
 
 func Load() (Config, error) {
@@ -74,25 +74,15 @@ func (cfg *Config) LoadHTTP() error {
 		return errors.New("MONITOR_ENABLED debe ser true o false")
 	}
 	if !cfg.MonitorEnabled {
-		cfg.MonitorAlertFailureThreshold = 0
 		return nil
 	}
 	if cfg.MonitorAllowedCIDRs == "" {
 		return errors.New("MONITOR_ALLOWED_CIDRS es obligatoria para monitoreo periódico")
 	}
-	cfg.MonitorInterval, err = time.ParseDuration(valueOrDefault("MONITOR_INTERVAL", "60s"))
-	if err != nil || cfg.MonitorInterval < time.Second || cfg.MonitorInterval > 24*time.Hour {
-		return errors.New("MONITOR_INTERVAL debe estar entre 1s y 24h")
-	}
 	cfg.MonitorConcurrency, err = strconv.Atoi(valueOrDefault("MONITOR_CONCURRENCY", "2"))
 	if err != nil || cfg.MonitorConcurrency < 1 || cfg.MonitorConcurrency > 4 {
 		return errors.New("MONITOR_CONCURRENCY debe estar entre 1 y 4")
 	}
-	cfg.MonitorAlertFailureThreshold, err = strconv.Atoi(valueOrDefault("MONITOR_ALERT_FAILURE_THRESHOLD", "3"))
-	if err != nil || cfg.MonitorAlertFailureThreshold < 2 || cfg.MonitorAlertFailureThreshold > 100 {
-		return errors.New("MONITOR_ALERT_FAILURE_THRESHOLD debe estar entre 2 y 100")
-	}
-
 	cfg.MonitorDeviceIDs = nil
 	seen := make(map[int64]bool)
 	for _, value := range strings.Split(os.Getenv("MONITOR_DEVICE_IDS"), ",") {
@@ -114,4 +104,27 @@ func valueOrDefault(key, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+func ResolveMonitorSettings(overrides monitoring.SettingsPatch) (monitoring.Settings, error) {
+	var settings monitoring.Settings
+	if overrides.Interval != nil {
+		settings.Interval = *overrides.Interval
+	} else {
+		interval, err := monitoring.ParseInterval(valueOrDefault("MONITOR_INTERVAL", monitoring.DefaultInterval.String()))
+		if err != nil {
+			return settings, errors.New("MONITOR_INTERVAL debe estar entre 1s y 24h")
+		}
+		settings.Interval = interval
+	}
+	if overrides.FailureThreshold != nil {
+		settings.FailureThreshold = *overrides.FailureThreshold
+	} else {
+		threshold, err := strconv.Atoi(valueOrDefault("MONITOR_ALERT_FAILURE_THRESHOLD", strconv.Itoa(monitoring.DefaultFailureThreshold)))
+		if err != nil || monitoring.ValidateFailureThreshold(threshold) != nil {
+			return settings, errors.New("MONITOR_ALERT_FAILURE_THRESHOLD debe estar entre 2 y 100")
+		}
+		settings.FailureThreshold = threshold
+	}
+	return settings, nil
 }

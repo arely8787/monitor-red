@@ -32,7 +32,7 @@ type Handler struct {
 	repository devices.Repository
 }
 
-func New(repository devices.Repository, allowedOrigins string, ping func(context.Context) error, authentication *Authentication, connectivity *Connectivity, availabilityReader monitoring.AvailabilityReader, alertRepository alerts.Repository, ticketRepository tickets.Repository, dashboardRepository dashboard.Repository, topologyRepository topology.Repository, notificationRepository notifications.Repository, reportRepository reports.Repository, auditRepository audit.Repository, monitorInterval time.Duration) *fiber.App {
+func New(repository devices.Repository, allowedOrigins string, ping func(context.Context) error, authentication *Authentication, connectivity *Connectivity, availabilityReader monitoring.AvailabilityReader, alertRepository alerts.Repository, ticketRepository tickets.Repository, dashboardRepository dashboard.Repository, topologyRepository topology.Repository, notificationRepository notifications.Repository, reportRepository reports.Repository, auditRepository audit.Repository, settings monitorSettingsRepository) *fiber.App {
 	origins := splitValues(allowedOrigins)
 	app := newApp(origins, ping)
 	protectWrite := csrf(origins)
@@ -55,7 +55,11 @@ func New(repository devices.Repository, allowedOrigins string, ping func(context
 
 	app.Get("/api/auditoria", authentication.require, adminOnly, auditHandler{repository: auditRepository}.list)
 
-	topologyAPI := topologyHandler{repository: topologyRepository, maxAge: topology.StaleIntervals * monitorInterval}
+	configuration := monitorSettingsHandler{repository: settings}
+	app.Get("/api/configuracion", authentication.require, adminOnly, protectWrite, configuration.get)
+	app.Patch("/api/configuracion", authentication.require, adminOnly, protectWrite, configuration.patch)
+
+	topologyAPI := topologyHandler{repository: topologyRepository, settings: settings}
 	app.Get("/api/topologia", authentication.require, topologyAPI.get)
 	app.Post("/api/enlaces", authentication.require, adminOnly, protectWrite, topologyAPI.create)
 	app.Delete("/api/enlaces/:id", authentication.require, adminOnly, protectWrite, topologyAPI.remove)

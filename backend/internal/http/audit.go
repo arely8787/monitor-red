@@ -19,7 +19,7 @@ func (h auditHandler) list(c fiber.Ctx) error {
 	}
 	query.Resource = c.Query("recurso")
 	switch query.Resource {
-	case "", "usuario", "dispositivo", "alerta", "ticket", "enlace":
+	case "", "usuario", "dispositivo", "alerta", "ticket", "enlace", "configuracion":
 	default:
 		return badRequest(errors.New("recurso inválido"))
 	}
