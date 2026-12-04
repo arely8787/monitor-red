@@ -489,6 +489,128 @@ base. La migración `00010` agrega un índice sobre
 `metric_samples(sampled_at)` para que la consulta de un mes no recorra toda
 la tabla.
 
+## Topología implementada
+
+Los enlaces los captura un admin: no se descubren por CDP ni LLDP. Cada enlace
+une dos extremos. Un extremo es un dispositivo del inventario más una
+interfaz, o un **extremo externo**: un nombre libre para un equipo fuera del
+inventario (por ejemplo el host Linux del laboratorio). Al menos un extremo
+debe ser un dispositivo. El estado sale de las interfaces que ya mide el
+colector ("CPU, memoria e interfaces implementados"); si no hay medición
+vigente, es `desconocido`, nunca supuesto.
+
+| Método y ruta | Acceso | Entrada y resultado |
+|---|---|---|
+| GET `/api/topologia` | Admin y lector | 200 con `{nodos,enlaces}`. |
+| POST `/api/enlaces` | Solo admin, con `X-CSRF-Protection: 1` | JSON `{extremos,descripcion}`. 201 con el enlace, en el mismo formato que en `/api/topologia`. |
+| DELETE `/api/enlaces/:id` | Solo admin, con `X-CSRF-Protection: 1` | 204 sin cuerpo. 404 si no existe. |
+
+No hay edición: para cambiar un enlace, se borra y se vuelve a crear.
+
+Ejemplo real con el CSR1000v del laboratorio (Gi1 arriba y Gi2 apagada):
+
+```json
+{
+  "nodos": [
+    {"id": 1, "nombre": "R1", "tipo": "router", "ip": "192.168.122.187", "estado": "online"}
+  ],
+  "enlaces": [
+    {
+      "id": 1,
+      "descripcion": "Gi1 hacia el host del laboratorio",
+      "estado": "up",
+      "extremos": [
+        {"externo": false, "deviceId": 1, "nombre": null, "interfaz": "GigabitEthernet1", "estado": "up", "observadoEn": "2026-12-04T00:56:34.939223Z"},
+        {"externo": true, "deviceId": null, "nombre": "Host Linux (virbr0)", "interfaz": null, "estado": null, "observadoEn": null}
+      ],
+      "createdAt": "2026-12-04T00:56:46.402107Z"
+    },
+    {
+      "id": 2,
+      "descripcion": "",
+      "estado": "down",
+      "extremos": [
+        {"externo": true, "deviceId": null, "nombre": "Puerto sin cable", "interfaz": null, "estado": null, "observadoEn": null},
+        {"externo": false, "deviceId": 1, "nombre": null, "interfaz": "GigabitEthernet2", "estado": "down", "observadoEn": "2026-12-04T00:56:34.939223Z"}
+      ],
+      "createdAt": "2026-12-04T00:56:46.416663Z"
+    }
+  ]
+}
+```
+
+**Nodos:** todos los dispositivos del inventario, tengan o no enlaces,
+ordenados por `id`, con `id`, `nombre`, `tipo`, `ip` y `estado` (el estado
+persistido del dispositivo). Los extremos externos no son nodos.
+
+**Extremos:** todos tienen las mismas claves. En un extremo con dispositivo,
+`externo=false`, `nombre=null`, y `deviceId` e `interfaz` con valor. En un
+extremo externo, `externo=true`, `nombre` con valor, y `deviceId`,
+`interfaz`, `estado` y `observadoEn` en `null`.
+
+**Estado de un extremo con dispositivo**, tomado de la **última muestra** del
+dispositivo:
+
+| `estado` | Cuándo |
+|---|---|
+| `up` | La última muestra midió interfaces, no es vieja, y la interfaz con ese nombre exacto tiene `estadoOper="up"`. |
+| `down` | Igual, con `estadoOper="down"` o `"lowerLayerDown"`. |
+| `desconocido` | No hay muestras; la última muestra no midió interfaces (`interfaces=null`, por ejemplo un equipo `ping` o un fallo de RESTCONF); la muestra es **vieja**; la interfaz no aparece en la medición; o su `estadoOper` falta o es otro valor (`testing`, `unknown`, `dormant`, `notPresent`). |
+
+Una muestra es vieja si tiene más de **3 × `MONITOR_INTERVAL`** de
+antigüedad (con el valor por defecto, 3 minutos), por ejemplo si el monitoreo
+se apagó. `observadoEn` es el `sampledAt` de la muestra usada, también cuando
+es vieja; es `null` si no hay muestras o la última no midió interfaces.
+
+**Estado del enlace**, solo con los extremos con dispositivo (los externos no
+cuentan):
+- `down` si algún extremo medido está `down`;
+- `up` si todos los extremos con dispositivo están `up`;
+- `desconocido` en cualquier otro caso.
+
+**Alta (`POST /api/enlaces`):**
+
+```json
+{
+  "extremos": [
+    {"deviceId": 1, "interfaz": "GigabitEthernet1"},
+    {"nombre": "Host Linux (virbr0)"}
+  ],
+  "descripcion": "Gi1 hacia el host del laboratorio"
+}
+```
+
+- `extremos` debe traer exactamente dos elementos. Cada uno lleva
+  `deviceId` e `interfaz`, o solo `nombre` para un extremo externo; mezclar
+  las dos formas es inválido. Al menos uno debe tener `deviceId`.
+- `interfaz` y `nombre` se recortan y deben tener de 1 a 64 caracteres, sin
+  caracteres de control. `interfaz` se compara con el nombre medido tal cual,
+  distinguiendo mayúsculas (`GigabitEthernet1`).
+- Los dos extremos pueden ser del mismo dispositivo si usan interfaces
+  distintas. El mismo dispositivo con la misma interfaz dos veces es inválido.
+- `descripcion` es opcional, de hasta 255 caracteres sin caracteres de
+  control; vale `""` si se omite.
+- No se exige que la interfaz ya esté medida: mientras no se mida, su estado
+  es `desconocido`.
+- Errores: 400 si el cuerpo es inválido o un `deviceId` no existe (`el
+  dispositivo del extremo no existe`); 409 si la interfaz de un dispositivo
+  ya pertenece a otro enlace (`la interfaz ya pertenece a otro enlace`). Esta
+  regla solo aplica a extremos con dispositivo; un nombre externo puede
+  repetirse. 401 sin sesión, 403 para lector o sin CSRF, 415 si el cuerpo no
+  es JSON.
+
+**Orden y borrado:** `enlaces` va ordenado por `id` y cada enlace conserva sus
+extremos en el orden en que se capturaron. Al eliminar un dispositivo se
+eliminan sus enlaces.
+
+**Almacenamiento:** la migración `00012` crea la tabla `links` con los dos
+extremos (`device_*_id` e `interface_*`, o `external_*`), `descripcion` y
+`created_at`. Las llaves foráneas a `devices` usan `ON DELETE CASCADE`. Los
+`CHECK` de la tabla rechazan extremos mezclados, enlaces sin dispositivo, el
+mismo extremo dos veces y textos fuera de rango. Que una interfaz esté en un
+solo enlace, como extremo A o B, lo garantizan índices únicos por columna más
+una validación en el alta, dentro de una transacción con bloqueo.
+
 ## Convenciones propuestas
 
 - Mantener JSON y el campo de error `message`. Devolver 401 sin sesión, 403 cuando el rol carezca de permiso y 404 para un recurso inexistente o fuera del alcance del usuario.
@@ -503,7 +625,6 @@ implementar cada módulo.
 
 | Método y ruta | Permiso propuesto | Entrada y resultado |
 |---|---|---|
-| GET `/api/topologia` | Admin y lector | `{nodos,enlaces}`. Nodos por ID de dispositivo. Enlaces con IDs de extremos, interfaces y estado observado. |
 | GET `/api/notificaciones` | Admin y lector | Bandeja del usuario autenticado. Filtro de lectura. |
 | PATCH `/api/notificaciones/:id` | Admin y lector, solo propias | `{leida:true}`. 200 con el registro actualizado. |
 | POST `/api/notificaciones/leer-todas` | Admin y lector, solo propias | Marca la bandeja propia como leída. 204. |
