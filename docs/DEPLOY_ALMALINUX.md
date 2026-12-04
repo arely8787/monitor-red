@@ -153,3 +153,41 @@ curl -i "$base/api/configuracion"
 y Redis responden o 503 si alguna dependencia falla. Verifica la migración
 por separado. La ruta Vue devuelve el mismo HTML que la raíz. La API
 inexistente devuelve 404 JSON y la protegida devuelve 401 sin sesión.
+
+## Instalación del laboratorio con `deploy/almalinux`
+
+La carpeta `deploy/almalinux` automatiza esta guía en un AlmaLinux 9 con
+Podman rootful (quadlets de systemd), Nginx y firewalld. Desde la raíz del
+repositorio, en una máquina con Go y Node:
+
+```bash
+./build.sh
+ssh <usuario>@<servidor> 'mkdir -p ~/pulso-despliegue'
+scp app Dockerfile.backend deploy/almalinux/* <usuario>@<servidor>:pulso-despliegue/
+ssh -t <usuario>@<servidor> 'cd ~/pulso-despliegue && sudo ./instalar.sh'
+```
+
+`instalar.sh` se puede repetir para actualizar. Conserva lo que ya existe en
+`/etc/pulso`:
+
+- `secretos.env`: contraseñas de PostgreSQL y Redis y `RESTCONF_ENCRYPTION_KEY`, generadas una sola vez.
+- `pulso.env`: se regenera; los orígenes HTTPS son las IP del servidor.
+- `monitoreo.env`: se crea una vez con las redes conectadas al servidor, sus
+  propias IP excluidas e IDs 1 a 50 autorizados (los que no existen se
+  ignoran). Edítalo y ejecuta `sudo systemctl restart pulso` para cambiarlo.
+
+PostgreSQL y Redis corren en la red privada `pulso-privada` sin puertos
+publicados; la aplicación usa el rol `pulso` (dueño de la base, sin
+privilegios globales) y la cuenta ACL `pulso` de Redis (usuario `default`
+deshabilitado). Pulso publica `127.0.0.1:8081` y Nginx sirve HTTPS con un
+certificado autofirmado (`/etc/pki/tls/certs/pulso.crt`) y redirige el 80.
+Todo arranca solo al encender el servidor.
+
+En una base nueva crea el primer administrador con
+`sudo /usr/local/sbin/pulso-crear-admin`, que pide correo, nombre y
+contraseña sin mostrarla.
+
+Para monitorear equipos RESTCONF con CA privada, copia su `ca.crt` a
+`/etc/pulso/restconf-ca.crt`, descomenta las dos líneas indicadas en
+`/etc/containers/systemd/pulso.container` y ejecuta
+`sudo systemctl daemon-reload && sudo systemctl restart pulso`.

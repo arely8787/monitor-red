@@ -1,0 +1,18 @@
+[Unit]
+Description=Redis de Pulso
+
+[Container]
+Image=mirror.gcr.io/library/redis:8-alpine
+ContainerName=pulso-redis
+Network=pulso.network
+Volume=pulso-redis-datos:/data
+# Cuenta ACL dedicada; el usuario default queda deshabilitado.
+Volume=/etc/pulso/redis-users.acl:/etc/redis/users.acl:ro,Z
+Exec=redis-server --aclfile /etc/redis/users.acl --appendonly yes
+
+[Service]
+Restart=always
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,3 @@
+# Red privada de Pulso. PostgreSQL y Redis no publican puertos.
+[Network]
+NetworkName=pulso-privada

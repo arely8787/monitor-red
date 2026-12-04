@@ -1,0 +1,28 @@
+[Unit]
+Description=Pulso (web, API y monitoreo)
+Requires=pulso-postgres.service pulso-redis.service
+After=pulso-postgres.service pulso-redis.service
+
+[Container]
+Image=localhost/pulso:local
+ContainerName=pulso
+Network=pulso.network
+EnvironmentFile=/etc/pulso/pulso.env
+EnvironmentFile=/etc/pulso/monitoreo.env
+# Solo loopback: Nginx termina HTTPS y reenvía aquí.
+PublishPort=127.0.0.1:8081:8080
+Sysctl="net.ipv4.ping_group_range=101 101"
+HealthCmd=curl -fsS -o /dev/null http://127.0.0.1:8080/readyz
+HealthInterval=15s
+HealthRetries=4
+# Para equipos RESTCONF con CA privada, copia su ca.crt a
+# /etc/pulso/restconf-ca.crt y descomenta las dos líneas siguientes.
+#Environment=SSL_CERT_DIR=/etc/ssl/certs:/etc/pulso/restconf-ca
+#Volume=/etc/pulso/restconf-ca.crt:/etc/pulso/restconf-ca/restconf-ca.crt:ro,Z
+
+[Service]
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,21 @@
+[Unit]
+Description=PostgreSQL de Pulso
+
+[Container]
+Image=mirror.gcr.io/library/postgres:18-alpine
+ContainerName=pulso-postgres
+Network=pulso.network
+EnvironmentFile=/etc/pulso/postgres.env
+# PostgreSQL 18 guarda el clúster en un subdirectorio por versión.
+Volume=pulso-postgres-datos:/var/lib/postgresql
+HealthCmd=pg_isready -h 127.0.0.1 -U postgres
+HealthInterval=5s
+HealthRetries=20
+Notify=healthy
+
+[Service]
+Restart=always
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target
