@@ -102,12 +102,37 @@
           </p>
         </v-card>
 
-        <v-card class="state rise unmeasured" style="--i: 2">
+        <!-- Carga: CPU y memoria de la última muestra (solo equipos RESTCONF). -->
+        <v-card v-if="conCarga.length > 0" class="pa-4 rise carga" style="--i: 2">
+          <div class="eyebrow">Carga · ahora</div>
+
+          <router-link v-for="d in conCarga" :key="d.id" class="carga__row" :to="`/dispositivos/${d.id}`">
+            <span class="carga__name">{{ d.nombre }}</span>
+
+            <span class="carga__m">
+              <span class="carga__l">CPU</span>
+              <span class="carga__bar"><i :style="{ width: d.cpu === null ? '0%' : `${Math.min(100, d.cpu)}%` }" /></span>
+              <span class="carga__v font-mono tabular">{{ d.cpu === null ? '—' : `${d.cpu}%` }}</span>
+            </span>
+
+            <span class="carga__m">
+              <span class="carga__l">Mem</span>
+              <span class="carga__bar"><i :style="{ width: d.memoria === null ? '0%' : `${Math.min(100, d.memoria)}%` }" /></span>
+              <span class="carga__v font-mono tabular">{{ d.memoria === null ? '—' : `${d.memoria.toFixed(0)}%` }}</span>
+            </span>
+          </router-link>
+
+          <p class="carga__foot">Solo equipos RESTCONF; «—» si no se midió en la última muestra.</p>
+        </v-card>
+
+        <v-card v-else class="state rise unmeasured" style="--i: 2">
           <div class="eyebrow">Carga</div>
-          <div class="state__title">CPU y memoria aún no se miden.</div>
+          <div class="state__title">Sin CPU ni memoria todavía.</div>
 
           <p class="state__text">
-            El servidor todavía no recolecta estas métricas. La gráfica aparecerá cuando exista la recolección por RESTCONF.
+            {{ hayRestconf
+              ? 'Los equipos RESTCONF aún no reportan métricas. Aparecerán tras el siguiente sondeo que responda.'
+              : 'Solo se miden en equipos con método RESTCONF, y ninguno del inventario lo usa.' }}
           </p>
         </v-card>
       </section>
@@ -450,6 +475,12 @@
   // Copia + sort: el tsconfig del proyecto aún no incluye ES2023 (toSorted).
   // eslint-disable-next-line unicorn/no-array-sort
   const ordenados = computed(() => [...t.dispositivos.value].sort((a, b) => orden[a.estado] - orden[b.estado] || a.nombre.localeCompare(b.nombre)))
+
+  /* Carga: equipos RESTCONF con CPU o memoria medidas en su última muestra. */
+  const hayRestconf = computed(() => t.dispositivos.value.some(d => d.metodo === 'restconf'))
+  const conCarga = computed(() => t.dispositivos.value
+    .filter(d => d.metodo === 'restconf' && (d.cpu !== null || d.memoria !== null))
+    .slice(0, 6))
 
   const criticas = computed(() => t.alertasActivas.value.filter(a => a.severidad === 'critica').length)
   const sinAsignar = computed(() => t.tickets.value.filter(x => x.asignadoA === null).length)
@@ -1118,6 +1149,67 @@
 
 .unmeasured {
   justify-content: center;
+}
+
+.carga {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.carga__row {
+  display: grid;
+  gap: 6px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  text-decoration: none;
+}
+
+.carga__name {
+  font-weight: 600;
+  font-size: 13.5px;
+  color: var(--fg-1);
+}
+
+.carga__row:hover .carga__name {
+  color: var(--accent);
+}
+
+.carga__m {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 8px;
+}
+
+.carga__l {
+  font: 500 10.5px / 1 var(--font-mono);
+  color: var(--fg-4);
+}
+
+.carga__bar {
+  height: 6px;
+  border-radius: 2px;
+  background: rgba(var(--tint), 0.08);
+  overflow: hidden;
+}
+
+.carga__bar i {
+  display: block;
+  height: 100%;
+  background: var(--info);
+}
+
+.carga__v {
+  font-size: 12px;
+  text-align: right;
+  color: var(--fg-2);
+}
+
+.carga__foot {
+  margin: 0;
+  font-size: 12px;
+  color: var(--fg-4);
 }
 
 .vital__big--none {

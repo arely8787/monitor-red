@@ -3,7 +3,7 @@
     Bajo vigilancia: los equipos que no están del todo bien (caídos, con
     resultado indeterminado o con una alerta abierta), siempre a la mano sin
     importar en qué pantalla estés. Datos reales del resumen compartido; la
-    CPU no se muestra porque todavía no se mide. Se pliega y se despliega.
+    CPU y memoria se ven en la ficha de cada equipo RESTCONF. Se pliega y se despliega.
     Si todo está bien, la sección no aparece.
   -->
   <section v-if="lista.length > 0" class="watch" :class="{ 'is-rail': rail, 'is-open': abierto }">

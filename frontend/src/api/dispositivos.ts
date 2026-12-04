@@ -24,12 +24,12 @@ export interface Dispositivo {
   /** `""` si está vacía. El PUT es completo: hay que reenviarla para conservarla. */
   descripcion: string
   estado: EstadoDispositivo
-  /** Provisional: hoy siempre 0. No es una medición. */
-  cpu: number
-  /** Provisional: hoy siempre 0. No es una medición. */
-  memoria: number
-  /** Provisional: hoy siempre 0. */
-  uptime: number
+  /** CPU (%) de la última muestra, o null si no se midió (solo equipos RESTCONF). */
+  cpu: number | null
+  /** Memoria (%) de la última muestra, o null si no se midió. */
+  memoria: number | null
+  /** null mientras no se mida (nunca 0). */
+  uptime: number | null
   metodo: MetodoDispositivo
   fabricante: string
   modelo: string
@@ -58,13 +58,46 @@ export interface DispositivoEntrada {
   restconf?: RestconfEntrada
 }
 
-/** Muestra de disponibilidad. `available` null = indeterminado. */
+/** Memoria del pool `Processor` (el porcentaje sale solo de ese pool). */
+export interface MemoriaMuestra {
+  porcentaje: number
+  totalBytes: number
+  usadaBytes: number
+  pools: { nombre: string, totalBytes: number, usadaBytes: number, libreBytes: number }[]
+}
+
+/** Interfaz física. Contadores acumulados; un valor faltante llega como null, no 0. */
+export interface InterfazMuestra {
+  nombre: string
+  tipo: string | null
+  estadoAdmin: string | null
+  estadoOper: string | null
+  velocidadBps: number | null
+  mac: string | null
+  bytesEntrada: number | null
+  bytesSalida: number | null
+  erroresEntrada: number | null
+  erroresSalida: number | null
+  descartesEntrada: number | null
+  descartesSalida: number | null
+  /** Si cambia entre dos muestras, los contadores se reiniciaron. */
+  contadoresDesde: string | null
+}
+
+/**
+ * Muestra del monitoreo. `available` null = indeterminado.
+ * `cpu`, `memoria` e `interfaces` solo se miden en equipos RESTCONF; si no
+ * se midieron llegan como null (nunca 0).
+ */
 export interface Muestra {
   id: number
   deviceId: number
   sampledAt: string
   available: boolean | null
   diagnosticCode: string | null
+  cpu?: number | null
+  memoria?: MemoriaMuestra | null
+  interfaces?: InterfazMuestra[] | null
 }
 
 export interface EstadoActual {

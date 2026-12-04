@@ -197,16 +197,8 @@
           </p>
         </v-card>
 
-        <!-- Métricas aún no medidas -->
-        <v-card class="pa-4 kv">
-          <div class="eyebrow">CPU, memoria e interfaces</div>
-          <p class="kv__empty font-serif">Aún no se miden.</p>
-
-          <p class="note">
-            <v-icon icon="mdi-information-outline" size="15" />
-            El servidor todavía no recolecta estas métricas. Se mostrarán cuando exista la recolección por RESTCONF.
-          </p>
-        </v-card>
+        <!-- CPU, memoria e interfaces (solo equipos RESTCONF) -->
+        <MetricasEquipo :dispositivo="d" :historial="historial" />
       </div>
 
       <DeviceForm v-model="dlg" :dispositivo="d" @saved="guardado" />
@@ -231,6 +223,7 @@
   } from '@/api/dispositivos'
   import AppFrame from '@/components/AppFrame.vue'
   import DeviceForm from '@/components/devices/DeviceForm.vue'
+  import MetricasEquipo from '@/components/devices/MetricasEquipo.vue'
   import { useSesion } from '@/composables/useSesion'
   import Swal from '@/lib/swal'
   import { fechaCorta, hace, hora } from '@/lib/tiempo'
