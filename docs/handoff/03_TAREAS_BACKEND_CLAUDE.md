@@ -22,11 +22,10 @@ Un paso a la vez.
 11. En las tareas grandes (8 a 14), Claude primero te propone cómo quedará: léelo y dile "sí" o qué cambiar.
 12. Avísale a Ian después de cada tarea grande.
 
-Una cosa **no** es para Claude, es plática con Ian:
+Dos cosas **no** son para Claude, son pláticas con Ian:
 
 - ¿Se archiva la rama `correcciones-frontend`? (Responde "sí" o "no").
-
-La publicación en internet la hace Ian en un servidor con AlmaLinux. No es tarea tuya.
+- ¿Quién publica la app en un servidor con HTTPS? (Ver Tarea 15).
 
 ---
 
@@ -198,9 +197,11 @@ Para cada tarea, en este orden:
 
 ---
 
-### Tarea 15 · Producción: no la hagas
+### Tarea 15 · Producción (solo si Ian lo aprueba)
 
-La publicación la hace Ian en un servidor AlmaLinux, con un proxy HTTPS delante que sirve la página compilada y reenvía `/api`, `/healthz` y `/readyz` al backend. No hace falta que el backend sirva la página web.
+Hoy todo corre en local y el backend no sirve la página web. Vite compila el frontend en `internal/web/dist` (en la raíz del repo).
 
-- No agregues código para servir el frontend desde el backend.
-- Si alguna tarea necesita un cambio de despliegue (variables nuevas, puertos, migraciones que requieran pasos manuales), anótalo en `backend/.env.example` y en el resumen de la tarea para que Ian lo aplique en el servidor.
+- Servir `internal/web/dist` desde el backend (por ejemplo con `embed` en un paquete `internal/web`), con respaldo a `index.html` para rutas que no empiecen con `/api`, `/healthz` ni `/readyz`.
+- Detrás de HTTPS: `SESSION_COOKIE_SECURE=true` y `CORS_ALLOW_ORIGINS` con el dominio real.
+- Documenta el despliegue en `docs/`.
+- Commit: `feat(web): servir Pulso desde el backend`
