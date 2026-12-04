@@ -16,6 +16,7 @@ import (
 	api "monitor-red/backend/internal/http"
 	"monitor-red/backend/internal/monitoring"
 	"monitor-red/backend/internal/storage"
+	"monitor-red/internal/web"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/redis/go-redis/v9"
@@ -113,6 +114,7 @@ func run(command string) error {
 	prober := monitoring.NewProber(policy, cipher, cfg.MonitorTimeout)
 	connectivity := api.NewConnectivity(deviceStore, prober)
 	app := api.New(deviceStore, cfg.AllowedOrigins, ping, authentication, connectivity, deviceStore, storage.NewAlertStore(pool), storage.NewTicketStore(pool), storage.NewDashboardStore(pool), storage.NewTopologyStore(pool), storage.NewNotificationStore(pool), storage.NewReportStore(pool), storage.NewAuditStore(pool), settings)
+	web.Register(app)
 	stop, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stopSignals()
 	if cfg.MonitorEnabled {

@@ -26,7 +26,7 @@ monitor-red/
 │   ├── public/           archivos estaticos
 │   └── .yarn/releases/   binario de yarn 4 (requerido por .yarnrc.yml)
 ├── internal/web/dist/    build del frontend (generado, no se versiona)
-├── build.sh              compila el backend a ./app
+├── build.sh              compila Pulso para Linux amd64 en ./app
 └── go.mod                modulo Go (raiz)
 ```
 
@@ -36,14 +36,30 @@ monitor-red/
 - Node.js >= 22
 - yarn 4 (ya incluido en `frontend/.yarn/releases/`, no hace falta instalarlo global)
 
-## Puesta en marcha
+## Producción
+
+Desde la raíz, compila Vue y el binario Linux amd64 con un solo comando.
+Go incorpora la salida de Vite dentro de `app`.
+
+```bash
+./build.sh
+go test -tags pulso_web ./...
+podman build -f Dockerfile.backend -t pulso:local .
+```
+
+En producción, el binario atiende la aplicación web, la API y las sondas por
+el mismo puerto. Node y Vite se usan durante la compilación. Consulta la guía
+para configurar PostgreSQL, Redis, el proxy HTTPS y el primer administrador.
+[Despliegue de Pulso en AlmaLinux](docs/DEPLOY_ALMALINUX.md)
+
+## Desarrollo
 
 ### Frontend
 
 ```bash
 cd frontend
-yarn install
-yarn dev          # servidor de desarrollo en http://localhost:3000
+node .yarn/releases/yarn-4.14.1.cjs install --immutable
+node .yarn/releases/yarn-4.14.1.cjs dev  # http://localhost:3000
 ```
 
 Otros comandos:
@@ -64,11 +80,11 @@ Copia `backend/.env.example` a `backend/.env` y completa
 Si la contraseña contiene caracteres reservados, codifícala para el componente
 de contraseña de la URL. Conserva el archivo fuera de Git.
 
-Desde la raíz del repositorio, en una base nueva ejecuta la migración explícita
-antes del primer arranque HTTP.
+Desde la raíz del repositorio, compila solo la API y ejecuta la migración
+explícita antes del primer arranque HTTP en una base nueva.
 
 ```bash
-./build.sh
+./build.sh --backend-only
 podman-compose --env-file backend/.env up -d postgres redis
 # Espera a que PostgreSQL y Redis estén saludables.
 podman-compose --env-file backend/.env build backend

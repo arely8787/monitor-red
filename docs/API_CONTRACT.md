@@ -1044,3 +1044,22 @@ conserva. Se puede consultar con `GET /api/auditoria?recurso=configuracion`.
 
 No quedan rutas propuestas pendientes en este contrato. Los reportes en PDF
 y XLSX siguen pendientes de acuerdo.
+
+## Aplicación web en producción
+
+Con la compilación `pulso_web`, Fiber sirve los archivos incorporados de
+Vite por el mismo puerto que la API. `GET` devuelve los archivos existentes
+con su tipo MIME y `HEAD` devuelve sus cabeceras sin cuerpo. La raíz y las
+rutas de navegación de la SPA, como `/alertas`, `/dispositivos/1`,
+`/reportes` y `/configuracion`, sirven `index.html`.
+
+El fallback se aplica a rutas sin extensión y excluye `/assets`, las rutas
+que apuntan a directorios y los prefijos `/api`, `/healthz` y `/readyz`
+(sin distinguir mayúsculas). Los recursos estáticos ausentes devuelven 404.
+El servidor web admite solo `GET` y `HEAD`. Las solicitudes reservadas y los
+demás métodos siguen el enrutamiento de Fiber y el formato JSON de error
+existente. Por ejemplo, `GET /api/no-existe` devuelve 404 con
+`{"message":"recurso no encontrado"}`.
+
+La compilación sin la etiqueta `pulso_web` sirve la API y las sondas. En
+desarrollo, Vite sirve la web y reenvía esas solicitudes al backend.

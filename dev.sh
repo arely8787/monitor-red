@@ -40,7 +40,7 @@ until podman inspect --format '{{.State.Health.Status}}' "$container_id" 2>/dev/
   sleep 1
 done
 
-./build.sh
+./build.sh --backend-only
 podman-compose up -d --build backend
 
 backend_id="$(container_id_for_service backend)"
