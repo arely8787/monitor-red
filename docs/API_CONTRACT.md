@@ -699,6 +699,152 @@ anteriores, que se devuelven con `tipo=null`), `alert_id` y `ticket_id`
 notificaciones (la llave foránea ya existente usa `ON DELETE CASCADE`). No hay
 borrado automático de notificaciones antiguas.
 
+## Reportes implementados
+
+Reporte de incidentes por rango, con la misma metodología que hoy calcula
+la pantalla de Reportes en el navegador (`frontend/src/pages/Reportes.vue`):
+para las alertas de caída da los mismos incidentes, tiempos, resumen,
+tabla por equipo y CSV. Solo lectura; no requiere CSRF.
+
+| Método y ruta | Acceso | Entrada y resultado |
+|---|---|---|
+| GET `/api/reportes` | Admin y lector | 200 con `{desde,hasta,resumen,porEquipo,items,nextCursor}`. Con `formato=csv`, 200 con el CSV completo del rango. |
+
+**Parámetros:**
+
+| Parámetro | Valor | Por defecto |
+|---|---|---|
+| `desde` | Fecha RFC 3339, inclusiva. | `hasta` menos 7 días. |
+| `hasta` | Fecha RFC 3339, inclusiva. Si es posterior a ahora, se recorta a ahora. | Ahora. |
+| `deviceId` | ID positivo. Solo incidentes de ese equipo. | Todos los equipos. |
+| `formato` | `json` o `csv`. | `json`. |
+| `limit` | 1 a 100. Solo en JSON. | 50. |
+| `cursor` | `nextCursor` de la página anterior: el `id` del último incidente (exclusivo). Solo en JSON. | Sin cursor. |
+
+El rango (`hasta` − `desde`, con `hasta` ya recortado) puede ser de hasta 92
+días, inclusive. `desde`, `hasta` y la hora actual se truncan a milisegundos.
+El servidor lee la hora actual **una vez por petición** y la usa como corte
+para todas las alertas abiertas. Los rangos de la pantalla (24 h, 7 días y
+30 días) se piden como `desde = ahora − rango` y sin `hasta`; para que todas
+las páginas usen el mismo corte, manda en las siguientes páginas el `desde` y
+el `hasta` que devolvió la primera.
+
+**Metodología** (idéntica a la del frontend):
+
+- Un incidente es una alerta `tipo=caida_disponibilidad`; **los demás tipos
+  de alerta no entran al reporte**. Hoy es el único tipo que existe, pero la
+  pantalla actual suma alertas de cualquier tipo: al migrarla a esta ruta,
+  la cifra puede diferir si en el futuro aparecen otros tipos.
+- Su `inicio` es la muestra que confirmó la caída, así que no cuenta los
+  fallos previos a la confirmación; los resultados indeterminados no abren
+  ni cierran alertas.
+- El corte es `hasta` ya recortado a ahora (se devuelve en `hasta`).
+- El fin de cada incidente es `resolvedAt`, o el corte si sigue abierta.
+- Entra al reporte si `inicio ≤ hasta` y `fin ≥ desde` (ambos extremos
+  inclusivos; puede entrar con duración 0). Incluye los incidentes que
+  empezaron antes de `desde` y siguieron dentro del rango.
+- `msEnRango = max(0, min(fin, hasta) − max(inicio, desde))`, en
+  milisegundos enteros. Cada fecha se trunca a milisegundos antes de restar,
+  como hace `Date.parse` en el navegador.
+
+**Respuesta JSON:**
+
+```http
+GET /api/reportes?desde=2026-11-26T18:00:00Z&hasta=2026-12-03T18:00:00Z&limit=1
+```
+
+```json
+{
+  "desde": "2026-11-26T18:00:00Z",
+  "hasta": "2026-12-03T18:00:00Z",
+  "resumen": {
+    "incidentes": 3,
+    "equiposAfectados": 2,
+    "msTotal": 5400000,
+    "masLargo": { "alertId": 24, "deviceId": 4, "dispositivo": "R1", "ms": 3600000 }
+  },
+  "porEquipo": [
+    {
+      "deviceId": 4,
+      "dispositivo": "R1",
+      "incidentes": 2,
+      "msTotal": 4500000,
+      "msMax": 3600000,
+      "ultimoInicio": "2026-12-03T17:20:00Z"
+    }
+  ],
+  "items": [
+    {
+      "id": 24,
+      "deviceId": 4,
+      "dispositivo": "R1",
+      "tipo": "caida_disponibilidad",
+      "severidad": "critica",
+      "estado": "abierta",
+      "inicio": "2026-12-03T17:20:00Z",
+      "resolvedAt": null,
+      "resolucion": null,
+      "ticketId": 31,
+      "msEnRango": 2400000
+    }
+  ],
+  "nextCursor": 24
+}
+```
+
+- `items`: cada incidente es la alerta con el mismo formato que
+  `/api/alertas`, más `msEnRango`. Orden por `inicio` descendente y, en
+  empates, por `id` descendente. La página siguiente se calcula con el
+  `inicio` y el `id` de la alerta del cursor, así que no se omiten ni se
+  repiten incidentes cuando varios empiezan a la misma hora. `nextCursor` es
+  `null` en la última página.
+- `resumen` y `porEquipo` se calculan sobre **todo** el rango (no solo la
+  página) y vienen iguales en cada página.
+- `resumen.masLargo` es `null` si no hay incidentes; en empate gana el de
+  `inicio` más reciente.
+- `porEquipo` agrupa por `deviceId`; los incidentes de equipos eliminados
+  (`deviceId=null`) se agrupan por `dispositivo`. Orden por `msTotal`
+  descendente y, en empates, por `ultimoInicio` descendente.
+- Sin incidentes: `resumen` en ceros con `masLargo=null`, `porEquipo=[]`,
+  `items=[]`.
+
+**CSV** (`formato=csv`): ignora `limit` y `cursor` (no los valida) e
+incluye todos los incidentes del rango, sin paginar, en el mismo orden. Es el mismo archivo que hoy genera
+el navegador:
+
+- `Content-Type: text/csv; charset=utf-8` y
+  `Content-Disposition: attachment; filename="incidentes-2026-11-26-a-2026-12-03.csv"`
+  (fechas UTC de `desde` y `hasta`).
+- UTF-8 con BOM, filas separadas por CRLF, sin salto final.
+- Encabezado:
+  `alerta_id,equipo,equipo_id,tipo,severidad,estado,inicio_utc,fin_utc,segundos_en_rango`.
+- Todos los campos van entre comillas dobles, con `"` duplicada. Un valor que
+  empieza con `=`, `+`, `-` o `@` se antepone con `'` para que la hoja de
+  cálculo no lo tome como fórmula.
+- `equipo_id` y `fin_utc` van vacíos si son `null`. Las fechas tienen el
+  mismo formato que en JSON. `segundos_en_rango` es `msEnRango / 1000`
+  redondeado (0.5 hacia arriba).
+
+**Errores** (400 con `{"message":"…"}`):
+
+| Caso | `message` |
+|---|---|
+| `desde` o `hasta` no es RFC 3339 | `desde debe ser una fecha RFC3339` / `hasta debe ser una fecha RFC3339` |
+| `desde` no es anterior a `hasta` (ya recortado) | `desde debe ser anterior a hasta` |
+| El rango pasa de 92 días | `el rango no puede pasar de 92 días` |
+| `deviceId` o `cursor` no es un entero positivo | `deviceId debe ser un entero positivo` / `cursor debe ser un entero positivo` |
+| `cursor` no corresponde a ninguna alerta | `cursor inválido` |
+| `formato` distinto de `json` o `csv` | `formato debe ser json o csv` |
+| `limit` fuera de 1 a 100 | `limit debe estar entre 1 y 100` |
+
+Sin sesión responde 401. Un `deviceId` sin incidentes (o inexistente)
+responde 200 con el reporte vacío, igual que `/api/alertas`.
+
+**Almacenamiento:** la migración `00014` agrega el índice
+`alerts_tipo_inicio_idx` sobre `alerts (tipo, inicio DESC, id DESC)` para
+filtrar por tipo y rango en el orden del reporte. Las alertas y el inicio del
+cursor se leen en una sola transacción de solo lectura.
+
 ## Convenciones propuestas
 
 - Mantener JSON y el campo de error `message`. Devolver 401 sin sesión, 403 cuando el rol carezca de permiso y 404 para un recurso inexistente o fuera del alcance del usuario.
@@ -708,9 +854,5 @@ borrado automático de notificaciones antiguas.
 
 ## Endpoints previstos
 
-Las rutas siguientes siguen propuestas. Los permisos se aplicarán al
-implementar cada módulo.
-
-| Método y ruta | Permiso propuesto | Entrada y resultado |
-|---|---|---|
-| GET `/api/reportes` | Admin y lector | `desde`, `hasta`, `deviceId`. JSON paginado por defecto. Se propone descarga CSV con `formato=csv` y nombre de archivo en `Content-Disposition`. PDF y XLSX quedan pendientes de acuerdo. |
+No quedan rutas propuestas pendientes en este contrato. Los reportes en PDF
+y XLSX siguen pendientes de acuerdo.
