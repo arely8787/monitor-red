@@ -13,6 +13,18 @@ export interface Alerta {
   estado: EstadoAlerta
   inicio: string
   resolvedAt: string | null
+  /** Cómo se resolvió: sola (monitoreo), a mano (admin) o null si sigue abierta o es anterior al registro. */
+  resolucion: 'automatica' | 'manual' | null
+  /** Ticket vinculado (uno por alerta) o null. */
+  ticketId: number | null
+}
+
+/** "sola" / "a mano" para mostrar junto a una alerta resuelta. */
+export function resolucionTexto (a: Pick<Alerta, 'resolucion'>) {
+  if (a.resolucion === 'automatica') {
+    return 'se resolvió sola'
+  }
+  return a.resolucion === 'manual' ? 'resuelta a mano' : ''
 }
 
 export interface FiltrosAlertas {

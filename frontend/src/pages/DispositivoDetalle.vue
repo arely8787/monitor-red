@@ -35,8 +35,10 @@
           <p class="page-sub detail-sub">
             <span class="font-mono">{{ d.ip }}</span>
             <span v-if="d.ubicacion"> · {{ d.ubicacion }}</span>
-            <span v-if="limpio(d.fabricante) || limpio(d.modelo)"> · {{ [limpio(d.fabricante), limpio(d.modelo)].filter(Boolean).join(' ') }}</span>
+            <span> · Fabricante: {{ oGuion(d.fabricante) }} · Modelo: {{ oGuion(d.modelo) }}</span>
           </p>
+
+          <p v-if="d.descripcion" class="detail-desc">{{ d.descripcion }}</p>
         </div>
 
         <div class="d-flex align-center ga-2">
@@ -221,9 +223,9 @@
     dispositivosApi,
     estadoInfo,
     explicarCodigo,
-    limpio,
     metodoLabel,
     type Muestra,
+    oGuion,
     type ResultadoConectividad,
     tipoLabel,
   } from '@/api/dispositivos'
@@ -370,6 +372,16 @@
   font-size: 14px !important;
   font-family: var(--font-body);
   color: var(--fg-3);
+}
+
+.detail-desc {
+  max-width: 640px;
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--fg-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .grid {

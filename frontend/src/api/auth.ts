@@ -1,6 +1,6 @@
 import { api } from '@/api/client'
 
-/** Perfil según el contrato: `{id,email,nombre,rol,activo}`. */
+/** Perfil según el contrato: `{id,email,nombre,rol,activo,createdAt}`. */
 export type Rol = 'admin' | 'lector'
 
 export interface Perfil {
@@ -9,6 +9,8 @@ export interface Perfil {
   nombre: string
   rol: Rol
   activo: boolean
+  /** Fecha de alta de la cuenta (ISO 8601 UTC). */
+  createdAt: string
 }
 
 export const authApi = {

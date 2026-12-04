@@ -174,21 +174,23 @@
               {{ item.estado === 'abierta' ? 'Abierta' : 'Resuelta' }}
             </span>
 
-            <span v-if="item.resolvedAt" class="when__sub" :title="fechaCorta(item.resolvedAt)">{{ hace(item.resolvedAt, ahora) }}</span>
+            <span v-if="item.resolvedAt" class="when__sub" :title="fechaCorta(item.resolvedAt)">
+              {{ item.resolucion === 'automatica' ? 'sola · ' : (item.resolucion === 'manual' ? 'a mano · ' : '') }}{{ hace(item.resolvedAt, ahora) }}
+            </span>
           </span>
         </template>
 
+        <!-- El ticket vinculado ya viene en la alerta (ticketId): sin peticiones extra. -->
         <template #item.ticket="{ item }">
-          <span v-if="tickets[item.id] === undefined" class="tk is-loading">…</span>
-          <span v-else-if="tickets[item.id] === null" class="tk is-none">Sin ticket</span>
+          <span v-if="item.ticketId === null" class="tk is-none">Sin ticket</span>
 
           <router-link
             v-else
             class="tk"
-            :to="`/tickets?ticket=${tickets[item.id]!.id}`"
+            :to="`/tickets?ticket=${item.ticketId}`"
             @click.stop
           >
-            #{{ tickets[item.id]!.id }} · {{ tickets[item.id]!.estado }}
+            Ticket #{{ item.ticketId }}
           </router-link>
         </template>
 
@@ -303,7 +305,11 @@
 
               <div class="facts__row">
                 <dt class="eyebrow">Resuelta</dt>
-                <dd class="font-mono">{{ detalle.alerta.resolvedAt ? fechaCorta(detalle.alerta.resolvedAt) : 'Sigue abierta' }}</dd>
+
+                <dd>
+                  <span class="font-mono">{{ detalle.alerta.resolvedAt ? fechaCorta(detalle.alerta.resolvedAt) : 'Sigue abierta' }}</span>
+                  <span v-if="resolucionTexto(detalle.alerta)" class="facts__hint">{{ resolucionTexto(detalle.alerta) }}</span>
+                </dd>
               </div>
 
               <div class="facts__row facts__row--full">
@@ -347,7 +353,7 @@
   import type { Dispositivo } from '@/api/dispositivos'
   import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
   import { useRoute, useRouter } from 'vue-router'
-  import { type Alerta, alertasApi, type EstadoAlerta, type FiltrosAlertas, type Severidad, severidadInfo, tipoAlerta } from '@/api/alertas'
+  import { type Alerta, alertasApi, type EstadoAlerta, type FiltrosAlertas, resolucionTexto, type Severidad, severidadInfo, tipoAlerta } from '@/api/alertas'
   import { ApiError, mensajePorTipo } from '@/api/client'
   import { dispositivosApi } from '@/api/dispositivos'
   import { type Ticket, ticketsApi } from '@/api/tickets'
@@ -439,8 +445,6 @@
   const items = ref<Alerta[]>([])
   const siguiente = ref<number | null>(null)
   const activas = ref<Alerta[]>([])
-  /** Ticket vinculado por alerta: undefined = cargando, null = sin ticket. */
-  const tickets = reactive<Record<number, Ticket | null | undefined>>({})
 
   const estado = ref<'cargando' | 'listo' | 'error'>('cargando')
   const error = ref('')
@@ -450,7 +454,6 @@
   const cargandoMas = ref(false)
 
   let ctrl: AbortController | null = null
-  let ctrlTickets: AbortController | null = null
   let timer: number | undefined
   let generacion = 0
   let vivo = true
@@ -514,7 +517,6 @@
       estado.value = 'listo'
       errorRefresco.value = null
       actualizado.value = Date.now()
-      cargarTickets()
       refrescarDetalle()
       // Si la lista de equipos falló antes (backend caído), se reintenta ahora que responde.
       if (equipos.value === null) cargarEquipos()
@@ -562,36 +564,11 @@
       const vistos = new Set(items.value.map(a => a.id))
       items.value.push(...p.items.filter(a => !vistos.has(a.id)))
       siguiente.value = p.nextCursor
-      cargarTickets()
     } catch (error_) {
       Swal.fire({ toast: true, icon: 'error', title: textoError(error_) })
     } finally {
       cargandoMas.value = false
     }
-  }
-
-  /**
-   * Ticket de cada alerta (uno por alerta, según el contrato), de cuatro en
-   * cuatro. Solo se piden los que faltan.
-   */
-  async function cargarTickets () {
-    ctrlTickets?.abort()
-    ctrlTickets = new AbortController()
-    const signal = ctrlTickets.signal
-    const cola = items.value.map(a => a.id).filter(id => tickets[id] === undefined)
-    const trabajador = async () => {
-      while (cola.length > 0 && !signal.aborted) {
-        const id = cola.shift()!
-        try {
-          const p = await ticketsApi.pagina({ alertId: id, limit: 1 }, signal)
-          tickets[id] = p.items[0] ?? null
-        } catch {
-          // Sin dato no se inventa: se queda como "sin ticket" en la lista y el detalle lo reintenta.
-          if (!signal.aborted) tickets[id] = null
-        }
-      }
-    }
-    await Promise.all([trabajador(), trabajador(), trabajador(), trabajador()])
   }
 
   function onVisible () {
@@ -607,7 +584,6 @@
     vivo = false
     clearTimeout(timer)
     ctrl?.abort()
-    ctrlTickets?.abort()
     ctrlDetalle?.abort()
   }
 
@@ -719,28 +695,31 @@
     detalle.alerta = local
     detalle.estado = local ? 'listo' : 'cargando'
     try {
-      const [a, p] = await Promise.all([
-        alertasApi.obtener(id, signal),
-        ticketsApi.pagina({ alertId: id, limit: 1 }, signal).catch((error_: unknown) => {
-          if (!signal.aborted) detalle.ticketError = textoError(error_)
-          return null
-        }),
-      ])
+      const a = await alertasApi.obtener(id, signal)
       if (signal.aborted) return
       detalle.alerta = a
       reemplazar(a)
-      detalle.ticket = p === null ? false : (p.items[0] ?? null)
-      if (p !== null) tickets[id] = p.items[0] ?? null
       detalle.estado = 'listo'
+      // El detalle sí muestra estado y responsable del ticket: una sola petición por su ID.
+      if (a.ticketId === null) {
+        detalle.ticket = null
+      } else {
+        try {
+          detalle.ticket = await ticketsApi.obtener(a.ticketId, signal)
+        } catch (error_) {
+          if (signal.aborted) return
+          detalle.ticket = false
+          detalle.ticketError = `Ticket #${a.ticketId}: ${textoError(error_)}`
+        }
+      }
     } catch (error_) {
       if (signal.aborted) return
       if (error_ instanceof ApiError && error_.tipo === 'no-encontrado') {
         detalle.estado = 'no-existe'
         items.value = items.value.filter(x => x.id !== id)
       } else if (local) {
-        // Se queda la versión de la lista; el ticket sale de lo ya conocido o se explica el fallo.
-        const conocido = tickets[id]
-        detalle.ticket = conocido === undefined ? false : conocido
+        // Se queda la versión de la lista y se explica el fallo.
+        detalle.ticket = false
         detalle.ticketError = textoError(error_)
       } else {
         detalle.error = textoError(error_)

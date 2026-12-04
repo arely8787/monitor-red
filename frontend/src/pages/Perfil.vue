@@ -32,6 +32,11 @@
           <dd><span class="pill" :class="yo.activo ? 'pill--ok' : 'pill--mute'">{{ yo.activo ? 'Activa' : 'Inactiva' }}</span></dd>
         </div>
 
+        <div v-if="yo.createdAt">
+          <dt class="eyebrow">Miembro desde</dt>
+          <dd class="font-mono">{{ fechaLarga(yo.createdAt) }}</dd>
+        </div>
+
         <div class="facts__full">
           <dt class="eyebrow">Qué puedes hacer</dt>
 
@@ -70,6 +75,9 @@
   const router = useRouter()
   const yo = computed(() => sesion.usuario.value)
   const saliendo = ref(false)
+
+  /** "3 de diciembre de 2026" en hora local. */
+  const fechaLarga = (iso: string) => new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })
 
   // Al entrar se confirma con el servidor por si cambió algo desde otra sesión.
   onMounted(() => sesion.cargar(true))

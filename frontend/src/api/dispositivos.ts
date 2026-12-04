@@ -21,6 +21,8 @@ export interface Dispositivo {
   ip: string
   tipo: TipoDispositivo
   ubicacion: string
+  /** `""` si está vacía. El PUT es completo: hay que reenviarla para conservarla. */
+  descripcion: string
   estado: EstadoDispositivo
   /** Provisional: hoy siempre 0. No es una medición. */
   cpu: number
@@ -98,8 +100,14 @@ export const dispositivosApi = {
   probar: (id: number) => api<ResultadoConectividad>(`/api/dispositivos/${id}/conectividad`, { method: 'POST', timeout: 30_000 }),
 }
 
-/** El backend devuelve "—" en fabricante/modelo vacíos: se trata como vacío. */
+/**
+ * Fabricante y modelo llegan como `""` cuando están vacíos. Versiones viejas
+ * del backend mandaban "—": también se trata como vacío.
+ */
 export const limpio = (v: string | null | undefined) => (!v || v.trim() === '—' ? '' : v)
+
+/** Para mostrar: el guion lo pone la interfaz, no el servidor. */
+export const oGuion = (v: string | null | undefined) => limpio(v) || '—'
 
 /* ───── Lenguaje compartido ───── */
 

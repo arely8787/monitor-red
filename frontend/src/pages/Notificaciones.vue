@@ -217,7 +217,7 @@
           tono: 'ok',
           icono: 'mdi-check-circle-outline',
           titulo: `${a.dispositivo}: alerta resuelta`,
-          texto: `La alerta #${a.id} quedó resuelta.`,
+          texto: a.resolucion === 'automatica' ? `La alerta #${a.id} se resolvió sola: el equipo volvió a responder.` : (a.resolucion === 'manual' ? `La alerta #${a.id} la resolvió un administrador.` : `La alerta #${a.id} quedó resuelta.`),
           to,
         })
       }

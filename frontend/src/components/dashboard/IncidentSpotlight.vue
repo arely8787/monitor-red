@@ -136,14 +136,18 @@
     if (indice.value >= n) indice.value = Math.max(0, n - 1)
   })
 
-  /* Ticket vinculado (uno por alerta, según el contrato) */
+  /* Ticket vinculado: la alerta trae su ticketId; se pide solo ese ticket para mostrar estado y responsable. */
   const ticket = ref<Ticket | null | undefined>(undefined)
   watch(() => actual.value?.id, async id => {
     ticket.value = undefined
-    if (!id) return
+    const ticketId = actual.value?.ticketId ?? null
+    if (!id || ticketId === null) {
+      ticket.value = null
+      return
+    }
     try {
-      const p = await ticketsApi.pagina({ alertId: id, limit: 1 })
-      if (actual.value?.id === id) ticket.value = p.items[0] ?? null
+      const t = await ticketsApi.obtener(ticketId)
+      if (actual.value?.id === id) ticket.value = t
     } catch {
       if (actual.value?.id === id) ticket.value = null
     }

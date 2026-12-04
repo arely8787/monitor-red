@@ -70,6 +70,7 @@
                 </span>
 
                 <span class="who__mail font-mono">{{ item.email }}</span>
+                <span v-if="item.createdAt" class="who__since">Miembro desde {{ new Date(item.createdAt).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }) }}</span>
               </span>
             </div>
           </template>
@@ -590,6 +591,11 @@
   color: var(--fg-3);
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.who__since {
+  font-size: 11px;
+  color: var(--fg-4);
 }
 
 .more {

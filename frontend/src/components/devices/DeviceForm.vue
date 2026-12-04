@@ -45,11 +45,6 @@
 
             <v-col cols="12">
               <v-textarea v-model="f.descripcion" auto-grow label="Descripción" rows="2" />
-
-              <p v-if="editando" class="note is-warn">
-                <v-icon icon="mdi-information-outline" size="15" />
-                El servidor no devuelve la descripción guardada. Lo que escribas aquí la reemplaza; si lo dejas vacío, se borra.
-              </p>
             </v-col>
           </v-row>
 
@@ -177,7 +172,8 @@
         ubicacion: d.ubicacion,
         fabricante: limpio(d.fabricante),
         modelo: limpio(d.modelo),
-        descripcion: '',
+        // El servidor ya devuelve la descripción: se reenvía para no perderla (el PUT es completo).
+        descripcion: d.descripcion ?? '',
         metodo: d.metodo,
         port: d.restconf?.port ?? 443,
         username: d.restconf?.username ?? '',
