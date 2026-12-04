@@ -65,16 +65,41 @@ func (s *TicketStore) Get(ctx context.Context, id int64) (tickets.Ticket, error)
 }
 
 func (s *TicketStore) Create(ctx context.Context, input tickets.Create, creator int64) (tickets.Ticket, error) {
-	return scanTicket(s.pool.QueryRow(ctx, `
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		return tickets.Ticket{}, err
+	}
+	defer tx.Rollback(ctx)
+	ticket, err := scanTicket(tx.QueryRow(ctx, `
 WITH changed AS (
  INSERT INTO tickets(titulo,descripcion,prioridad,creado_por,asignado_a)
  VALUES($1,$2,COALESCE($3,'Media'),$4,$5) RETURNING *
 )
 SELECT `+ticketColumns+` FROM changed t`+ticketJoins, input.Title, input.Description, input.Priority, creator, input.AssigneeID))
+	if err != nil {
+		return tickets.Ticket{}, err
+	}
+	if ticket.AssigneeID != nil {
+		if err := notifyTicketAssigned(ctx, tx, ticket.ID, *ticket.AssigneeID, creator); err != nil {
+			return tickets.Ticket{}, err
+		}
+	}
+	return ticket, tx.Commit(ctx)
 }
 
-func (s *TicketStore) Update(ctx context.Context, id int64, changes tickets.Changes) (tickets.Ticket, error) {
-	return scanTicket(s.pool.QueryRow(ctx, `
+// Update bloquea el ticket para comparar el responsable anterior con el
+// nuevo: solo un cambio real de responsable notifica.
+func (s *TicketStore) Update(ctx context.Context, id int64, changes tickets.Changes, actor int64) (tickets.Ticket, error) {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		return tickets.Ticket{}, err
+	}
+	defer tx.Rollback(ctx)
+	var previous *int64
+	if err := tx.QueryRow(ctx, `SELECT asignado_a FROM tickets WHERE id=$1 FOR UPDATE`, id).Scan(&previous); err != nil {
+		return tickets.Ticket{}, ticketError(err)
+	}
+	ticket, err := scanTicket(tx.QueryRow(ctx, `
 WITH changed AS (
  UPDATE tickets SET titulo=COALESCE($2,titulo),descripcion=COALESCE($3,descripcion),
    prioridad=COALESCE($4,prioridad),estado=COALESCE($5,estado),
@@ -82,6 +107,15 @@ WITH changed AS (
  WHERE id=$1 RETURNING *
 )
 SELECT `+ticketColumns+` FROM changed t`+ticketJoins, id, changes.Title, changes.Description, changes.Priority, changes.State, changes.Assignment.Present, changes.Assignment.ID))
+	if err != nil {
+		return tickets.Ticket{}, err
+	}
+	if assignee := ticket.AssigneeID; assignee != nil && (previous == nil || *previous != *assignee) {
+		if err := notifyTicketAssigned(ctx, tx, ticket.ID, *assignee, actor); err != nil {
+			return tickets.Ticket{}, err
+		}
+	}
+	return ticket, tx.Commit(ctx)
 }
 
 const commentColumns = `c.id,c.ticket_id,c.author_id,u.nombre,c.texto,c.created_at`

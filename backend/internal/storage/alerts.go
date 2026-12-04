@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"monitor-red/backend/internal/alerts"
+	"monitor-red/backend/internal/notifications"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -56,19 +57,51 @@ func (s *AlertStore) Get(ctx context.Context, id int64) (alerts.Alert, error) {
 	return scanAlert(s.pool.QueryRow(ctx, `SELECT `+alertColumns+` FROM alerts WHERE id=$1`, id))
 }
 
-func (s *AlertStore) Resolve(ctx context.Context, id int64) (alerts.Alert, error) {
-	return scanAlert(s.pool.QueryRow(ctx, `
+// Resolve bloquea la alerta para saber si de verdad pasa de abierta a
+// resuelta: solo esa transición notifica. Repetir el PATCH no crea otra.
+func (s *AlertStore) Resolve(ctx context.Context, id, actorID int64) (alerts.Alert, error) {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		return alerts.Alert{}, err
+	}
+	defer tx.Rollback(ctx)
+
+	var previous string
+	err = tx.QueryRow(ctx, `SELECT estado FROM alerts WHERE id=$1 FOR UPDATE`, id).Scan(&previous)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return alerts.Alert{}, alerts.ErrNotFound
+	}
+	if err != nil {
+		return alerts.Alert{}, err
+	}
+	alert, err := scanAlert(tx.QueryRow(ctx, `
 UPDATE alerts SET resolved_at=CASE WHEN estado='abierta' THEN GREATEST(inicio,now()) ELSE resolved_at END,
  resolution_source=CASE WHEN estado='abierta' THEN $2 ELSE resolution_source END,
  estado='resuelta'
 WHERE id=$1 RETURNING `+alertColumns, id, alerts.ResolvedManually))
+	if err != nil {
+		return alerts.Alert{}, err
+	}
+	if previous == "abierta" {
+		if err := notifyAlertsResolved(ctx, tx, []int64{id}, &actorID); err != nil {
+			return alerts.Alert{}, err
+		}
+	}
+	return alert, tx.Commit(ctx)
 }
 
 func resolveAvailabilityAlerts(ctx context.Context, tx pgx.Tx, id int64, observedAt time.Time) error {
-	_, err := tx.Exec(ctx, `UPDATE alerts
+	rows, err := tx.Query(ctx, `UPDATE alerts
 SET estado='resuelta', resolved_at=GREATEST(inicio,$3::timestamptz), resolution_source=$4
-WHERE device_id=$1 AND tipo=$2 AND estado='abierta'`, id, alerts.AvailabilityOutage, observedAt, alerts.ResolvedAutomatically)
-	return err
+WHERE device_id=$1 AND tipo=$2 AND estado='abierta' RETURNING id`, id, alerts.AvailabilityOutage, observedAt, alerts.ResolvedAutomatically)
+	if err != nil {
+		return err
+	}
+	resolved, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return err
+	}
+	return notifyAlertsResolved(ctx, tx, resolved, nil)
 }
 
 // The caller holds the device row lock. Two writers therefore cannot confirm
@@ -95,10 +128,19 @@ WITH baseline AS (
       SELECT 1 FROM alerts WHERE device_id=$1 AND tipo=$7 AND (estado='abierta' OR inicio>b.sampled_at)
     )
   RETURNING id,dispositivo
+), ticket AS (
+  INSERT INTO tickets(titulo,descripcion,prioridad,alert_id)
+  SELECT 'Caída de disponibilidad · ' || left(dispositivo,155),
+    'Ticket automático de la alerta #' || id, 'Alta',id FROM opened
+  ON CONFLICT (alert_id) DO NOTHING
+  RETURNING id,alert_id
 )
-INSERT INTO tickets(titulo,descripcion,prioridad,alert_id)
-SELECT 'Caída de disponibilidad · ' || left(dispositivo,155),
-  'Ticket automático de la alerta #' || id, 'Alta',id FROM opened
-ON CONFLICT (alert_id) DO NOTHING`, id, name, sampledAt, updatedAt, threshold, sampleID, alerts.AvailabilityOutage)
+INSERT INTO notifications(user_id,tipo,titulo,mensaje,alert_id,ticket_id)
+SELECT u.id,$8,'Alerta crítica: ' || o.dispositivo,
+  'El equipo dejó de responder.' || COALESCE(' Se abrió el ticket #' || t.id || '.', ''),
+  o.id,t.id
+FROM opened o LEFT JOIN ticket t ON t.alert_id=o.id CROSS JOIN users u
+WHERE u.active
+ORDER BY u.id`, id, name, sampledAt, updatedAt, threshold, sampleID, alerts.AvailabilityOutage, notifications.AlertOpened)
 	return err
 }

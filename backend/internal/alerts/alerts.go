@@ -40,5 +40,6 @@ type Query struct {
 type Repository interface {
 	List(context.Context, Query) ([]Alert, error)
 	Get(context.Context, int64) (Alert, error)
-	Resolve(context.Context, int64) (Alert, error)
+	// Resolve recibe el ID del admin que resuelve, para el aviso.
+	Resolve(ctx context.Context, id, actorID int64) (Alert, error)
 }

@@ -12,6 +12,7 @@ import (
 	"monitor-red/backend/internal/dashboard"
 	"monitor-red/backend/internal/devices"
 	"monitor-red/backend/internal/monitoring"
+	"monitor-red/backend/internal/notifications"
 	"monitor-red/backend/internal/tickets"
 	"monitor-red/backend/internal/topology"
 
@@ -29,7 +30,7 @@ type Handler struct {
 	repository devices.Repository
 }
 
-func New(repository devices.Repository, allowedOrigins string, ping func(context.Context) error, authentication *Authentication, connectivity *Connectivity, availabilityReader monitoring.AvailabilityReader, alertRepository alerts.Repository, ticketRepository tickets.Repository, dashboardRepository dashboard.Repository, topologyRepository topology.Repository, monitorInterval time.Duration) *fiber.App {
+func New(repository devices.Repository, allowedOrigins string, ping func(context.Context) error, authentication *Authentication, connectivity *Connectivity, availabilityReader monitoring.AvailabilityReader, alertRepository alerts.Repository, ticketRepository tickets.Repository, dashboardRepository dashboard.Repository, topologyRepository topology.Repository, notificationRepository notifications.Repository, monitorInterval time.Duration) *fiber.App {
 	origins := splitValues(allowedOrigins)
 	app := newApp(origins, ping)
 	protectWrite := csrf(origins)
@@ -53,6 +54,8 @@ func New(repository devices.Repository, allowedOrigins string, ping func(context
 	app.Get("/api/topologia", authentication.require, topologyAPI.get)
 	app.Post("/api/enlaces", authentication.require, adminOnly, protectWrite, topologyAPI.create)
 	app.Delete("/api/enlaces/:id", authentication.require, adminOnly, protectWrite, topologyAPI.remove)
+
+	registerNotifications(app, authentication.require, protectWrite, notificationRepository)
 
 	h := Handler{repository: repository}
 	devicesGroup := app.Group("/api/dispositivos", authentication.require)
@@ -221,6 +224,8 @@ func errorHandler(c fiber.Ctx, err error) error {
 		status, message = fiber.StatusConflict, err.Error()
 	case errors.Is(err, topology.ErrDeviceNotFound):
 		status, message = fiber.StatusBadRequest, err.Error()
+	case errors.Is(err, notifications.ErrNotFound):
+		status, message = fiber.StatusNotFound, err.Error()
 	case errors.Is(err, alerts.ErrNotFound):
 		status, message = fiber.StatusNotFound, err.Error()
 	case errors.Is(err, auth.ErrNotFound):

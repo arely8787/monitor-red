@@ -611,6 +611,94 @@ mismo extremo dos veces y textos fuera de rango. Que una interfaz esté en un
 solo enlace, como extremo A o B, lo garantizan índices únicos por columna más
 una validación en el alta, dentro de una transacción con bloqueo.
 
+## Notificaciones implementadas
+
+Cada usuario tiene su propia bandeja. El servidor crea las notificaciones;
+no hay alta por API. Todas las rutas trabajan **solo con la bandeja del
+usuario de la sesión**: no reciben `userId` y nunca devuelven notificaciones
+de otra cuenta.
+
+| Método y ruta | Acceso | Entrada y resultado |
+|---|---|---|
+| GET `/api/notificaciones` | Admin y lector | 200 con `{items,nextCursor,noLeidas}`. |
+| PATCH `/api/notificaciones/:id` | Admin y lector, solo propias, con `X-CSRF-Protection: 1` | JSON `{"leida":true}`. 200 con la notificación actualizada. |
+| POST `/api/notificaciones/leer-todas` | Admin y lector, con `X-CSRF-Protection: 1` | Sin cuerpo. Marca como leídas todas las notificaciones propias. 204. |
+
+```http
+GET /api/notificaciones?leida=false&limit=2
+```
+
+```json
+{
+  "items": [
+    {
+      "id": 41,
+      "tipo": "alerta_resuelta",
+      "titulo": "Alerta resuelta: R1",
+      "mensaje": "El monitoreo volvió a ver el equipo disponible.",
+      "leida": false,
+      "alertId": 24,
+      "ticketId": 31,
+      "createdAt": "2026-12-04T01:12:00Z"
+    },
+    {
+      "id": 37,
+      "tipo": "alerta_abierta",
+      "titulo": "Alerta crítica: R1",
+      "mensaje": "El equipo dejó de responder. Se abrió el ticket #31.",
+      "leida": false,
+      "alertId": 24,
+      "ticketId": 31,
+      "createdAt": "2026-12-04T00:58:00Z"
+    }
+  ],
+  "nextCursor": 37,
+  "noLeidas": 5
+}
+```
+
+**Lista:** orden por `id` descendente (la más reciente primero). Acepta
+`leida=true|false` (sin filtro trae todas), `limit` de 1 a 100 (50 por
+defecto) y `cursor` (exclusivo; empieza sin cursor y usa `nextCursor`, que es
+`null` al terminar). `noLeidas` es el total de notificaciones sin leer de la
+bandeja, **sin importar** el filtro ni la página, para el contador de la
+campana.
+
+**Campos:** `tipo` es `alerta_abierta`, `alerta_resuelta` o
+`ticket_asignado`; el cliente elige ícono y color por `tipo`. `titulo` y
+`mensaje` vienen ya redactados en español. `alertId` y `ticketId` enlazan al
+recurso, o son `null` si no aplica o si el recurso se eliminó.
+
+**Cuándo se crean** (en la misma transacción que el evento, así que no hay
+notificación sin evento ni evento sin notificación):
+
+| `tipo` | Evento | Destinatarios | `titulo` / `mensaje` |
+|---|---|---|---|
+| `alerta_abierta` | El monitoreo confirma una caída y abre la alerta (con su ticket). | Todos los usuarios **activos** en ese momento. | `Alerta crítica: <dispositivo>` / `El equipo dejó de responder. Se abrió el ticket #<id>.` |
+| `alerta_resuelta` | La alerta pasa de `abierta` a `resuelta`, sola o con `PATCH`. Repetir el `PATCH` sobre una ya resuelta no crea otra. | Todos los usuarios **activos** en ese momento. | `Alerta resuelta: <dispositivo>` / `El monitoreo volvió a ver el equipo disponible.` (automática) o `La resolvió <nombre del admin>.` (manual) |
+| `ticket_asignado` | `POST /api/tickets` con `asignadoA`, o `PATCH` que cambia `asignadoA` a otro usuario. Quitar la asignación (`null`) o reenviar el mismo responsable no crea nada. | Solo el nuevo responsable, si está activo y **no** es quien hizo la asignación. | `Ticket #<id> asignado` / `Se te asignó el ticket "<titulo>".` |
+
+Un usuario creado después de un evento no recibe las notificaciones
+anteriores. `<dispositivo>` es el nombre guardado en la alerta, así que se
+conserva aunque se elimine el equipo.
+
+**Marcar como leída:** `PATCH` solo acepta `{"leida":true}`; no se puede
+volver a marcar como no leída. Repetirlo responde 200 con la misma
+notificación. `leer-todas` responde 204 aunque no haya nada sin leer.
+
+**Errores:** 400 para `leida`, `limit`, `cursor` o un ID inválidos, o un
+cuerpo distinto de `{"leida":true}`; 401 sin sesión; 403 sin CSRF; 404 si la
+notificación no existe **o es de otro usuario** (no se distingue, para no
+revelar IDs ajenos); 415 si el cuerpo no es JSON.
+
+**Almacenamiento:** la migración `00013` agrega a `notifications` las
+columnas `tipo` (con `CHECK` de los tres valores; `NULL` solo en filas
+anteriores, que se devuelven con `tipo=null`), `alert_id` y `ticket_id`
+(llaves foráneas con `ON DELETE SET NULL`), y un índice por
+`(user_id, id DESC)` para la bandeja. Al eliminar un usuario se eliminan sus
+notificaciones (la llave foránea ya existente usa `ON DELETE CASCADE`). No hay
+borrado automático de notificaciones antiguas.
+
 ## Convenciones propuestas
 
 - Mantener JSON y el campo de error `message`. Devolver 401 sin sesión, 403 cuando el rol carezca de permiso y 404 para un recurso inexistente o fuera del alcance del usuario.
@@ -625,7 +713,4 @@ implementar cada módulo.
 
 | Método y ruta | Permiso propuesto | Entrada y resultado |
 |---|---|---|
-| GET `/api/notificaciones` | Admin y lector | Bandeja del usuario autenticado. Filtro de lectura. |
-| PATCH `/api/notificaciones/:id` | Admin y lector, solo propias | `{leida:true}`. 200 con el registro actualizado. |
-| POST `/api/notificaciones/leer-todas` | Admin y lector, solo propias | Marca la bandeja propia como leída. 204. |
 | GET `/api/reportes` | Admin y lector | `desde`, `hasta`, `deviceId`. JSON paginado por defecto. Se propone descarga CSV con `formato=csv` y nombre de archivo en `Content-Disposition`. PDF y XLSX quedan pendientes de acuerdo. |
