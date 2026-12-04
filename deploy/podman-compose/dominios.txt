@@ -1,0 +1,4 @@
+# Dominios de Pulso, uno por línea (dominio 1 y dominio 2).
+# Si los cambias, cámbialos también en nginx/monitor-red.conf.
+monitor.red.ar.com
+monitor.areyrom.com
