@@ -24,9 +24,10 @@ type Device struct {
 	Descripcion string `json:"descripcion"`
 	Estado      string `json:"estado"`
 	// CPU y Memoria son los de la última muestra; null si no se midieron.
-	CPU        *int      `json:"cpu"`
-	Memoria    *float64  `json:"memoria"`
-	Uptime     int64     `json:"uptime"`
+	CPU     *int     `json:"cpu"`
+	Memoria *float64 `json:"memoria"`
+	// Uptime sigue sin medirse: null, nunca 0.
+	Uptime     *int64    `json:"uptime"`
 	Metodo     string    `json:"metodo"`
 	Fabricante string    `json:"fabricante"`
 	Modelo     string    `json:"modelo"`

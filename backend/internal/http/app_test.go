@@ -291,5 +291,8 @@ func TestDeviceMetricsAreNullWhenUnmeasured(t *testing.T) {
 		if string(body["cpu"]) != want[0] || string(body["memoria"]) != want[1] {
 			t.Errorf("dispositivo %s: cpu = %s, memoria = %s", id, body["cpu"], body["memoria"])
 		}
+		if uptime, exists := body["uptime"]; !exists || string(uptime) != "null" {
+			t.Errorf("dispositivo %s: uptime = %s, se esperaba null", id, uptime)
+		}
 	}
 }

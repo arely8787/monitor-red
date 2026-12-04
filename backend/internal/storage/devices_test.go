@@ -82,6 +82,9 @@ func TestDeviceColumns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if item.Uptime != nil || unmeasured.Uptime != nil {
+		t.Fatal("uptime debe ser null mientras no se mida")
+	}
 	if unmeasured.CPU != nil || unmeasured.Memoria != nil {
 		t.Fatalf("sin medición cpu y memoria deben ser null: %v %v", unmeasured.CPU, unmeasured.Memoria)
 	}

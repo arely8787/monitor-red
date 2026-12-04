@@ -186,8 +186,7 @@ func scanDevice(row rowScanner) (devices.Device, error) {
 		value := int(math.Round(*cpu))
 		item.CPU = &value
 	}
-	// Ningún modelo consultado da el uptime; sigue provisional en 0.
-	item.Uptime = 0
+	// Ningún modelo consultado da el uptime: queda en null (nil).
 	return item, nil
 }
 
