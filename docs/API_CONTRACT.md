@@ -21,6 +21,10 @@ español, también en los errores genéricos: por ejemplo, 401 sin sesión respo
 inválidas, 404 para IDs inexistentes, 409 para IP o hostname duplicado y
 500 para errores inesperados.
 
+Todas las fechas que devuelve la API están en ISO 8601 UTC con sufijo `Z`
+(por ejemplo `2026-12-04T01:00:00Z`), sin importar la zona horaria del
+servidor ni del proceso. Pueden llevar fracciones de segundo.
+
 ## Autenticación y usuarios implementados
 
 | Método y ruta | Acceso | Entrada y resultado |
