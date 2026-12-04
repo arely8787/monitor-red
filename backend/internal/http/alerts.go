@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"monitor-red/backend/internal/alerts"
+	"monitor-red/backend/internal/auth"
 
 	"github.com/gofiber/fiber/v3"
 )
@@ -84,7 +85,8 @@ func (h alertHandler) resolve(c fiber.Ctx) error {
 	if input.State != "resuelta" {
 		return badRequest(errors.New("el estado solicitado debe ser resuelta"))
 	}
-	result, err := h.repository.Resolve(c.Context(), id)
+	user := c.Locals(currentUserKey{}).(auth.User)
+	result, err := h.repository.Resolve(c.Context(), id, user.ID)
 	if err != nil {
 		return err
 	}

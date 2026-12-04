@@ -74,7 +74,9 @@ type Repository interface {
 	List(context.Context, Query) ([]Ticket, error)
 	Get(context.Context, int64) (Ticket, error)
 	Create(context.Context, Create, int64) (Ticket, error)
-	Update(context.Context, int64, Changes) (Ticket, error)
+	// Update recibe el ID del usuario que hace el cambio, para no avisarle
+	// de una asignación a sí mismo.
+	Update(context.Context, int64, Changes, int64) (Ticket, error)
 	ListComments(context.Context, int64, int64, int) ([]Comment, error)
 	AddComment(context.Context, int64, int64, string) (Comment, error)
 }

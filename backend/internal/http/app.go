@@ -8,10 +8,13 @@ import (
 	"time"
 
 	"monitor-red/backend/internal/alerts"
+	"monitor-red/backend/internal/audit"
 	"monitor-red/backend/internal/auth"
 	"monitor-red/backend/internal/dashboard"
 	"monitor-red/backend/internal/devices"
 	"monitor-red/backend/internal/monitoring"
+	"monitor-red/backend/internal/notifications"
+	"monitor-red/backend/internal/reports"
 	"monitor-red/backend/internal/tickets"
 	"monitor-red/backend/internal/topology"
 
@@ -29,7 +32,7 @@ type Handler struct {
 	repository devices.Repository
 }
 
-func New(repository devices.Repository, allowedOrigins string, ping func(context.Context) error, authentication *Authentication, connectivity *Connectivity, availabilityReader monitoring.AvailabilityReader, alertRepository alerts.Repository, ticketRepository tickets.Repository, dashboardRepository dashboard.Repository, topologyRepository topology.Repository, monitorInterval time.Duration) *fiber.App {
+func New(repository devices.Repository, allowedOrigins string, ping func(context.Context) error, authentication *Authentication, connectivity *Connectivity, availabilityReader monitoring.AvailabilityReader, alertRepository alerts.Repository, ticketRepository tickets.Repository, dashboardRepository dashboard.Repository, topologyRepository topology.Repository, notificationRepository notifications.Repository, reportRepository reports.Repository, auditRepository audit.Repository, settings monitorSettingsRepository) *fiber.App {
 	origins := splitValues(allowedOrigins)
 	app := newApp(origins, ping)
 	protectWrite := csrf(origins)
@@ -48,11 +51,20 @@ func New(repository devices.Repository, allowedOrigins string, ping func(context
 	users.Put("/:id/password", protectWrite, authentication.changePassword)
 
 	app.Get("/api/dashboard", authentication.require, dashboardHandler{repository: dashboardRepository}.summary)
+	app.Get("/api/reportes", authentication.require, reportHandler{repository: reportRepository}.get)
 
-	topologyAPI := topologyHandler{repository: topologyRepository, maxAge: topology.StaleIntervals * monitorInterval}
+	app.Get("/api/auditoria", authentication.require, adminOnly, auditHandler{repository: auditRepository}.list)
+
+	configuration := monitorSettingsHandler{repository: settings}
+	app.Get("/api/configuracion", authentication.require, adminOnly, protectWrite, configuration.get)
+	app.Patch("/api/configuracion", authentication.require, adminOnly, protectWrite, configuration.patch)
+
+	topologyAPI := topologyHandler{repository: topologyRepository, settings: settings}
 	app.Get("/api/topologia", authentication.require, topologyAPI.get)
 	app.Post("/api/enlaces", authentication.require, adminOnly, protectWrite, topologyAPI.create)
 	app.Delete("/api/enlaces/:id", authentication.require, adminOnly, protectWrite, topologyAPI.remove)
+
+	registerNotifications(app, authentication.require, protectWrite, notificationRepository)
 
 	h := Handler{repository: repository}
 	devicesGroup := app.Group("/api/dispositivos", authentication.require)
@@ -221,6 +233,8 @@ func errorHandler(c fiber.Ctx, err error) error {
 		status, message = fiber.StatusConflict, err.Error()
 	case errors.Is(err, topology.ErrDeviceNotFound):
 		status, message = fiber.StatusBadRequest, err.Error()
+	case errors.Is(err, notifications.ErrNotFound):
+		status, message = fiber.StatusNotFound, err.Error()
 	case errors.Is(err, alerts.ErrNotFound):
 		status, message = fiber.StatusNotFound, err.Error()
 	case errors.Is(err, auth.ErrNotFound):

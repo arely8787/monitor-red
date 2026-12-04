@@ -28,6 +28,19 @@ cada alerta vinculada. Los tickets existentes conservan su contenido y
 quedan sin vínculo. Eliminar una alerta deja el ticket y sus comentarios
 intactos. El Down retira los vínculos y conserva los registros.
 
+La versión `00016_create_monitor_settings.sql` crea `monitor_settings` con
+una sola fila. Las columnas anulables guardan el intervalo en nanosegundos
+(entre 1 segundo y 24 horas) y el umbral de fallos (2 a 100). La fila inicial
+usa los respaldos de entorno o los valores predeterminados de la API.
+La migración también incorpora `configuracion` a los recursos admitidos por
+`audit_log`. Aplica el Up antes de iniciar el backend de la Tarea 14.
+
+El Down elimina la tabla de ajustes y restaura la restricción anterior de
+`audit_log` solo si no existen entradas con `recurso='configuracion'`. Si
+existe alguna, PostgreSQL rechaza la reversión y conserva el esquema, la
+configuración, la versión y el historial. Conserva las entradas de bitácora
+al planificar cualquier cambio de esquema posterior.
+
 Las migraciones usan las transacciones de Goose. Los Down evitan `DROP CASCADE`
 y son destructivos para las tablas o columnas retiradas. Úsalos solamente en
 bases descartables. Para corregir una base recuperada después de una

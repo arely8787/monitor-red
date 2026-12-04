@@ -41,7 +41,7 @@ type AvailabilityReader interface {
 
 type AvailabilityStore interface {
 	devices.ProbeTargets
-	RecordAvailability(context.Context, devices.ProbeTarget, AvailabilitySample, string) error
+	RecordAvailability(context.Context, devices.ProbeTarget, AvailabilitySample, string, int) error
 }
 
 type probeRunner interface {
@@ -52,30 +52,39 @@ type AvailabilityCollector struct {
 	store       AvailabilityStore
 	prober      probeRunner
 	ids         []int64
-	interval    time.Duration
+	settings    SettingsSource
 	concurrency int
 }
 
-func NewAvailabilityCollector(store AvailabilityStore, prober probeRunner, ids []int64, interval time.Duration, concurrency int) *AvailabilityCollector {
-	return &AvailabilityCollector{store: store, prober: prober, ids: append([]int64(nil), ids...), interval: interval, concurrency: concurrency}
+func NewAvailabilityCollector(store AvailabilityStore, prober probeRunner, ids []int64, settings SettingsSource, concurrency int) *AvailabilityCollector {
+	return &AvailabilityCollector{store: store, prober: prober, ids: append([]int64(nil), ids...), settings: settings, concurrency: concurrency}
 }
 
 // Run completes one bounded cycle before waiting for the next. Cancellation
 // propagates to DNS, network probes and writes before Run returns.
 func (c *AvailabilityCollector) Run(ctx context.Context) {
+	var finished time.Time
 	for ctx.Err() == nil {
-		c.cycle(ctx)
-		timer := time.NewTimer(c.interval)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return
-		case <-timer.C:
+		settings, changed := c.settings.Snapshot()
+		if !finished.IsZero() {
+			wait := time.Until(finished.Add(settings.Interval))
+			if wait > 0 {
+				timer := time.NewTimer(wait)
+				select {
+				case <-ctx.Done():
+				case <-changed:
+				case <-timer.C:
+				}
+				timer.Stop()
+				continue
+			}
 		}
+		c.cycle(ctx, settings)
+		finished = time.Now()
 	}
 }
 
-func (c *AvailabilityCollector) cycle(ctx context.Context) {
+func (c *AvailabilityCollector) cycle(ctx context.Context, settings Settings) {
 	jobs := make(chan int64)
 	var workers sync.WaitGroup
 	for range min(c.concurrency, len(c.ids)) {
@@ -84,7 +93,7 @@ func (c *AvailabilityCollector) cycle(ctx context.Context) {
 				if ctx.Err() != nil {
 					return
 				}
-				c.collect(ctx, id)
+				c.collect(ctx, id, settings.FailureThreshold)
 			}
 		})
 	}
@@ -99,7 +108,7 @@ func (c *AvailabilityCollector) cycle(ctx context.Context) {
 	}
 }
 
-func (c *AvailabilityCollector) collect(ctx context.Context, id int64) {
+func (c *AvailabilityCollector) collect(ctx context.Context, id int64, threshold int) {
 	dbCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	target, err := c.store.ProbeTarget(dbCtx, id)
 	cancel()
@@ -119,7 +128,7 @@ func (c *AvailabilityCollector) collect(ctx context.Context, id int64) {
 	sample, state := observation(id, result, time.Now().UTC())
 	dbCtx, cancel = context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	if err := c.store.RecordAvailability(dbCtx, target, sample, state); err != nil && ctx.Err() == nil {
+	if err := c.store.RecordAvailability(dbCtx, target, sample, state, threshold); err != nil && ctx.Err() == nil {
 		log.Printf("monitoreo: no se pudo guardar la muestra del dispositivo %d", id)
 	}
 }

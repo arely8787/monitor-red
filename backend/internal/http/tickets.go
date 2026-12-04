@@ -85,7 +85,8 @@ func (h ticketHandler) update(c fiber.Ctx) error {
 	if err := input.Validate(); err != nil {
 		return badRequest(err)
 	}
-	result, err := h.repository.Update(c.Context(), id, input)
+	user := c.Locals(currentUserKey{}).(auth.User)
+	result, err := h.repository.Update(c.Context(), id, input, user.ID)
 	if err != nil {
 		return err
 	}

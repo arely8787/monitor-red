@@ -106,7 +106,11 @@ func (s *UserStore) Create(ctx context.Context, user auth.User, hash string, boo
 		if err := checkEmail(ctx, tx, user.Email, 0); err != nil {
 			return auth.User{}, err
 		}
-		return scanUser(tx.QueryRow(ctx, "INSERT INTO users(email,nombre,rol,password_hash) VALUES($1,$2,$3,$4) RETURNING "+userColumns, user.Email, user.Name, user.Role, hash))
+		created, err := scanUser(tx.QueryRow(ctx, "INSERT INTO users(email,nombre,rol,password_hash) VALUES($1,$2,$3,$4) RETURNING "+userColumns, user.Email, user.Name, user.Role, hash))
+		if err != nil || bootstrap {
+			return created, err
+		}
+		return created, appendAudit(ctx, tx, "usuario", "crear", created.ID, userAuditFields(created))
 	})
 }
 
@@ -131,12 +135,27 @@ func (s *UserStore) Update(ctx context.Context, id int64, changes auth.Changes, 
 				return auth.User{}, auth.ErrLastAdmin
 			}
 		}
-		return scanUser(tx.QueryRow(ctx, `UPDATE users SET
+		updated, err := scanUser(tx.QueryRow(ctx, `UPDATE users SET
 			email=COALESCE($2,email), nombre=COALESCE($3,nombre), rol=COALESCE($4,rol),
 			active=COALESCE($5,active), password_hash=COALESCE($6,password_hash),
 			session_version=session_version+CASE WHEN
 				email IS DISTINCT FROM COALESCE($2,email) OR rol IS DISTINCT FROM COALESCE($4,rol)
 				OR active IS DISTINCT FROM COALESCE($5,active) OR $6 IS NOT NULL THEN 1 ELSE 0 END
 			WHERE id=$1 RETURNING `+userColumns, id, changes.Email, changes.Name, changes.Role, changes.Active, hash))
+		if err != nil {
+			return auth.User{}, err
+		}
+		if hash != nil {
+			return updated, appendAudit(ctx, tx, "usuario", "cambiar_password", id, auditDetail{"email": updated.Email})
+		}
+		diff := diffAuditFields(userAuditFields(old), userAuditFields(updated))
+		if len(diff) == 0 {
+			return updated, nil
+		}
+		return updated, appendAudit(ctx, tx, "usuario", "editar", id, auditDetail{"email": updated.Email, "cambios": diff})
 	})
+}
+
+func userAuditFields(user auth.User) auditDetail {
+	return auditDetail{"email": user.Email, "nombre": user.Name, "rol": user.Role, "activo": user.Active}
 }

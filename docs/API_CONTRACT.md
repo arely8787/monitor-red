@@ -54,6 +54,7 @@ La cookie `monitor_red_session` es `HttpOnly`, `SameSite=Lax`, de alcance
 `/` y `Secure` con HTTPS de producción. Redis conserva la sesión durante
 `SESSION_TTL` sin renovarla en cada petición. Envía
 `X-CSRF-Protection: 1` en login, logout y todas las escrituras autenticadas.
+La lectura de `/api/configuracion` también exige esta cabecera.
 Cuando el navegador envía `Origin`, debe coincidir con un origen de
 `CORS_ALLOW_ORIGINS`. Usa `credentials: 'include'` al consumir la API
 desde el puerto de Vite y el mismo hostname en ambas URLs. En producción
@@ -557,7 +558,7 @@ dispositivo:
 | `down` | Igual, con `estadoOper="down"` o `"lowerLayerDown"`. |
 | `desconocido` | No hay muestras; la última muestra no midió interfaces (`interfaces=null`, por ejemplo un equipo `ping` o un fallo de RESTCONF); la muestra es **vieja**; la interfaz no aparece en la medición; o su `estadoOper` falta o es otro valor (`testing`, `unknown`, `dormant`, `notPresent`). |
 
-Una muestra es vieja si tiene más de **3 × `MONITOR_INTERVAL`** de
+Una muestra es vieja si tiene más de **3 × el intervalo efectivo de monitoreo** de
 antigüedad (con el valor por defecto, 3 minutos), por ejemplo si el monitoreo
 se apagó. `observadoEn` es el `sampledAt` de la muestra usada, también cuando
 es vieja; es `null` si no hay muestras o la última no midió interfaces.
@@ -611,6 +612,427 @@ mismo extremo dos veces y textos fuera de rango. Que una interfaz esté en un
 solo enlace, como extremo A o B, lo garantizan índices únicos por columna más
 una validación en el alta, dentro de una transacción con bloqueo.
 
+## Notificaciones implementadas
+
+Cada usuario tiene su propia bandeja. El servidor crea las notificaciones;
+no hay alta por API. Todas las rutas trabajan **solo con la bandeja del
+usuario de la sesión**: no reciben `userId` y nunca devuelven notificaciones
+de otra cuenta.
+
+| Método y ruta | Acceso | Entrada y resultado |
+|---|---|---|
+| GET `/api/notificaciones` | Admin y lector | 200 con `{items,nextCursor,noLeidas}`. |
+| PATCH `/api/notificaciones/:id` | Admin y lector, solo propias, con `X-CSRF-Protection: 1` | JSON `{"leida":true}`. 200 con la notificación actualizada. |
+| POST `/api/notificaciones/leer-todas` | Admin y lector, con `X-CSRF-Protection: 1` | Sin cuerpo. Marca como leídas todas las notificaciones propias. 204. |
+
+```http
+GET /api/notificaciones?leida=false&limit=2
+```
+
+```json
+{
+  "items": [
+    {
+      "id": 41,
+      "tipo": "alerta_resuelta",
+      "titulo": "Alerta resuelta: R1",
+      "mensaje": "El monitoreo volvió a ver el equipo disponible.",
+      "leida": false,
+      "alertId": 24,
+      "ticketId": 31,
+      "createdAt": "2026-12-04T01:12:00Z"
+    },
+    {
+      "id": 37,
+      "tipo": "alerta_abierta",
+      "titulo": "Alerta crítica: R1",
+      "mensaje": "El equipo dejó de responder. Se abrió el ticket #31.",
+      "leida": false,
+      "alertId": 24,
+      "ticketId": 31,
+      "createdAt": "2026-12-04T00:58:00Z"
+    }
+  ],
+  "nextCursor": 37,
+  "noLeidas": 5
+}
+```
+
+**Lista:** orden por `id` descendente (la más reciente primero). Acepta
+`leida=true|false` (sin filtro trae todas), `limit` de 1 a 100 (50 por
+defecto) y `cursor` (exclusivo; empieza sin cursor y usa `nextCursor`, que es
+`null` al terminar). `noLeidas` es el total de notificaciones sin leer de la
+bandeja, **sin importar** el filtro ni la página, para el contador de la
+campana.
+
+**Campos:** `tipo` es `alerta_abierta`, `alerta_resuelta` o
+`ticket_asignado`; el cliente elige ícono y color por `tipo`. `titulo` y
+`mensaje` vienen ya redactados en español. `alertId` y `ticketId` enlazan al
+recurso, o son `null` si no aplica o si el recurso se eliminó.
+
+**Cuándo se crean** (en la misma transacción que el evento, así que no hay
+notificación sin evento ni evento sin notificación):
+
+| `tipo` | Evento | Destinatarios | `titulo` / `mensaje` |
+|---|---|---|---|
+| `alerta_abierta` | El monitoreo confirma una caída y abre la alerta (con su ticket). | Todos los usuarios **activos** en ese momento. | `Alerta crítica: <dispositivo>` / `El equipo dejó de responder. Se abrió el ticket #<id>.` |
+| `alerta_resuelta` | La alerta pasa de `abierta` a `resuelta`, sola o con `PATCH`. Repetir el `PATCH` sobre una ya resuelta no crea otra. | Todos los usuarios **activos** en ese momento. | `Alerta resuelta: <dispositivo>` / `El monitoreo volvió a ver el equipo disponible.` (automática) o `La resolvió <nombre del admin>.` (manual) |
+| `ticket_asignado` | `POST /api/tickets` con `asignadoA`, o `PATCH` que cambia `asignadoA` a otro usuario. Quitar la asignación (`null`) o reenviar el mismo responsable no crea nada. | Solo el nuevo responsable, si está activo y **no** es quien hizo la asignación. | `Ticket #<id> asignado` / `Se te asignó el ticket "<titulo>".` |
+
+Un usuario creado después de un evento no recibe las notificaciones
+anteriores. `<dispositivo>` es el nombre guardado en la alerta, así que se
+conserva aunque se elimine el equipo.
+
+**Marcar como leída:** `PATCH` solo acepta `{"leida":true}`; no se puede
+volver a marcar como no leída. Repetirlo responde 200 con la misma
+notificación. `leer-todas` responde 204 aunque no haya nada sin leer.
+
+**Errores:** 400 para `leida`, `limit`, `cursor` o un ID inválidos, o un
+cuerpo distinto de `{"leida":true}`; 401 sin sesión; 403 sin CSRF; 404 si la
+notificación no existe **o es de otro usuario** (no se distingue, para no
+revelar IDs ajenos); 415 si el cuerpo no es JSON.
+
+**Almacenamiento:** la migración `00013` agrega a `notifications` las
+columnas `tipo` (con `CHECK` de los tres valores; `NULL` solo en filas
+anteriores, que se devuelven con `tipo=null`), `alert_id` y `ticket_id`
+(llaves foráneas con `ON DELETE SET NULL`), y un índice por
+`(user_id, id DESC)` para la bandeja. Al eliminar un usuario se eliminan sus
+notificaciones (la llave foránea ya existente usa `ON DELETE CASCADE`). No hay
+borrado automático de notificaciones antiguas.
+
+## Reportes implementados
+
+Reporte de incidentes por rango, con la misma metodología que hoy calcula
+la pantalla de Reportes en el navegador (`frontend/src/pages/Reportes.vue`):
+para las alertas de caída da los mismos incidentes, tiempos, resumen,
+tabla por equipo y CSV. Solo lectura; no requiere CSRF.
+
+| Método y ruta | Acceso | Entrada y resultado |
+|---|---|---|
+| GET `/api/reportes` | Admin y lector | 200 con `{desde,hasta,resumen,porEquipo,items,nextCursor}`. Con `formato=csv`, 200 con el CSV completo del rango. |
+
+**Parámetros:**
+
+| Parámetro | Valor | Por defecto |
+|---|---|---|
+| `desde` | Fecha RFC 3339, inclusiva. | `hasta` menos 7 días. |
+| `hasta` | Fecha RFC 3339, inclusiva. Si es posterior a ahora, se recorta a ahora. | Ahora. |
+| `deviceId` | ID positivo. Solo incidentes de ese equipo. | Todos los equipos. |
+| `formato` | `json` o `csv`. | `json`. |
+| `limit` | 1 a 100. Solo en JSON. | 50. |
+| `cursor` | `nextCursor` de la página anterior: el `id` del último incidente (exclusivo). Solo en JSON. | Sin cursor. |
+
+El rango (`hasta` − `desde`, con `hasta` ya recortado) puede ser de hasta 92
+días, inclusive. `desde`, `hasta` y la hora actual se truncan a milisegundos.
+El servidor lee la hora actual **una vez por petición** y la usa como corte
+para todas las alertas abiertas. Los rangos de la pantalla (24 h, 7 días y
+30 días) se piden como `desde = ahora − rango` y sin `hasta`; para que todas
+las páginas usen el mismo corte, manda en las siguientes páginas el `desde` y
+el `hasta` que devolvió la primera.
+
+**Metodología** (idéntica a la del frontend):
+
+- Un incidente es una alerta `tipo=caida_disponibilidad`; **los demás tipos
+  de alerta no entran al reporte**. Hoy es el único tipo que existe, pero la
+  pantalla actual suma alertas de cualquier tipo: al migrarla a esta ruta,
+  la cifra puede diferir si en el futuro aparecen otros tipos.
+- Su `inicio` es la muestra que confirmó la caída, así que no cuenta los
+  fallos previos a la confirmación; los resultados indeterminados no abren
+  ni cierran alertas.
+- El corte es `hasta` ya recortado a ahora (se devuelve en `hasta`).
+- El fin de cada incidente es `resolvedAt`, o el corte si sigue abierta.
+- Entra al reporte si `inicio ≤ hasta` y `fin ≥ desde` (ambos extremos
+  inclusivos; puede entrar con duración 0). Incluye los incidentes que
+  empezaron antes de `desde` y siguieron dentro del rango.
+- `msEnRango = max(0, min(fin, hasta) − max(inicio, desde))`, en
+  milisegundos enteros. Cada fecha se trunca a milisegundos antes de restar,
+  como hace `Date.parse` en el navegador.
+
+**Respuesta JSON:**
+
+```http
+GET /api/reportes?desde=2026-11-26T18:00:00Z&hasta=2026-12-03T18:00:00Z&limit=1
+```
+
+```json
+{
+  "desde": "2026-11-26T18:00:00Z",
+  "hasta": "2026-12-03T18:00:00Z",
+  "resumen": {
+    "incidentes": 3,
+    "equiposAfectados": 2,
+    "msTotal": 5400000,
+    "masLargo": { "alertId": 24, "deviceId": 4, "dispositivo": "R1", "ms": 3600000 }
+  },
+  "porEquipo": [
+    {
+      "deviceId": 4,
+      "dispositivo": "R1",
+      "incidentes": 2,
+      "msTotal": 4500000,
+      "msMax": 3600000,
+      "ultimoInicio": "2026-12-03T17:20:00Z"
+    }
+  ],
+  "items": [
+    {
+      "id": 24,
+      "deviceId": 4,
+      "dispositivo": "R1",
+      "tipo": "caida_disponibilidad",
+      "severidad": "critica",
+      "estado": "abierta",
+      "inicio": "2026-12-03T17:20:00Z",
+      "resolvedAt": null,
+      "resolucion": null,
+      "ticketId": 31,
+      "msEnRango": 2400000
+    }
+  ],
+  "nextCursor": 24
+}
+```
+
+- `items`: cada incidente es la alerta con el mismo formato que
+  `/api/alertas`, más `msEnRango`. Orden por `inicio` descendente y, en
+  empates, por `id` descendente. La página siguiente se calcula con el
+  `inicio` y el `id` de la alerta del cursor, así que no se omiten ni se
+  repiten incidentes cuando varios empiezan a la misma hora. `nextCursor` es
+  `null` en la última página.
+- `resumen` y `porEquipo` se calculan sobre **todo** el rango (no solo la
+  página) y vienen iguales en cada página.
+- `resumen.masLargo` es `null` si no hay incidentes; en empate gana el de
+  `inicio` más reciente.
+- `porEquipo` agrupa por `deviceId`; los incidentes de equipos eliminados
+  (`deviceId=null`) se agrupan por `dispositivo`. Orden por `msTotal`
+  descendente y, en empates, por `ultimoInicio` descendente.
+- Sin incidentes: `resumen` en ceros con `masLargo=null`, `porEquipo=[]`,
+  `items=[]`.
+
+**CSV** (`formato=csv`): ignora `limit` y `cursor` (no los valida) e
+incluye todos los incidentes del rango, sin paginar, en el mismo orden. Es el mismo archivo que hoy genera
+el navegador:
+
+- `Content-Type: text/csv; charset=utf-8` y
+  `Content-Disposition: attachment; filename="incidentes-2026-11-26-a-2026-12-03.csv"`
+  (fechas UTC de `desde` y `hasta`).
+- UTF-8 con BOM, filas separadas por CRLF, sin salto final.
+- Encabezado:
+  `alerta_id,equipo,equipo_id,tipo,severidad,estado,inicio_utc,fin_utc,segundos_en_rango`.
+- Todos los campos van entre comillas dobles, con `"` duplicada. Un valor que
+  empieza con `=`, `+`, `-` o `@` se antepone con `'` para que la hoja de
+  cálculo no lo tome como fórmula.
+- `equipo_id` y `fin_utc` van vacíos si son `null`. Las fechas tienen el
+  mismo formato que en JSON. `segundos_en_rango` es `msEnRango / 1000`
+  redondeado (0.5 hacia arriba).
+
+**Errores** (400 con `{"message":"…"}`):
+
+| Caso | `message` |
+|---|---|
+| `desde` o `hasta` no es RFC 3339 | `desde debe ser una fecha RFC3339` / `hasta debe ser una fecha RFC3339` |
+| `desde` no es anterior a `hasta` (ya recortado) | `desde debe ser anterior a hasta` |
+| El rango pasa de 92 días | `el rango no puede pasar de 92 días` |
+| `deviceId` o `cursor` no es un entero positivo | `deviceId debe ser un entero positivo` / `cursor debe ser un entero positivo` |
+| `cursor` no corresponde a ninguna alerta | `cursor inválido` |
+| `formato` distinto de `json` o `csv` | `formato debe ser json o csv` |
+| `limit` fuera de 1 a 100 | `limit debe estar entre 1 y 100` |
+
+Sin sesión responde 401. Un `deviceId` sin incidentes (o inexistente)
+responde 200 con el reporte vacío, igual que `/api/alertas`.
+
+**Almacenamiento:** la migración `00014` agrega el índice
+`alerts_tipo_inicio_idx` sobre `alerts (tipo, inicio DESC, id DESC)` para
+filtrar por tipo y rango en el orden del reporte. Las alertas y el inicio del
+cursor se leen en una sola transacción de solo lectura.
+
+## Auditoría implementada
+
+Bitácora de las escrituras que hacen los administradores por la API. Solo
+se agrega: no hay ruta para editar ni borrar entradas. La consulta no requiere CSRF.
+
+| Método y ruta | Acceso | Entrada y resultado |
+|---|---|---|
+| GET `/api/auditoria` | Solo admin | 200 con `{items,nextCursor}`. |
+
+**Parámetros:** `usuarioId` (quién hizo la acción), `recurso`
+(`usuario`, `dispositivo`, `alerta`, `ticket`, `enlace` o `configuracion`), `recursoId`
+(requiere `recurso`), `limit` de 1 a 100 (50 por defecto) y `cursor`.
+`usuarioId`, `recursoId` y `cursor` son enteros positivos. Sin cursor, se
+devuelve la primera página. Para avanzar, envía `nextCursor` como `cursor`
+y conserva los filtros. El cursor es exclusivo y el orden es por `id`
+descendente. `nextCursor` es `null` al terminar. Los filtros son acumulativos
+y funcionan aunque el usuario o el recurso ya no existan. Si no hay
+coincidencias, la respuesta es `{"items":[],"nextCursor":null}`.
+
+```http
+GET /api/auditoria?recurso=dispositivo&limit=2
+```
+
+```json
+{
+  "items": [
+    {
+      "id": 88,
+      "usuarioId": 1,
+      "usuarioNombre": "Admin de prueba",
+      "accion": "dispositivo.editar",
+      "recurso": "dispositivo",
+      "recursoId": 4,
+      "detalle": {
+        "nombre": "R1",
+        "cambios": { "ubicacion": { "antes": "Site A", "despues": "Site B" } },
+        "credencialesCambiadas": ["password"]
+      },
+      "createdAt": "2026-12-04T02:10:00Z"
+    },
+    {
+      "id": 87,
+      "usuarioId": 1,
+      "usuarioNombre": "Admin de prueba",
+      "accion": "dispositivo.eliminar",
+      "recurso": "dispositivo",
+      "recursoId": 9,
+      "detalle": { "nombre": "SW-viejo", "ip": "192.0.2.9" },
+      "createdAt": "2026-12-04T02:05:00Z"
+    }
+  ],
+  "nextCursor": 87
+}
+```
+
+**Acciones registradas:**
+
+| `accion` | Ruta | `detalle` |
+|---|---|---|
+| `usuario.crear` | POST `/api/usuarios` | `{email,nombre,rol,activo}` |
+| `usuario.editar` | PATCH `/api/usuarios/:id` | `{email,cambios}` con los campos que cambiaron de `email`, `nombre`, `rol` y `activo` |
+| `usuario.cambiar_password` | PUT `/api/usuarios/:id/password` | `{email}`; nunca la contraseña ni su hash |
+| `dispositivo.crear` | POST `/api/dispositivos` | `{nombre,ip,tipo,metodo,ubicacion,fabricante,modelo}` y `restconf: {puerto, tlsSinVerificar}` si aplica |
+| `dispositivo.editar` | PUT `/api/dispositivos/:id` | `{nombre,cambios,credencialesCambiadas}` |
+| `dispositivo.eliminar` | DELETE `/api/dispositivos/:id` | `{nombre,ip}` como estaban antes de borrar |
+| `alerta.resolver` | PATCH `/api/alertas/:id` | `{dispositivo}` |
+| `ticket.crear` | POST `/api/tickets` | `{titulo,prioridad,asignadoA}` |
+| `ticket.editar` | PATCH `/api/tickets/:id` | `{titulo,cambios}` con los campos que cambiaron de `titulo`, `descripcion`, `prioridad`, `estado` y `asignadoA` |
+| `ticket.comentar` | POST `/api/tickets/:id/comentarios` | `{comentarioId}` |
+| `enlace.crear` | POST `/api/enlaces` | `{extremos,descripcion}` como se guardaron |
+| `enlace.eliminar` | DELETE `/api/enlaces/:id` | `{extremos,descripcion}` como estaban antes de borrar |
+| `configuracion.editar` | PATCH `/api/configuracion` | `{cambios}` con el intervalo o el umbral que cambió. Usa `recursoId=1`. |
+
+- `cambios` tiene la forma `{campo: {antes, despues}}` y solo lleva los
+  campos que cambiaron. En dispositivos incluye `nombre`, `ip`, `tipo`,
+  `metodo`, `ubicacion`, `descripcion`, `fabricante`, `modelo`,
+  `restconf.puerto` y `restconf.tlsSinVerificar` cuando cambian.
+  En una edición que solo cambia credenciales, `cambios` es `{}`.
+- **Credenciales:** `detalle` nunca guarda contraseñas, hashes, la
+  comunidad SNMP ni el usuario o la contraseña RESTCONF.
+  `credencialesCambiadas` solo contiene `"usuario"` y/o `"password"`, o `[]`.
+  La contraseña RESTCONF anterior se compara en memoria cuando puede
+  descifrarse. Si no puede descifrarse y se guarda un reemplazo, se
+  registra `"password"`. La comunidad SNMP se descarta.
+- `detalle` guarda nombres e IP como estaban en ese momento, para que la
+  entrada se entienda aunque después se edite o elimine el recurso.
+  `recursoId` se conserva aunque el recurso ya no exista.
+
+**Cuándo se registra:** en la **misma transacción** que la escritura, así
+que no hay cambio sin entrada ni entrada sin cambio. Una petición que falla
+(400, 404, 409…) no registra nada. Repetir el `PATCH` de una alerta ya
+resuelta o una edición sin cambios auditables no genera una entrada.
+`usuario.cambiar_password` registra el reemplazo del hash y la
+invalidación de sesiones de la cuenta como una sola acción, sin guardar
+ninguno de los valores de contraseña. Al eliminar un dispositivo,
+`dispositivo.eliminar` cubre su borrado y el de sus enlaces por cascada.
+`enlace.eliminar` corresponde al borrado explícito mediante su ruta.
+
+**No se registra:** las lecturas; el inicio y cierre de sesión; la prueba de
+conectividad (no cambia datos); lo que hace el monitoreo solo (abrir y
+resolver alertas, crear tickets automáticos, notificaciones); y el primer
+admin creado con `bootstrap-admin` desde la consola.
+
+**Campos:** `usuarioId` y `usuarioNombre` se toman del usuario de la sesión
+autenticada en el momento de la acción. Permanecen disponibles aunque ese
+usuario cambie de nombre o se elimine. `createdAt` se devuelve en UTC con
+sufijo `Z`.
+
+**Errores:** 400 si `usuarioId`, `recurso`, `recursoId`, `limit` o
+`cursor` son inválidos, o si llega `recursoId` sin `recurso`; 401 sin
+sesión; 403 para lectores (`Solo un administrador puede hacer esto.`);
+500 si falla la consulta. Los errores usan `{"message":"…"}`.
+
+**Almacenamiento:** la migración `00015` crea
+`audit_log(id, user_id, user_name, accion, recurso, recurso_id, detalle JSONB,
+created_at)`. `user_id`, `user_name` y `recurso_id` se guardan como datos
+históricos. La migración `00016` agrega `configuracion` al `CHECK` de
+recursos admitidos. Se mantienen los índices por
+`(user_id, id DESC)`, `(recurso, id DESC)` y
+`(recurso, recurso_id, id DESC)`. No hay borrado automático de entradas
+antiguas.
+
+## Configuración del monitoreo
+
+| Método y ruta | Acceso | Resultado |
+|---|---|---|
+| GET `/api/configuracion` | Admin con sesión y CSRF | 200 con los ajustes efectivos. |
+| PATCH `/api/configuracion` | Admin con sesión y CSRF | 200 con los ajustes efectivos después de aplicar los campos enviados. |
+
+**Integración con Vue.** Envía `X-CSRF-Protection: 1` en **ambas solicitudes**.
+El cliente actual agrega esa cabecera automáticamente para las escrituras.
+Para consultar la pestaña Configuración, agrega la cabecera explícitamente
+al GET. Usa la cookie de sesión y un origen permitido cuando el navegador
+envíe `Origin`.
+
+| Campo | Predeterminado | Valores admitidos |
+|---|---|---|
+| `intervaloMonitoreo` | `"1m0s"` (60 segundos) | Duración de Go como cadena, de `1s` a `24h` inclusive. Acepta fracciones de segundo y devuelve la forma normalizada. |
+| `umbralFallosAlerta` | `3` | Entero JSON de `2` a `100` inclusive. |
+
+```http
+PATCH /api/configuracion
+Content-Type: application/json
+X-CSRF-Protection: 1
+
+{"intervaloMonitoreo":"90s"}
+```
+
+```json
+{"intervaloMonitoreo":"1m30s","umbralFallosAlerta":3}
+```
+
+Envía uno o ambos campos. Los campos omitidos conservan su valor efectivo.
+Un ajuste que coincide con su valor efectivo devuelve 200 sin crear una
+sobrescritura ni una entrada de auditoría. Se devuelve 400 ante un cuerpo
+vacío, JSON inválido, campos desconocidos, valores nulos, tipos incorrectos
+o valores fuera de rango. Se devuelve 401 sin sesión, 403 por rol
+insuficiente o CSRF, 415 si PATCH carece de `Content-Type: application/json`
+y 500 si falla la escritura. Los errores usan `{"message":"…"}` en español.
+
+**Precedencia por campo.** Primero se usa el valor guardado en PostgreSQL.
+En su ausencia se usa `MONITOR_INTERVAL` o
+`MONITOR_ALERT_FAILURE_THRESHOLD`, y si la variable está vacía se usa el
+predeterminado. Al arrancar, el backend carga los valores persistidos y
+valida el respaldo de entorno de cada campo que lo necesita. La API también
+funciona con `MONITOR_ENABLED=false` y el colector sigue apagado. La
+activación, los IDs de equipos, las redes permitidas y denegadas, los puertos
+RESTCONF, el timeout, la concurrencia y la política de conectividad se
+controlan desde el entorno del backend.
+
+**Aplicación.** Se publican los ajustes en el proceso una vez confirmada
+la transacción de PostgreSQL. Cada ciclo utiliza una sola instantánea.
+Si cambia el intervalo durante la espera, se calcula el próximo ciclo a
+partir del fin del último, sin solapar sondeos. El umbral se usa desde el
+siguiente ciclo y puede contar la racha vigente. Editar los ajustes por sí
+solo no genera ni resuelve alertas. La topología aplica tres veces el
+intervalo efectivo para evaluar la antigüedad de las muestras.
+
+La aplicación inmediata corresponde a la instancia que atiende el cambio.
+Las otras instancias no reciben avisos de actualización. Cargan la
+configuración persistida al reiniciarse o al atender un PATCH de esta ruta.
+
+**Auditoría.** Un cambio efectivo registra `configuracion.editar` sobre
+`configuracion` con `recursoId=1`, en la misma transacción. Si falla la
+auditoría, se revierte el ajuste y la configuración activa del proceso se
+conserva. Se puede consultar con `GET /api/auditoria?recurso=configuracion`.
+
 ## Convenciones propuestas
 
 - Mantener JSON y el campo de error `message`. Devolver 401 sin sesión, 403 cuando el rol carezca de permiso y 404 para un recurso inexistente o fuera del alcance del usuario.
@@ -620,12 +1042,5 @@ una validación en el alta, dentro de una transacción con bloqueo.
 
 ## Endpoints previstos
 
-Las rutas siguientes siguen propuestas. Los permisos se aplicarán al
-implementar cada módulo.
-
-| Método y ruta | Permiso propuesto | Entrada y resultado |
-|---|---|---|
-| GET `/api/notificaciones` | Admin y lector | Bandeja del usuario autenticado. Filtro de lectura. |
-| PATCH `/api/notificaciones/:id` | Admin y lector, solo propias | `{leida:true}`. 200 con el registro actualizado. |
-| POST `/api/notificaciones/leer-todas` | Admin y lector, solo propias | Marca la bandeja propia como leída. 204. |
-| GET `/api/reportes` | Admin y lector | `desde`, `hasta`, `deviceId`. JSON paginado por defecto. Se propone descarga CSV con `formato=csv` y nombre de archivo en `Content-Disposition`. PDF y XLSX quedan pendientes de acuerdo. |
+No quedan rutas propuestas pendientes en este contrato. Los reportes en PDF
+y XLSX siguen pendientes de acuerdo.

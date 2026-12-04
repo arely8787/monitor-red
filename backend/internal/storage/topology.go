@@ -74,10 +74,6 @@ func observations(ctx context.Context, q queryer, ids []int64) (map[int64]topolo
 	return result, rows.Err()
 }
 
-func (s *TopologyStore) Observations(ctx context.Context, ids []int64) (map[int64]topology.Observation, error) {
-	return observations(ctx, s.pool, ids)
-}
-
 func (s *TopologyStore) Snapshot(ctx context.Context) ([]topology.Node, []topology.StoredLink, map[int64]topology.Observation, error) {
 	// Una sola foto de la base: nodos, enlaces y muestras coherentes entre sí.
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
@@ -125,18 +121,18 @@ func (s *TopologyStore) Snapshot(ctx context.Context) ([]topology.Node, []topolo
 	return nodes, links, latest, tx.Commit(ctx)
 }
 
-func (s *TopologyStore) Create(ctx context.Context, input topology.Input) (topology.StoredLink, error) {
+func (s *TopologyStore) Create(ctx context.Context, input topology.Input) (topology.StoredLink, map[int64]topology.Observation, error) {
 	endpoints, description, err := topology.Validate(input)
 	if err != nil {
-		return topology.StoredLink{}, err
+		return topology.StoredLink{}, nil, err
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return topology.StoredLink{}, err
+		return topology.StoredLink{}, nil, err
 	}
 	defer tx.Rollback(ctx)
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, linksLockKey); err != nil {
-		return topology.StoredLink{}, err
+		return topology.StoredLink{}, nil, err
 	}
 	for _, endpoint := range endpoints {
 		if endpoint.DeviceID == nil {
@@ -145,19 +141,19 @@ func (s *TopologyStore) Create(ctx context.Context, input topology.Input) (topol
 		// FOR SHARE impide que el dispositivo se borre antes de insertar.
 		var exists bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM devices WHERE id=$1 FOR SHARE)`, *endpoint.DeviceID).Scan(&exists); err != nil {
-			return topology.StoredLink{}, err
+			return topology.StoredLink{}, nil, err
 		}
 		if !exists {
-			return topology.StoredLink{}, topology.ErrDeviceNotFound
+			return topology.StoredLink{}, nil, topology.ErrDeviceNotFound
 		}
 		var used bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM links
 			WHERE (device_a_id=$1 AND interface_a=$2) OR (device_b_id=$1 AND interface_b=$2))`,
 			*endpoint.DeviceID, *endpoint.Interface).Scan(&used); err != nil {
-			return topology.StoredLink{}, err
+			return topology.StoredLink{}, nil, err
 		}
 		if used {
-			return topology.StoredLink{}, topology.ErrInterfaceInUse
+			return topology.StoredLink{}, nil, topology.ErrInterfaceInUse
 		}
 	}
 	a, b := endpoints[0], endpoints[1]
@@ -168,20 +164,47 @@ func (s *TopologyStore) Create(ctx context.Context, input topology.Input) (topol
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			return topology.StoredLink{}, topology.ErrInterfaceInUse
+			return topology.StoredLink{}, nil, topology.ErrInterfaceInUse
 		}
-		return topology.StoredLink{}, err
+		return topology.StoredLink{}, nil, err
 	}
-	return link, tx.Commit(ctx)
+	observed, err := observations(ctx, tx, topology.DeviceIDs(link.Endpoints))
+	if err != nil {
+		return topology.StoredLink{}, nil, err
+	}
+	if err := appendAudit(ctx, tx, "enlace", "crear", link.ID, linkAuditDetail(link)); err != nil {
+		return topology.StoredLink{}, nil, err
+	}
+	return link, observed, tx.Commit(ctx)
 }
 
 func (s *TopologyStore) Delete(ctx context.Context, id int64) error {
-	tag, err := s.pool.Exec(ctx, `DELETE FROM links WHERE id=$1`, id)
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 {
+	defer tx.Rollback(ctx)
+	link, err := scanLink(tx.QueryRow(ctx, `DELETE FROM links WHERE id=$1 RETURNING `+linkColumns, id))
+	if errors.Is(err, pgx.ErrNoRows) {
 		return topology.ErrNotFound
 	}
-	return nil
+	if err != nil {
+		return err
+	}
+	if err := appendAudit(ctx, tx, "enlace", "eliminar", id, linkAuditDetail(link)); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func linkAuditDetail(link topology.StoredLink) auditDetail {
+	var endpoints [2]auditDetail
+	for i, endpoint := range link.Endpoints {
+		if endpoint.DeviceID == nil {
+			endpoints[i] = auditDetail{"nombre": endpoint.External}
+		} else {
+			endpoints[i] = auditDetail{"deviceId": endpoint.DeviceID, "interfaz": endpoint.Interface}
+		}
+	}
+	return auditDetail{"extremos": endpoints, "descripcion": link.Description}
 }

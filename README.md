@@ -93,6 +93,15 @@ El límite de login usa la IP de la conexión. Si hay un proxy inverso, sus
 peticiones pueden compartir el mismo límite. Configura un control de tráfico
 en el proxy y revisa la identificación de clientes antes de exponer el login.
 
+### Pruebas
+
+`go test ./...` desde la raíz corre las pruebas unitarias. Las pruebas de
+`backend/internal/storage` que necesitan PostgreSQL se saltan salvo que
+definas `TEST_DATABASE_URL` con un usuario que pueda crear bases, por ejemplo
+`postgres://monitor_red:<contraseña>@127.0.0.1:5432/postgres?sslmode=disable`.
+Cada prueba crea una base temporal `monitor_red_test_…`, le aplica las
+migraciones y la borra al terminar; no toca la base de la URL.
+
 ### Primer administrador
 
 Después de migrar, suministra `BOOTSTRAP_ADMIN_EMAIL`,

@@ -62,8 +62,7 @@ type Observation struct {
 
 type Repository interface {
 	Snapshot(ctx context.Context) ([]Node, []StoredLink, map[int64]Observation, error)
-	Observations(ctx context.Context, deviceIDs []int64) (map[int64]Observation, error)
-	Create(ctx context.Context, input Input) (StoredLink, error)
+	Create(ctx context.Context, input Input) (StoredLink, map[int64]Observation, error)
 	Delete(ctx context.Context, id int64) error
 }
 

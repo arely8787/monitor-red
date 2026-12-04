@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"monitor-red/backend/internal/alerts"
+	"monitor-red/backend/internal/auth"
 
 	"github.com/gofiber/fiber/v3"
 )
@@ -26,7 +27,7 @@ func (f *alertListFixture) Get(context.Context, int64) (alerts.Alert, error) {
 	return alerts.Alert{}, alerts.ErrNotFound
 }
 
-func (f *alertListFixture) Resolve(context.Context, int64) (alerts.Alert, error) {
+func (f *alertListFixture) Resolve(context.Context, int64, int64) (alerts.Alert, error) {
 	return alerts.Alert{}, alerts.ErrNotFound
 }
 
@@ -88,7 +89,7 @@ func (f alertTicketFixture) Get(_ context.Context, id int64) (alerts.Alert, erro
 	}
 	return item, nil
 }
-func (f alertTicketFixture) Resolve(_ context.Context, id int64) (alerts.Alert, error) {
+func (f alertTicketFixture) Resolve(_ context.Context, id, _ int64) (alerts.Alert, error) {
 	item, ok := f.items[id]
 	if !ok {
 		return alerts.Alert{}, alerts.ErrNotFound
@@ -108,7 +109,7 @@ func TestAlertsIncludeTicketID(t *testing.T) {
 	app.Get("/api/alertas", h.list)
 	app.Get("/api/alertas/activas", h.active)
 	app.Get("/api/alertas/:id", h.get)
-	app.Patch("/api/alertas/:id", h.resolve)
+	app.Patch("/api/alertas/:id", asUser(auth.User{ID: 1, Role: auth.Admin}), h.resolve)
 
 	call := func(method, path, body string) map[string]json.RawMessage {
 		t.Helper()
@@ -158,7 +159,7 @@ func (f alertResolutionFixture) Get(_ context.Context, id int64) (alerts.Alert, 
 }
 
 // Imita el repositorio: solo una alerta abierta cambia de fecha y origen.
-func (f alertResolutionFixture) Resolve(_ context.Context, id int64) (alerts.Alert, error) {
+func (f alertResolutionFixture) Resolve(_ context.Context, id, _ int64) (alerts.Alert, error) {
 	item := f.items[id]
 	if item.State == "abierta" {
 		resolved, source := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC), alerts.ResolvedManually
@@ -180,7 +181,7 @@ func TestAlertsExposeResolutionSource(t *testing.T) {
 	app := fiber.New()
 	app.Get("/api/alertas", h.list)
 	app.Get("/api/alertas/:id", h.get)
-	app.Patch("/api/alertas/:id", h.resolve)
+	app.Patch("/api/alertas/:id", asUser(auth.User{ID: 1, Role: auth.Admin}), h.resolve)
 
 	call := func(method, path, body string) []byte {
 		t.Helper()
@@ -232,5 +233,13 @@ func TestAlertsExposeResolutionSource(t *testing.T) {
 	}
 	if got := field(call("PATCH", "/api/alertas/2", `{"estado":"resuelta"}`), "resolucion"); got != `"automatica"` {
 		t.Errorf("un PATCH sobre una alerta resuelta sola no debe cambiar su origen: %s", got)
+	}
+}
+
+// asUser simula la sesión que deja authentication.require.
+func asUser(user auth.User) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		c.Locals(currentUserKey{}, user)
+		return c.Next()
 	}
 }

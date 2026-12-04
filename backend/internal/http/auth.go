@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"monitor-red/backend/internal/audit"
 	"monitor-red/backend/internal/auth"
 
 	"github.com/gofiber/fiber/v3"
@@ -148,9 +149,11 @@ func (a *Authentication) require(c fiber.Ctx) error {
 }
 
 func adminOnly(c fiber.Ctx) error {
-	if c.Locals(currentUserKey{}).(auth.User).Role != auth.Admin {
+	user := c.Locals(currentUserKey{}).(auth.User)
+	if user.Role != auth.Admin {
 		return errAdminOnly
 	}
+	c.SetContext(audit.WithActor(c.Context(), audit.Actor{ID: user.ID, Name: user.Name}))
 	return c.Next()
 }
 

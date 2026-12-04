@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"time"
 
+	"monitor-red/backend/internal/monitoring"
 	"monitor-red/backend/internal/topology"
 
 	"github.com/gofiber/fiber/v3"
@@ -12,9 +13,13 @@ import (
 
 type topologyHandler struct {
 	repository topology.Repository
-	// maxAge es el límite de antigüedad de una muestra: StaleIntervals × MONITOR_INTERVAL.
-	maxAge time.Duration
-	now    func() time.Time
+	settings   monitoring.SettingsSource
+	now        func() time.Time
+}
+
+func (h topologyHandler) sampleMaxAge() time.Duration {
+	settings, _ := h.settings.Snapshot()
+	return topology.StaleIntervals * settings.Interval
 }
 
 func (h topologyHandler) clock() time.Time {
@@ -29,7 +34,7 @@ func (h topologyHandler) get(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	return c.JSON(topology.Build(nodes, links, observations, h.clock(), h.maxAge))
+	return c.JSON(topology.Build(nodes, links, observations, h.clock(), h.sampleMaxAge()))
 }
 
 func (h topologyHandler) create(c fiber.Ctx) error {
@@ -37,19 +42,14 @@ func (h topologyHandler) create(c fiber.Ctx) error {
 	if err := jsonBody(c, &input); err != nil {
 		return err
 	}
-	endpoints, _, err := topology.Validate(input)
-	if err != nil {
+	if _, _, err := topology.Validate(input); err != nil {
 		return badRequest(err)
 	}
-	link, err := h.repository.Create(c.Context(), input)
+	link, observations, err := h.repository.Create(c.Context(), input)
 	if err != nil {
 		return err
 	}
-	observations, err := h.repository.Observations(c.Context(), topology.DeviceIDs(endpoints))
-	if err != nil {
-		return err
-	}
-	return c.Status(fiber.StatusCreated).JSON(topology.BuildLink(link, observations, h.clock(), h.maxAge))
+	return c.Status(fiber.StatusCreated).JSON(topology.BuildLink(link, observations, h.clock(), h.sampleMaxAge()))
 }
 
 func (h topologyHandler) remove(c fiber.Ctx) error {

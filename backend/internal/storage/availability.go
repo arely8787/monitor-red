@@ -15,7 +15,7 @@ import (
 
 // Lock the device by updating it before recording its observation. A result
 // for an edited device is stale. Any alert changes commit with its sample.
-func (s *DeviceStore) RecordAvailability(ctx context.Context, target devices.ProbeTarget, sample monitoring.AvailabilitySample, state string) error {
+func (s *DeviceStore) RecordAvailability(ctx context.Context, target devices.ProbeTarget, sample monitoring.AvailabilitySample, state string, threshold int) error {
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return err
@@ -47,11 +47,11 @@ func (s *DeviceStore) RecordAvailability(ctx context.Context, target devices.Pro
 	if err != nil {
 		return err
 	}
-	if s.alertFailureThreshold > 0 && sample.Available != nil {
+	if threshold > 0 && sample.Available != nil {
 		if *sample.Available {
 			err = resolveAvailabilityAlerts(ctx, tx, target.DeviceID, sampledAt)
 		} else {
-			err = openAvailabilityAlert(ctx, tx, target.DeviceID, name, sampledAt, target.UpdatedAt, s.alertFailureThreshold, sampleID)
+			err = openAvailabilityAlert(ctx, tx, target.DeviceID, name, sampledAt, target.UpdatedAt, threshold, sampleID)
 		}
 		if err != nil {
 			return err
