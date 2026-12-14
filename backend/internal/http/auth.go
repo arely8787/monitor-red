@@ -1,6 +1,7 @@
 package http
 
 import (
+	"encoding/json"
 	"errors"
 	"math"
 	"mime"
@@ -172,7 +173,8 @@ func userPatch(c fiber.Ctx) (auth.Changes, error) {
 	if err := jsonBody(c, &patch); err != nil {
 		return patch, err
 	}
-	if patch.Email == nil && patch.Name == nil && patch.Role == nil && patch.Active == nil {
+	if patch.Email == nil && patch.Name == nil && patch.Role == nil && patch.Active == nil &&
+		patch.Phone == nil && patch.WhatsApp == nil {
 		return patch, fiber.NewError(fiber.StatusBadRequest, "indica al menos un campo editable")
 	}
 	if patch.Email != nil {
@@ -192,7 +194,56 @@ func userPatch(c fiber.Ctx) (auth.Changes, error) {
 	if patch.Role != nil && !auth.ValidRole(*patch.Role) {
 		return patch, fiber.NewError(fiber.StatusBadRequest, "rol inválido")
 	}
+	if patch.Phone != nil {
+		phone, err := auth.Phone(*patch.Phone)
+		if err != nil {
+			return patch, badRequest(err)
+		}
+		patch.Phone = &phone
+	}
 	return patch, nil
+}
+
+// updateMe deja que cada usuario, admin o lector, cambie solo su número de
+// WhatsApp y si quiere recibir avisos. Cualquier otro campo se rechaza.
+func (a *Authentication) updateMe(c fiber.Ctx) error {
+	user := c.Locals(currentUserKey{}).(auth.User)
+	var fields map[string]json.RawMessage
+	if err := jsonBody(c, &fields); err != nil {
+		return err
+	}
+	if len(fields) == 0 {
+		return fiber.NewError(fiber.StatusBadRequest, "indica telefonoWhatsapp o whatsappActivo")
+	}
+	var patch auth.Changes
+	for key, raw := range fields {
+		switch key {
+		case "telefonoWhatsapp":
+			var value *string
+			if err := json.Unmarshal(raw, &value); err != nil || value == nil {
+				return fiber.NewError(fiber.StatusBadRequest, "telefonoWhatsapp debe ser un texto")
+			}
+			phone, err := auth.Phone(*value)
+			if err != nil {
+				return badRequest(err)
+			}
+			patch.Phone = &phone
+		case "whatsappActivo":
+			var value *bool
+			if err := json.Unmarshal(raw, &value); err != nil || value == nil {
+				return fiber.NewError(fiber.StatusBadRequest, "whatsappActivo debe ser true o false")
+			}
+			patch.WhatsApp = value
+		default:
+			return fiber.NewError(fiber.StatusBadRequest, "desde tu perfil solo puedes cambiar telefonoWhatsapp y whatsappActivo")
+		}
+	}
+	c.SetContext(audit.WithActor(c.Context(), audit.Actor{ID: user.ID, Name: user.Name}))
+	updated, err := a.Users.Update(c.Context(), user.ID, patch, nil)
+	if err != nil {
+		return err
+	}
+	return c.JSON(updated)
 }
 
 func (a *Authentication) updateUser(c fiber.Ctx) error {
@@ -238,6 +289,8 @@ func (a *Authentication) createUser(c fiber.Ctx) error {
 		Name     string `json:"nombre"`
 		Role     string `json:"rol"`
 		Password string `json:"password"`
+		Phone    string `json:"telefonoWhatsapp"`
+		WhatsApp *bool  `json:"whatsappActivo"`
 	}
 	if err := jsonBody(c, &input); err != nil {
 		return err
@@ -253,11 +306,18 @@ func (a *Authentication) createUser(c fiber.Ctx) error {
 	if !auth.ValidRole(input.Role) {
 		return fiber.NewError(fiber.StatusBadRequest, "rol inválido")
 	}
+	// No hay registro público: el alta del admin es la única que pide el número.
+	phone, err := auth.Phone(input.Phone)
+	if err != nil {
+		return badRequest(err)
+	}
+	// Por defecto quien recibe un número también recibe avisos; puede apagarlos en su perfil.
+	whatsapp := input.WhatsApp == nil || *input.WhatsApp
 	hash, err := auth.HashPassword(input.Password)
 	if err != nil {
 		return badRequest(err)
 	}
-	user, err := a.Users.Create(c.Context(), auth.User{Email: email, Name: name, Role: input.Role}, hash, false)
+	user, err := a.Users.Create(c.Context(), auth.User{Email: email, Name: name, Role: input.Role, Phone: &phone, WhatsApp: whatsapp}, hash, false)
 	if err != nil {
 		return err
 	}

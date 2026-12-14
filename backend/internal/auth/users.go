@@ -21,6 +21,7 @@ var (
 	ErrDuplicateEmail = errors.New("el correo ya está registrado")
 	ErrLastAdmin      = errors.New("debe quedar al menos un administrador activo")
 	ErrAdminExists    = errors.New("ya existe un administrador")
+	ErrWhatsAppPhone  = errors.New("registra un número de WhatsApp antes de activar los avisos")
 )
 
 type User struct {
@@ -30,7 +31,10 @@ type User struct {
 	Role      string    `json:"rol"`
 	Active    bool      `json:"activo"`
 	CreatedAt time.Time `json:"createdAt"`
-	Version   int64     `json:"-"`
+	// Teléfono en formato E.164 (+527711234567); null si no lo ha registrado.
+	Phone    *string `json:"telefonoWhatsapp"`
+	WhatsApp bool    `json:"whatsappActivo"`
+	Version  int64   `json:"-"`
 }
 
 type Changes struct {
@@ -38,6 +42,9 @@ type Changes struct {
 	Name   *string `json:"nombre"`
 	Role   *string `json:"rol"`
 	Active *bool   `json:"activo"`
+	// El teléfono no se puede borrar: nil lo conserva.
+	Phone    *string `json:"telefonoWhatsapp"`
+	WhatsApp *bool   `json:"whatsappActivo"`
 }
 
 type Users interface {
@@ -63,6 +70,46 @@ func Name(value string) (string, error) {
 		return "", errors.New("nombre inválido")
 	}
 	return value, nil
+}
+
+// Phone valida y normaliza un número de WhatsApp a E.164. Acepta 10 dígitos
+// mexicanos (7711234567 → +527711234567) o el formato internacional con +.
+// Ignora espacios, guiones, puntos y paréntesis.
+func Phone(value string) (string, error) {
+	cleaned := strings.Map(func(r rune) rune {
+		switch r {
+		case ' ', '-', '.', '(', ')':
+			return -1
+		}
+		return r
+	}, strings.TrimSpace(value))
+	if cleaned == "" {
+		return "", errors.New("el número de WhatsApp es obligatorio")
+	}
+	digits, international := strings.CutPrefix(cleaned, "+")
+	if digits == "" || strings.TrimFunc(digits, func(r rune) bool { return r >= '0' && r <= '9' }) != "" {
+		return "", errors.New("el número de WhatsApp solo puede tener dígitos y, al inicio, el signo +")
+	}
+	if !international {
+		if len(digits) != 10 || digits[0] == '0' {
+			return "", errors.New("escribe 10 dígitos (ej. 7711234567) o el número con + y código de país")
+		}
+		return "+52" + digits, nil
+	}
+	if national, mexican := strings.CutPrefix(digits, "52"); mexican {
+		// +521 + 10 dígitos es el formato anterior de celulares mexicanos.
+		if len(national) == 11 && national[0] == '1' {
+			national = national[1:]
+		}
+		if len(national) != 10 || national[0] == '0' {
+			return "", errors.New("un número de México lleva +52 y 10 dígitos")
+		}
+		return "+52" + national, nil
+	}
+	if len(digits) < 8 || len(digits) > 15 || digits[0] == '0' {
+		return "", errors.New("el formato internacional lleva + y de 8 a 15 dígitos, sin empezar en 0")
+	}
+	return "+" + digits, nil
 }
 
 func ValidRole(role string) bool { return role == Admin || role == Reader }

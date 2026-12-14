@@ -184,13 +184,23 @@ func TestAuditAdministrativeRoutes(t *testing.T) {
 	}
 
 	userID := run("POST", "/api/usuarios",
-		`{"email":"NUEVO@example.test","nombre":" Nuevo ","rol":"lector","password":"fixture-password-uno","usuarioId":100,"usuarioNombre":"suplantado"}`, 201,
-		"usuario.crear", 0, `{"email":"nuevo@example.test","nombre":"Nuevo","rol":"lector","activo":true}`)
+		`{"email":"NUEVO@example.test","nombre":" Nuevo ","rol":"lector","password":"fixture-password-uno","telefonoWhatsapp":"771 123 4567","usuarioId":100,"usuarioNombre":"suplantado"}`, 201,
+		"usuario.crear", 0, `{"email":"nuevo@example.test","nombre":"Nuevo","rol":"lector","activo":true,"telefonoWhatsapp":"+52771****567","whatsappActivo":true}`)
 	userPath := "/api/usuarios/" + strconv.FormatInt(userID, 10)
 	actorPath := fmt.Sprintf("/api/usuarios/%d", actor.ID)
 	run("PATCH", actorPath, `{"nombre":"Nombre posterior","email":"ACTOR@example.test"}`, 200, "usuario.editar", actor.ID,
 		`{"email":"actor@example.test","cambios":{"nombre":{"antes":"Nombre original","despues":"Nombre posterior"}}}`)
 	actorName = "Nombre posterior"
+	// El teléfono se compara completo y se escribe enmascarado, aunque dos
+	// números distintos se vean iguales al ocultarlos.
+	run("PATCH", actorPath, `{"telefonoWhatsapp":"7711234567"}`, 200, "usuario.editar", actor.ID,
+		`{"email":"actor@example.test","cambios":{"telefonoWhatsapp":{"antes":null,"despues":"+52771****567"}}}`)
+	run("PATCH", "/api/auth/me", `{"telefonoWhatsapp":"+52 771 999 4567","whatsappActivo":true}`, 200, "usuario.editar", actor.ID,
+		`{"email":"actor@example.test","cambios":{"telefonoWhatsapp":{"antes":"+52771****567","despues":"+52771****567"},"whatsappActivo":{"antes":false,"despues":true}}}`)
+	var leaked int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE detalle::text ~ '1234567|9994567'`).Scan(&leaked); err != nil || leaked != 0 {
+		t.Fatalf("la bitácora guardó un teléfono completo: %d, %v", leaked, err)
+	}
 	sessions.items["nuevo"] = auth.Session{UserID: userID, Version: 1}
 	call("GET", "/api/auth/me", "nuevo", "", 200)
 	run("PUT", userPath+"/password", `{"password":"fixture-password-dos"}`, 204,
@@ -303,7 +313,8 @@ WHERE a.device_id=$1 AND a.resolution_source='automatica')`, deviceID).Scan(&aut
 		query = fmt.Sprintf("?usuarioId=%d&recurso=dispositivo&recursoId=%d&limit=1&cursor=%d", actor.ID, deviceID, *page.NextCursor)
 	}
 	all := list(fmt.Sprintf("?usuarioId=%d", actor.ID), "otro")
-	if len(all.Items) != 12 || all.Items[11].UserName != "Nombre original" || all.Items[10].UserName != "Nombre original" {
+	// 12 acciones originales más las 2 ediciones de teléfono de WhatsApp.
+	if len(all.Items) != 14 || all.Items[13].UserName != "Nombre original" || all.Items[12].UserName != "Nombre original" {
 		t.Fatal("se perdieron acciones o nombres históricos al borrar al actor")
 	}
 	if page := list("?recurso=enlace", "otro"); len(page.Items) != 2 {

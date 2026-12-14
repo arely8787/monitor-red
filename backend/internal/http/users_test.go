@@ -57,6 +57,15 @@ func (m *memoryUsers) Update(_ context.Context, id int64, changes auth.Changes, 
 	if changes.Name != nil {
 		user.Name = *changes.Name
 	}
+	if changes.Phone != nil {
+		user.Phone = changes.Phone
+	}
+	if changes.WhatsApp != nil {
+		user.WhatsApp = *changes.WhatsApp
+	}
+	if user.WhatsApp && user.Phone == nil {
+		return auth.User{}, auth.ErrWhatsAppPhone
+	}
 	m.items[id] = user
 	return user, nil
 }
@@ -133,13 +142,13 @@ func TestProfileIncludesCreatedAt(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s: perfil inválido %#v", route, profile)
 		}
-		for _, key := range []string{"id", "email", "nombre", "rol", "activo", "createdAt"} {
+		for _, key := range []string{"id", "email", "nombre", "rol", "activo", "createdAt", "telefonoWhatsapp", "whatsappActivo"} {
 			if _, exists := fields[key]; !exists {
 				t.Errorf("%s: falta %q", route, key)
 			}
 		}
-		if len(fields) != 6 {
-			t.Errorf("%s: el perfil debe tener 6 campos, tiene %v", route, fields)
+		if len(fields) != 8 {
+			t.Errorf("%s: el perfil debe tener 8 campos, tiene %v", route, fields)
 		}
 		if fields["createdAt"] != want {
 			t.Errorf("%s: createdAt = %#v, se esperaba %q", route, fields["createdAt"], want)
@@ -151,6 +160,6 @@ func TestProfileIncludesCreatedAt(t *testing.T) {
 	checkProfile("me", send("GET", "/api/auth/me", "", 200), adminCreated)
 	checkProfile("detalle", send("GET", "/api/usuarios/1", "", 200), adminCreated)
 	checkProfile("lista", send("GET", "/api/usuarios", "", 200)["items"].([]any)[0], adminCreated)
-	checkProfile("alta", send("POST", "/api/usuarios", `{"email":"lector@example.test","nombre":"Lector","rol":"lector","password":"otra-contraseña-larga"}`, 201), "2026-12-03T10:00:00Z")
+	checkProfile("alta", send("POST", "/api/usuarios", `{"email":"lector@example.test","nombre":"Lector","rol":"lector","password":"otra-contraseña-larga","telefonoWhatsapp":"7711234567"}`, 201), "2026-12-03T10:00:00Z")
 	checkProfile("edición", send("PATCH", "/api/usuarios/1", `{"nombre":"Admin 2"}`, 200), adminCreated)
 }

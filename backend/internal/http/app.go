@@ -41,6 +41,7 @@ func New(repository devices.Repository, allowedOrigins string, ping func(context
 		return c.Next()
 	}, protectWrite, authentication.login)
 	app.Get("/api/auth/me", authentication.require, me)
+	app.Patch("/api/auth/me", authentication.require, protectWrite, authentication.updateMe)
 	app.Post("/api/auth/logout", authentication.require, protectWrite, authentication.logout)
 
 	users := app.Group("/api/usuarios", authentication.require, adminOnly)
@@ -239,6 +240,8 @@ func errorHandler(c fiber.Ctx, err error) error {
 		status, message = fiber.StatusNotFound, err.Error()
 	case errors.Is(err, auth.ErrNotFound):
 		status, message = fiber.StatusNotFound, err.Error()
+	case errors.Is(err, auth.ErrWhatsAppPhone):
+		status, message = fiber.StatusBadRequest, err.Error()
 	case errors.Is(err, auth.ErrDuplicateEmail), errors.Is(err, auth.ErrLastAdmin):
 		status, message = fiber.StatusConflict, err.Error()
 	case errors.Is(err, devices.ErrCredentialKey):

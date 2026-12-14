@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"monitor-red/backend/internal/auth"
+	"monitor-red/backend/internal/whatsapp"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -15,11 +16,11 @@ type UserStore struct{ pool *pgxpool.Pool }
 
 func NewUserStore(pool *pgxpool.Pool) *UserStore { return &UserStore{pool: pool} }
 
-const userColumns = "id, email, nombre, rol, active, created_at, session_version"
+const userColumns = "id, email, nombre, rol, active, created_at, session_version, telefono_whatsapp, whatsapp_activo"
 
 func scanUser(row rowScanner) (auth.User, error) {
 	var user auth.User
-	err := row.Scan(&user.ID, &user.Email, &user.Name, &user.Role, &user.Active, &user.CreatedAt, &user.Version)
+	err := row.Scan(&user.ID, &user.Email, &user.Name, &user.Role, &user.Active, &user.CreatedAt, &user.Version, &user.Phone, &user.WhatsApp)
 	user.CreatedAt = user.CreatedAt.UTC()
 	return user, userError(err)
 }
@@ -32,6 +33,9 @@ func userError(err error) error {
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "users_email_key" {
 		return auth.ErrDuplicateEmail
 	}
+	if errors.As(err, &pgErr) && pgErr.Code == "23514" && pgErr.ConstraintName == "users_whatsapp_activo_requiere_telefono" {
+		return auth.ErrWhatsAppPhone
+	}
 	return err
 }
 
@@ -39,7 +43,7 @@ func (s *UserStore) FindLogin(ctx context.Context, email string) (auth.User, str
 	var user auth.User
 	var hash string
 	err := s.pool.QueryRow(ctx, "SELECT "+userColumns+", password_hash FROM users WHERE lower(email)=$1 AND (SELECT count(*) FROM users WHERE lower(email)=$1)=1", email).
-		Scan(&user.ID, &user.Email, &user.Name, &user.Role, &user.Active, &user.CreatedAt, &user.Version, &hash)
+		Scan(&user.ID, &user.Email, &user.Name, &user.Role, &user.Active, &user.CreatedAt, &user.Version, &user.Phone, &user.WhatsApp, &hash)
 	user.CreatedAt = user.CreatedAt.UTC()
 	return user, hash, userError(err)
 }
@@ -106,11 +110,12 @@ func (s *UserStore) Create(ctx context.Context, user auth.User, hash string, boo
 		if err := checkEmail(ctx, tx, user.Email, 0); err != nil {
 			return auth.User{}, err
 		}
-		created, err := scanUser(tx.QueryRow(ctx, "INSERT INTO users(email,nombre,rol,password_hash) VALUES($1,$2,$3,$4) RETURNING "+userColumns, user.Email, user.Name, user.Role, hash))
+		created, err := scanUser(tx.QueryRow(ctx, "INSERT INTO users(email,nombre,rol,password_hash,telefono_whatsapp,whatsapp_activo) VALUES($1,$2,$3,$4,$5,$6) RETURNING "+userColumns,
+			user.Email, user.Name, user.Role, hash, user.Phone, user.WhatsApp))
 		if err != nil || bootstrap {
 			return created, err
 		}
-		return created, appendAudit(ctx, tx, "usuario", "crear", created.ID, userAuditFields(created))
+		return created, appendAudit(ctx, tx, "usuario", "crear", created.ID, maskPhone(userAuditFields(created)))
 	})
 }
 
@@ -138,10 +143,12 @@ func (s *UserStore) Update(ctx context.Context, id int64, changes auth.Changes, 
 		updated, err := scanUser(tx.QueryRow(ctx, `UPDATE users SET
 			email=COALESCE($2,email), nombre=COALESCE($3,nombre), rol=COALESCE($4,rol),
 			active=COALESCE($5,active), password_hash=COALESCE($6,password_hash),
+			telefono_whatsapp=COALESCE($7,telefono_whatsapp), whatsapp_activo=COALESCE($8,whatsapp_activo),
 			session_version=session_version+CASE WHEN
 				email IS DISTINCT FROM COALESCE($2,email) OR rol IS DISTINCT FROM COALESCE($4,rol)
 				OR active IS DISTINCT FROM COALESCE($5,active) OR $6 IS NOT NULL THEN 1 ELSE 0 END
-			WHERE id=$1 RETURNING `+userColumns, id, changes.Email, changes.Name, changes.Role, changes.Active, hash))
+			WHERE id=$1 RETURNING `+userColumns, id, changes.Email, changes.Name, changes.Role, changes.Active, hash,
+			changes.Phone, changes.WhatsApp))
 		if err != nil {
 			return auth.User{}, err
 		}
@@ -152,10 +159,34 @@ func (s *UserStore) Update(ctx context.Context, id int64, changes auth.Changes, 
 		if len(diff) == 0 {
 			return updated, nil
 		}
+		if change, ok := diff[auditPhoneField]; ok {
+			diff[auditPhoneField] = auditChange{Before: maskedPhone(change.Before), After: maskedPhone(change.After)}
+		}
 		return updated, appendAudit(ctx, tx, "usuario", "editar", id, auditDetail{"email": updated.Email, "cambios": diff})
 	})
 }
 
+const auditPhoneField = "telefonoWhatsapp"
+
+// userAuditFields compara el teléfono completo; maskPhone y maskedPhone lo
+// ocultan antes de escribirlo en la bitácora.
 func userAuditFields(user auth.User) auditDetail {
-	return auditDetail{"email": user.Email, "nombre": user.Name, "rol": user.Role, "activo": user.Active}
+	var phone any
+	if user.Phone != nil {
+		phone = *user.Phone
+	}
+	return auditDetail{"email": user.Email, "nombre": user.Name, "rol": user.Role, "activo": user.Active,
+		auditPhoneField: phone, "whatsappActivo": user.WhatsApp}
+}
+
+func maskPhone(detail auditDetail) auditDetail {
+	detail[auditPhoneField] = maskedPhone(detail[auditPhoneField])
+	return detail
+}
+
+func maskedPhone(value any) any {
+	if phone, ok := value.(string); ok {
+		return whatsapp.Enmascarar(phone)
+	}
+	return value
 }
