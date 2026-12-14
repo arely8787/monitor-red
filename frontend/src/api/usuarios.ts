@@ -1,16 +1,18 @@
 import type { Perfil, Rol } from '@/api/auth'
 import { api, type Pagina } from '@/api/client'
 
-/** Alta: `{email,nombre,rol,password}`. */
+/** Alta: `{email,nombre,rol,password,telefonoWhatsapp}`; `whatsappActivo` vale true si se omite. */
 export interface NuevoUsuario {
   email: string
   nombre: string
   rol: Rol
   password: string
+  telefonoWhatsapp: string
+  whatsappActivo?: boolean
 }
 
-/** Edición parcial: al menos uno de los campos. */
-export type CambiosUsuario = Partial<Pick<Perfil, 'email' | 'nombre' | 'rol' | 'activo'>>
+/** Edición parcial: al menos uno de los campos. El teléfono no se puede borrar. */
+export type CambiosUsuario = Partial<Pick<Perfil, 'email' | 'nombre' | 'rol' | 'activo' | 'whatsappActivo'>> & { telefonoWhatsapp?: string }
 
 /** Reglas del contrato para contraseñas nuevas. */
 export const PASSWORD_MIN = 12

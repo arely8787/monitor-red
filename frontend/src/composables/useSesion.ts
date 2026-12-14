@@ -125,5 +125,9 @@ export function useSesion () {
     cargar,
     entrar,
     salir,
+    /** Guarda el perfil que devolvió el servidor tras editarlo. */
+    actualizar: (p: Perfil) => {
+      usuario.value = p
+    },
   }
 }

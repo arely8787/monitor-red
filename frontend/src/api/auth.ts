@@ -1,6 +1,6 @@
 import { api } from '@/api/client'
 
-/** Perfil según el contrato: `{id,email,nombre,rol,activo,createdAt}`. */
+/** Perfil según el contrato: `{id,email,nombre,rol,activo,createdAt,telefonoWhatsapp,whatsappActivo}`. */
 export type Rol = 'admin' | 'lector'
 
 export interface Perfil {
@@ -11,7 +11,14 @@ export interface Perfil {
   activo: boolean
   /** Fecha de alta de la cuenta (ISO 8601 UTC). */
   createdAt: string
+  /** E.164 (`+527711234567`) o null si la cuenta aún no lo registra. */
+  telefonoWhatsapp: string | null
+  /** Si recibe avisos de alertas por WhatsApp. */
+  whatsappActivo: boolean
 }
+
+/** Lo único que cada usuario cambia de sí mismo (PATCH /api/auth/me). */
+export type CambiosPerfil = Partial<Pick<Perfil, 'whatsappActivo'>> & { telefonoWhatsapp?: string }
 
 export const authApi = {
   /** 401 genérico ante credenciales inválidas o cuenta inactiva; 429 al superar el límite. */
@@ -20,6 +27,10 @@ export const authApi = {
 
   me: (signal?: AbortSignal) =>
     api<Perfil>('/api/auth/me', { signal, silencio401: true }),
+
+  /** 400 si el teléfono no es válido o se activan avisos sin teléfono. */
+  actualizarPerfil: (cambios: CambiosPerfil) =>
+    api<Perfil>('/api/auth/me', { method: 'PATCH', body: cambios }),
 
   logout: () =>
     api<void>('/api/auth/logout', { method: 'POST', silencio401: true }),

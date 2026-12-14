@@ -85,6 +85,15 @@
             <span class="pill" :class="value ? 'pill--ok' : 'pill--mute'">{{ value ? 'Activo' : 'Inactivo' }}</span>
           </template>
 
+          <template #item.telefonoWhatsapp="{ item }">
+            <span v-if="item.telefonoWhatsapp" class="wa">
+              <span class="wa__num font-mono">{{ enmascararTelefono(item.telefonoWhatsapp) }}</span>
+              <span class="wa__state" :class="{ 'is-on': item.whatsappActivo }">{{ item.whatsappActivo ? 'Recibe alertas' : 'Avisos apagados' }}</span>
+            </span>
+
+            <span v-else class="wa__none">Sin número</span>
+          </template>
+
           <template #item.actions="{ item }">
             <div class="row-actions d-flex ga-1 justify-end">
               <v-btn
@@ -167,6 +176,20 @@
                 <v-switch v-model="form.activo" color="success" hide-details :label="form.activo ? 'Cuenta activa' : 'Cuenta inactiva'" />
               </v-col>
 
+              <v-col cols="12">
+                <v-text-field
+                  v-model="form.telefono"
+                  autocomplete="off"
+                  :hint="AYUDA_TELEFONO"
+                  inputmode="tel"
+                  label="Número de WhatsApp *"
+                  persistent-hint
+                  prepend-inner-icon="mdi-whatsapp"
+                  :rules="[reglaTelefono]"
+                  type="tel"
+                />
+              </v-col>
+
               <v-col v-if="!editando" cols="12">
                 <v-text-field
                   v-model="form.password"
@@ -178,6 +201,11 @@
               </v-col>
             </v-row>
           </v-form>
+
+          <p class="note is-muted">
+            <v-icon icon="mdi-whatsapp" size="15" />
+            {{ avisoWhatsApp }}
+          </p>
 
           <p v-if="avisoSesionPropia" class="note is-warn">
             <v-icon icon="mdi-information-outline" size="15" />
@@ -257,6 +285,7 @@
   import TabBar from '@/components/TabBar.vue'
   import { useSesion } from '@/composables/useSesion'
   import Swal from '@/lib/swal'
+  import { AYUDA_TELEFONO, enmascararTelefono, normalizarTelefono, reglaTelefono, telefonoLegible } from '@/lib/telefono'
 
   const sesion = useSesion()
   const router = useRouter()
@@ -344,6 +373,7 @@
     { title: 'Usuario', key: 'nombre' },
     { title: 'Rol', key: 'rol' },
     { title: 'Estado', key: 'activo' },
+    { title: 'WhatsApp', key: 'telefonoWhatsapp', sortable: false },
     { title: '', key: 'actions', sortable: false, align: 'end' },
   ] as const
 
@@ -367,21 +397,36 @@
   const formRef = ref<{ validate: () => Promise<{ valid: boolean }> }>()
   const formPassRef = ref<{ validate: () => Promise<{ valid: boolean }> }>()
   const editando = ref<Perfil | null>(null)
-  const form = ref({ nombre: '', email: '', rol: 'lector' as Rol, activo: true, password: '' })
+  const form = ref({ nombre: '', email: '', rol: 'lector' as Rol, activo: true, password: '', telefono: '' })
 
   function abrirAlta () {
     editando.value = null
     errorForm.value = null
-    form.value = { nombre: '', email: '', rol: 'lector', activo: true, password: '' }
+    form.value = { nombre: '', email: '', rol: 'lector', activo: true, password: '', telefono: '' }
     dlgUsuario.value = true
   }
 
   function abrirEdicion (u: Perfil) {
     editando.value = u
     errorForm.value = null
-    form.value = { nombre: u.nombre, email: u.email, rol: u.rol, activo: u.activo, password: '' }
+    form.value = { nombre: u.nombre, email: u.email, rol: u.rol, activo: u.activo, password: '', telefono: telefonoLegible(u.telefonoWhatsapp) }
     dlgUsuario.value = true
   }
+
+  /** Teléfono del formulario en E.164, o null si aún no es válido. */
+  const telefonoForm = computed(() => {
+    const t = normalizarTelefono(form.value.telefono)
+    return t.ok ? t.valor : null
+  })
+
+  /** Consentimiento: qué pasará con el número que se captura. */
+  const avisoWhatsApp = computed(() => {
+    const u = editando.value
+    if (!u || u.whatsappActivo) {
+      return 'Recibirá alertas del sistema por WhatsApp en este número. Puede apagarlas desde su perfil.'
+    }
+    return 'Sus avisos por WhatsApp están apagados; los activa desde su perfil.'
+  })
 
   /** Lo que cambió respecto al perfil original (PATCH parcial). */
   const cambios = computed<CambiosUsuario>(() => {
@@ -392,6 +437,7 @@
     if (form.value.email.trim().toLowerCase() !== u.email) c.email = form.value.email.trim()
     if (form.value.rol !== u.rol) c.rol = form.value.rol
     if (form.value.activo !== u.activo) c.activo = form.value.activo
+    if (telefonoForm.value && telefonoForm.value !== u.telefonoWhatsapp) c.telefonoWhatsapp = telefonoForm.value
     return c
   })
 
@@ -445,6 +491,7 @@
           email: form.value.email.trim(),
           rol: form.value.rol,
           password: form.value.password,
+          telefonoWhatsapp: telefonoForm.value!,
         })
         usuarios.value.unshift(p)
         form.value.password = ''
@@ -517,6 +564,31 @@
 </script>
 
 <style scoped>
+.wa {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wa__num {
+  font-size: 12.5px;
+  color: var(--fg-2);
+}
+
+.wa__state {
+  font-size: 11.5px;
+  color: var(--fg-3);
+}
+
+.wa__state.is-on {
+  color: var(--ok);
+}
+
+.wa__none {
+  font-size: 12.5px;
+  color: var(--fg-3);
+}
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;

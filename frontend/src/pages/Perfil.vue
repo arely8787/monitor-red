@@ -48,6 +48,47 @@
         </div>
       </dl>
 
+      <section class="wa">
+        <div class="eyebrow">WhatsApp</div>
+
+        <v-form ref="formRef" @submit.prevent="guardarWhatsApp">
+          <v-text-field
+            v-model="telefono"
+            autocomplete="tel"
+            :hint="AYUDA_TELEFONO"
+            inputmode="tel"
+            label="Número de WhatsApp"
+            persistent-hint
+            prepend-inner-icon="mdi-whatsapp"
+            :rules="[reglaTelefono]"
+            type="tel"
+          />
+
+          <v-switch
+            v-model="avisos"
+            color="success"
+            :disabled="!telefonoValido"
+            hide-details
+            label="Recibir alertas por WhatsApp"
+          />
+
+          <p class="note is-muted">
+            <v-icon icon="mdi-information-outline" size="15" />
+            {{ avisos
+              ? 'Recibirás alertas del sistema por WhatsApp en este número.'
+              : (telefonoValido ? 'No recibirás alertas por WhatsApp. Puedes activarlas cuando quieras.' : 'Registra tu número para poder recibir alertas por WhatsApp.') }}
+          </p>
+
+          <p v-if="errorWhatsApp" class="note is-crit">
+            <v-icon icon="mdi-alert-circle-outline" size="15" />{{ errorWhatsApp }}
+          </p>
+
+          <div class="wa__actions">
+            <v-btn color="primary" :disabled="!hayCambios" :loading="guardandoWhatsApp" type="submit">Guardar</v-btn>
+          </div>
+        </v-form>
+      </section>
+
       <p class="note is-muted">
         <v-icon icon="mdi-information-outline" size="15" />
         {{ yo.rol === 'admin'
@@ -65,10 +106,14 @@
 </template>
 
 <script lang="ts" setup>
-  import { computed, onMounted, ref } from 'vue'
+  import { computed, onMounted, ref, watch } from 'vue'
   import { useRouter } from 'vue-router'
+  import { authApi, type CambiosPerfil } from '@/api/auth'
+  import { ApiError, mensajePorTipo } from '@/api/client'
   import AppFrame from '@/components/AppFrame.vue'
   import { useSesion } from '@/composables/useSesion'
+  import Swal from '@/lib/swal'
+  import { AYUDA_TELEFONO, normalizarTelefono, reglaTelefono, telefonoLegible } from '@/lib/telefono'
 
   /* Datos reales de /api/auth/me (los guarda useSesion). */
   const sesion = useSesion()
@@ -81,6 +126,58 @@
 
   // Al entrar se confirma con el servidor por si cambió algo desde otra sesión.
   onMounted(() => sesion.cargar(true))
+
+  /* ───── WhatsApp (PATCH /api/auth/me) ───── */
+  const formRef = ref<{ validate: () => Promise<{ valid: boolean }> }>()
+  const telefono = ref('')
+  const avisos = ref(false)
+  const guardandoWhatsApp = ref(false)
+  const errorWhatsApp = ref<string | null>(null)
+
+  // Copia del servidor al formulario cuando llega o cambia el perfil.
+  watch(() => [yo.value?.telefonoWhatsapp, yo.value?.whatsappActivo] as const, ([t, activo]) => {
+    telefono.value = telefonoLegible(t)
+    avisos.value = !!activo
+  }, { immediate: true })
+
+  const telefonoNormalizado = computed(() => {
+    const t = normalizarTelefono(telefono.value)
+    return t.ok ? t.valor : null
+  })
+  const telefonoValido = computed(() => telefonoNormalizado.value !== null)
+  // Sin número válido no se pueden activar avisos.
+  watch(telefonoValido, valido => {
+    if (!valido) avisos.value = false
+  })
+
+  const cambiosWhatsApp = computed<CambiosPerfil>(() => {
+    const c: CambiosPerfil = {}
+    if (telefonoNormalizado.value && telefonoNormalizado.value !== yo.value?.telefonoWhatsapp) {
+      c.telefonoWhatsapp = telefonoNormalizado.value
+    }
+    if (avisos.value !== yo.value?.whatsappActivo) {
+      c.whatsappActivo = avisos.value
+    }
+    return c
+  })
+  const hayCambios = computed(() => Object.keys(cambiosWhatsApp.value).length > 0)
+
+  async function guardarWhatsApp () {
+    errorWhatsApp.value = null
+    const { valid } = (await formRef.value?.validate()) ?? { valid: false }
+    if (!valid || !hayCambios.value) return
+    guardandoWhatsApp.value = true
+    try {
+      sesion.actualizar(await authApi.actualizarPerfil(cambiosWhatsApp.value))
+      Swal.fire({ toast: true, icon: 'success', title: 'WhatsApp actualizado' })
+    } catch (error) {
+      errorWhatsApp.value = error instanceof ApiError
+        ? (error.tipo === 'red' || error.tipo === 'no-disponible' ? mensajePorTipo[error.tipo] : error.message)
+        : mensajePorTipo.desconocido
+    } finally {
+      guardandoWhatsApp.value = false
+    }
+  }
 
   async function salir () {
     saliendo.value = true
@@ -156,6 +253,26 @@
   font-size: 13.5px;
   line-height: 1.5;
   color: var(--fg-2);
+}
+
+.wa {
+  margin: 4px 0 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.wa .eyebrow {
+  margin-bottom: 12px;
+}
+
+.wa__actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.wa .note {
+  margin-top: 12px;
 }
 
 .note.is-muted {
