@@ -52,3 +52,41 @@ func TestAvailabilityAlertThreshold(t *testing.T) {
 		t.Fatalf("los valores persistidos deben prevalecer: %+v, %v", settings, err)
 	}
 }
+
+func TestWhatsAppConfig(t *testing.T) {
+	t.Setenv("REDIS_URL", "redis://redis:6379/0")
+	t.Setenv("MONITOR_ENABLED", "false")
+	for _, key := range []string{"WHATSAPP_PROVEEDOR", "WHATSAPP_TOKEN", "WHATSAPP_PHONE_NUMBER_ID",
+		"WHATSAPP_PLANTILLA", "WHATSAPP_IDIOMA", "WHATSAPP_API_VERSION", "WHATSAPP_RETENCION_DIAS"} {
+		t.Setenv(key, "")
+	}
+	var cfg Config
+	if err := cfg.LoadHTTP(); err != nil {
+		t.Fatalf("sin variables WHATSAPP_* la app debe arrancar: %v", err)
+	}
+	if cfg.WhatsApp.Proveedor != "log" || cfg.WhatsApp.Idioma != "es_MX" || cfg.WhatsApp.RetencionDias != 90 {
+		t.Fatalf("valores predeterminados inesperados: %+v", cfg.WhatsApp)
+	}
+
+	// meta sin credenciales no impide arrancar: solo se avisa.
+	t.Setenv("WHATSAPP_PROVEEDOR", "Meta")
+	if err := cfg.LoadHTTP(); err != nil || cfg.WhatsApp.Proveedor != "meta" || len(cfg.WhatsApp.Faltantes()) != 2 {
+		t.Fatalf("meta incompleto: %+v, %v", cfg.WhatsApp, err)
+	}
+
+	for key, invalid := range map[string]string{
+		"WHATSAPP_PROVEEDOR":      "twilio",
+		"WHATSAPP_RETENCION_DIAS": "0",
+	} {
+		t.Run(key, func(t *testing.T) {
+			t.Setenv(key, invalid)
+			if err := cfg.LoadHTTP(); err == nil {
+				t.Fatalf("aceptó %s=%s", key, invalid)
+			}
+		})
+	}
+	t.Setenv("WHATSAPP_RETENCION_DIAS", "366")
+	if err := cfg.LoadHTTP(); err == nil {
+		t.Fatal("aceptó una retención mayor a 365 días")
+	}
+}

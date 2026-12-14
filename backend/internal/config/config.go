@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"monitor-red/backend/internal/monitoring"
+	"monitor-red/backend/internal/whatsapp"
 )
 
 type Config struct {
@@ -26,6 +27,7 @@ type Config struct {
 	MonitorEnabled       bool
 	MonitorDeviceIDs     []int64
 	MonitorConcurrency   int
+	WhatsApp             whatsapp.Config
 }
 
 func Load() (Config, error) {
@@ -68,6 +70,9 @@ func (cfg *Config) LoadHTTP() error {
 	if err != nil || cfg.MonitorTimeout < 100*time.Millisecond || cfg.MonitorTimeout > 30*time.Second {
 		return errors.New("MONITOR_TIMEOUT debe estar entre 100ms y 30s")
 	}
+	if cfg.WhatsApp, err = loadWhatsApp(); err != nil {
+		return err
+	}
 
 	cfg.MonitorEnabled, err = strconv.ParseBool(valueOrDefault("MONITOR_ENABLED", "false"))
 	if err != nil {
@@ -97,6 +102,28 @@ func (cfg *Config) LoadHTTP() error {
 	}
 
 	return nil
+}
+
+// loadWhatsApp rechaza valores mal escritos, pero no exige las credenciales de
+// Meta: si faltan, whatsapp.Nuevo avisa al arrancar y la app sigue en pie.
+func loadWhatsApp() (whatsapp.Config, error) {
+	c := whatsapp.Config{
+		Proveedor:     strings.ToLower(valueOrDefault("WHATSAPP_PROVEEDOR", whatsapp.ProveedorLog)),
+		Token:         strings.TrimSpace(os.Getenv("WHATSAPP_TOKEN")),
+		PhoneNumberID: strings.TrimSpace(os.Getenv("WHATSAPP_PHONE_NUMBER_ID")),
+		Plantilla:     strings.TrimSpace(os.Getenv("WHATSAPP_PLANTILLA")),
+		Idioma:        valueOrDefault("WHATSAPP_IDIOMA", whatsapp.IdiomaPredeterminado),
+		APIVersion:    strings.TrimSpace(os.Getenv("WHATSAPP_API_VERSION")),
+	}
+	if c.Proveedor != whatsapp.ProveedorLog && c.Proveedor != whatsapp.ProveedorMeta {
+		return c, errors.New("WHATSAPP_PROVEEDOR debe ser log o meta")
+	}
+	days, err := strconv.Atoi(valueOrDefault("WHATSAPP_RETENCION_DIAS", strconv.Itoa(whatsapp.RetencionDiasPredeterminada)))
+	if err != nil || days < whatsapp.RetencionDiasMinima || days > whatsapp.RetencionDiasMaxima {
+		return c, errors.New("WHATSAPP_RETENCION_DIAS debe estar entre 1 y 365")
+	}
+	c.RetencionDias = days
+	return c, nil
 }
 
 func valueOrDefault(key, fallback string) string {

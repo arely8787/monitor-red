@@ -16,6 +16,7 @@ import (
 	api "monitor-red/backend/internal/http"
 	"monitor-red/backend/internal/monitoring"
 	"monitor-red/backend/internal/storage"
+	"monitor-red/backend/internal/whatsapp"
 	"monitor-red/internal/web"
 
 	"github.com/gofiber/fiber/v3"
@@ -54,6 +55,12 @@ func run(command string) error {
 	if command == "" {
 		if err := cfg.LoadHTTP(); err != nil {
 			return err
+		}
+	}
+	if command == "" {
+		// La cola de envío (Tarea 9) usará este enviador; por ahora solo se avisa.
+		if _, aviso := whatsapp.Nuevo(cfg.WhatsApp); aviso != "" {
+			log.Println(aviso)
 		}
 	}
 	pool, err := storage.Connect(ctx, cfg.DatabaseURL)
