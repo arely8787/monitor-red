@@ -84,6 +84,10 @@
           </p>
 
           <div class="wa__actions">
+            <span aria-live="polite" class="wa__status" :class="{ 'is-pending': hayCambios }">
+              {{ hayCambios ? 'Tienes cambios sin guardar' : 'Sin cambios por guardar' }}
+            </span>
+
             <v-btn color="primary" :disabled="!hayCambios" :loading="guardandoWhatsApp" type="submit">Guardar</v-btn>
           </div>
         </v-form>
@@ -167,9 +171,13 @@
     const { valid } = (await formRef.value?.validate()) ?? { valid: false }
     if (!valid || !hayCambios.value) return
     guardandoWhatsApp.value = true
+    const cambios = cambiosWhatsApp.value
     try {
-      sesion.actualizar(await authApi.actualizarPerfil(cambiosWhatsApp.value))
-      Swal.fire({ toast: true, icon: 'success', title: 'WhatsApp actualizado' })
+      sesion.actualizar(await authApi.actualizarPerfil(cambios))
+      const titulo = cambios.telefonoWhatsapp === undefined
+        ? (cambios.whatsappActivo ? 'Alertas por WhatsApp activadas' : 'Alertas por WhatsApp desactivadas')
+        : 'Número de WhatsApp guardado'
+      Swal.fire({ toast: true, icon: 'success', title: titulo })
     } catch (error) {
       errorWhatsApp.value = error instanceof ApiError
         ? (error.tipo === 'red' || error.tipo === 'no-disponible' ? mensajePorTipo[error.tipo] : error.message)
@@ -267,8 +275,27 @@
 
 .wa__actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
+  gap: 12px;
   margin-top: 12px;
+}
+
+.wa__status {
+  font-size: 12px;
+  color: var(--fg-3);
+}
+
+.wa__status.is-pending {
+  color: var(--fg-2);
+}
+
+/* Deshabilitado: gris y sin brillo, para que no parezca un botón roto. */
+.wa__actions .v-btn.v-btn--disabled {
+  opacity: 1;
+  color: var(--fg-3) !important;
+  background: rgba(var(--tint), 0.06) !important;
+  box-shadow: inset 0 0 0 1px var(--line) !important;
 }
 
 .wa .note {
