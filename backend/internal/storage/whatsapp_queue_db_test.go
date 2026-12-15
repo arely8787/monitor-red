@@ -131,9 +131,13 @@ func TestWhatsAppEnqueueOnOpenAndResolve(t *testing.T) {
 		t.Fatalf("la misma alerta no se encola dos veces: %d", n)
 	}
 
+	// El usuario 4 activa WhatsApp después de la apertura: no recibe el estable.
+	if _, err := pool.Exec(context.Background(), `UPDATE users SET whatsapp_activo=TRUE WHERE id=4`); err != nil {
+		t.Fatal(err)
+	}
 	device.record(true, nil)
 	rows = waRows(t, pool)
-	if len(rows) != 4 || rows[2].level != alerts.LevelStable || rows[3].level != alerts.LevelStable ||
+	if len(rows) != 4 || rows[2].userID != 1 || rows[3].userID != 2 || rows[2].level != alerts.LevelStable || rows[3].level != alerts.LevelStable ||
 		!strings.HasPrefix(rows[2].message, "🟢 ESTABLE: alerta resuelta — monitor-red") ||
 		rows[2].desc != "El dispositivo volvió a responder." || *rows[2].alertID != *rows[0].alertID {
 		t.Fatalf("aviso estable: %+v", rows[2:])
@@ -168,8 +172,8 @@ func TestWhatsAppEnqueueOnOpenAndResolve(t *testing.T) {
 }
 
 // Anti-spam: la misma alerta del mismo equipo no se repite dentro de la
-// ventana; la recuperación sí se envía siempre. Con el switch apagado no se
-// encola nada. Ambos ajustes se leen de la base.
+// ventana, y si la apertura se saltó tampoco se manda su aviso estable. Con el
+// switch apagado no se encola nada. Ambos ajustes se leen de la base.
 func TestWhatsAppAntiSpamAndSwitch(t *testing.T) {
 	pool := testDatabase(t)
 	ctx := context.Background()
@@ -196,8 +200,12 @@ func TestWhatsAppAntiSpamAndSwitch(t *testing.T) {
 		t.Fatalf("el anti-spam es por equipo: %d", n)
 	}
 	device.record(true, nil)
+	if n := count(alerts.LevelStable); n != 2 {
+		t.Fatalf("sin aviso de apertura (anti-spam) no hay aviso estable: %d", n)
+	}
+	other.record(true, nil)
 	if n := count(alerts.LevelStable); n != 4 {
-		t.Fatalf("la recuperación se envía siempre: %d", n)
+		t.Fatalf("la recuperación de una alerta avisada sí se envía: %d", n)
 	}
 
 	if _, err := pool.Exec(ctx, `UPDATE whatsapp_ajustes SET antispam_minutos=0 WHERE id=1`); err != nil {
@@ -212,8 +220,15 @@ func TestWhatsAppAntiSpamAndSwitch(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := len(waRows(t, pool))
-	device.record(true, nil)
-	other.record(true, nil)
+	device.record(true, nil) // su apertura se avisó, pero con el switch apagado no se encola
+	other.outage()
+	if _, err := pool.Exec(ctx, `UPDATE whatsapp_ajustes SET activo=TRUE WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
+	other.record(true, nil) // abrió con el switch apagado: tampoco hay aviso estable
+	if _, err := pool.Exec(ctx, `UPDATE whatsapp_ajustes SET activo=FALSE WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
 	device.outage()
 	if n := len(waRows(t, pool)); n != before {
 		t.Fatalf("con el switch apagado no se encola: %d → %d", before, n)

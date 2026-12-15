@@ -111,8 +111,10 @@ type whatsAppEvent struct {
 // alerta. Los ajustes se leen de la base en esa misma transacción:
 //   - con el switch apagado no se encola nada;
 //   - anti-spam: si la misma alerta (tipo e interfaz) del mismo equipo ya se le
-//     notificó a esa persona en los últimos N minutos, no se repite; el aviso
-//     estable siempre se encola.
+//     notificó a esa persona en los últimos N minutos, no se repite;
+//   - el aviso estable solo se encola a quien se le encoló la apertura de esa
+//     misma alerta: si la apertura se saltó (anti-spam, switch apagado o
+//     WhatsApp desactivado en ese momento), tampoco se manda el estable.
 //
 // El índice único por alerta, usuario y nivel impide encolar dos veces lo mismo.
 func enqueueWhatsApp(ctx context.Context, tx pgx.Tx, events []whatsAppEvent) error {
@@ -169,7 +171,16 @@ FROM alerts a LEFT JOIN devices d ON d.id=a.device_id WHERE a.id=$1`, event.aler
 			return err
 		}
 		for _, r := range recipients {
-			if event.level != alerts.LevelStable && settings.AntispamMinutos > 0 {
+			if event.level == alerts.LevelStable {
+				var notifiedOpening bool
+				if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM notificaciones_whatsapp
+  WHERE alerta_id=$1 AND usuario_id=$2 AND nivel<>'estable')`, event.alertID, r.id).Scan(&notifiedOpening); err != nil {
+					return err
+				}
+				if !notifiedOpening {
+					continue
+				}
+			} else if settings.AntispamMinutos > 0 {
 				var recent bool
 				if err := tx.QueryRow(ctx, `SELECT EXISTS (
   SELECT 1 FROM notificaciones_whatsapp n JOIN alerts p ON p.id=n.alerta_id
