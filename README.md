@@ -52,6 +52,23 @@ el mismo puerto. Node y Vite se usan durante la compilación. Consulta la guía
 para configurar PostgreSQL, Redis, el proxy HTTPS y el primer administrador.
 [Despliegue de Pulso en AlmaLinux](docs/DEPLOY_ALMALINUX.md)
 
+## Notificaciones por WhatsApp
+
+Pulso puede avisar por WhatsApp cuando una alerta se abre y cuando se resuelve
+sola. Usa la WhatsApp Cloud API de Meta con una plantilla aprobada. Sin
+credenciales no envía nada: escribe los mensajes en el log y los guarda en el
+historial, así se puede probar todo lo demás.
+
+- Cada persona registra su número y activa sus avisos en **Mi perfil**, donde
+  también hay un botón para enviarse un mensaje de prueba.
+- El admin enciende o apaga los avisos, elige los niveles y ajusta el anti-spam
+  en **Administración → Configuración**.
+- **Historial WhatsApp** muestra cada mensaje con su estado de envío.
+
+Las credenciales van en las variables `WHATSAPP_*` del `.env`, nunca en el
+repositorio. La guía completa, desde la cuenta de Meta hasta los errores
+comunes, está en [docs/WHATSAPP.md](docs/WHATSAPP.md).
+
 ## Desarrollo
 
 ### Frontend

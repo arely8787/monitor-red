@@ -252,6 +252,11 @@ crea `.env` con contraseñas aleatorias y `monitoreo.env`, genera el certificado
 para los dos dominios y la IP, construye la imagen `localhost/monitor-red:v1.0.0`,
 levanta PostgreSQL y Redis, corre las migraciones y levanta app1, app2 y Nginx.
 
+Después de crear `.env` pregunta `¿Conectar WhatsApp con Meta ahora?`. Presiona
+**Enter** si todavía no tienes las credenciales: la app funciona igual y los
+mensajes solo quedan en el log. Cómo obtenerlas y conectarlo después:
+`docs/WHATSAPP.md` del repositorio.
+
 La primera vez tarda de 2 a 6 minutos (descarga paquetes e imágenes); en el
 servidor del equipo tardó 1 min 26 s. Salida esperada:
 
@@ -618,6 +623,8 @@ sudo podman ps --format '{{.Names}}  {{.Image}}'
 Construye `localhost/monitor-red:v1.0.1`, corre las migraciones nuevas y
 **solo recrea app1, app2 y Nginx**; PostgreSQL, Redis, sus datos, las
 contraseñas y las sesiones se quedan. Las siguientes versiones: `v1.0.2`, etc.
+A un `.env` anterior a las notificaciones de WhatsApp le agrega las variables
+`WHATSAPP_*` vacías, sin tocar las demás.
 
 Regresar a la versión anterior (su imagen sigue guardada; las migraciones no se deshacen):
 
@@ -694,6 +701,8 @@ entra a la VM, pero otras computadoras no: para ellas usa el túnel de la secci�
 **La VM va lenta**: Windows puede estar usando Hyper-V (por ejemplo, Docker Desktop
 o WSL) y VMware corre más despacio encima. Funciona igual; cierra Docker Desktop
 mientras usas la VM si quieres más velocidad.
+
+**Los mensajes de WhatsApp no llegan**: ver "Solución de problemas" en `docs/WHATSAPP.md`.
 
 **Una app queda `unhealthy`**
 ```bash
@@ -790,7 +799,8 @@ que tocar `.env` ni reiniciar contenedores cuando la dirección cambia.
 ```bash
 sudo podman-compose ps
 sudo podman logs -f app1                  # o app2, monitor-red-nginx, monitor-red-postgres
-sudo podman-compose restart app1 app2
+sudo podman-compose restart app1 app2     # no relee .env; para eso:
+sudo podman-compose up -d --force-recreate --no-deps app1 app2 nginx
 sudo podman-compose down                  # para todo; los datos se conservan
 sudo podman-compose up -d                 # vuelve a levantar todo
 ```
