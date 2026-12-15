@@ -7,24 +7,25 @@ import (
 )
 
 func TestScanNotificationColumns(t *testing.T) {
-	if got := strings.Count(notificationColumns, ",") + 1; got != 8 {
+	if got := strings.Count(notificationColumns, ",") + 1; got != 9 {
 		t.Fatalf("notificationColumns trae %d columnas: %s", got, notificationColumns)
 	}
 	created := time.Date(2026, 12, 4, 0, 58, 0, 0, time.UTC)
-	kind, alertID, ticketID := "alerta_abierta", int64(24), int64(31)
-	n, err := scanNotification(fakeDeviceRow{values: []any{int64(37), &kind, "Alerta crítica: R1", "El equipo dejó de responder.", false, &alertID, &ticketID, created}})
+	kind, alertID, ticketID, level := "alerta_abierta", int64(24), int64(31), "medio"
+	n, err := scanNotification(fakeDeviceRow{values: []any{int64(37), &kind, "Alerta crítica: R1", "El equipo dejó de responder.", false, &alertID, &ticketID, created, &level}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if n.ID != 37 || n.Type == nil || *n.Type != kind || n.Title != "Alerta crítica: R1" || n.Read ||
-		n.AlertID == nil || *n.AlertID != 24 || n.TicketID == nil || *n.TicketID != 31 || !n.CreatedAt.Equal(created) {
+		n.AlertID == nil || *n.AlertID != 24 || n.TicketID == nil || *n.TicketID != 31 || !n.CreatedAt.Equal(created) ||
+		n.Severity == nil || *n.Severity != level {
 		t.Fatalf("columnas desalineadas: %#v", n)
 	}
-	legacy, err := scanNotification(fakeDeviceRow{values: []any{int64(1), nil, "Vieja", "", true, nil, nil, created}})
+	legacy, err := scanNotification(fakeDeviceRow{values: []any{int64(1), nil, "Vieja", "", true, nil, nil, created, nil}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if legacy.Type != nil || legacy.AlertID != nil || legacy.TicketID != nil || !legacy.Read {
+	if legacy.Type != nil || legacy.Severity != nil || legacy.AlertID != nil || legacy.TicketID != nil || !legacy.Read {
 		t.Fatalf("una fila anterior debe dar tipo, alertId y ticketId nulos: %#v", legacy)
 	}
 }

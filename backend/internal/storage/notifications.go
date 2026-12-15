@@ -17,11 +17,12 @@ func NewNotificationStore(pool *pgxpool.Pool) *NotificationStore {
 	return &NotificationStore{pool: pool}
 }
 
-const notificationColumns = `id,tipo,titulo,mensaje,leida,alert_id,ticket_id,created_at`
+const notificationColumns = `id,tipo,titulo,mensaje,leida,alert_id,ticket_id,created_at,
+  (SELECT a.severidad FROM alerts a WHERE a.id=notifications.alert_id) AS severidad`
 
 func scanNotification(row rowScanner) (notifications.Notification, error) {
 	var n notifications.Notification
-	err := row.Scan(&n.ID, &n.Type, &n.Title, &n.Message, &n.Read, &n.AlertID, &n.TicketID, &n.CreatedAt)
+	err := row.Scan(&n.ID, &n.Type, &n.Title, &n.Message, &n.Read, &n.AlertID, &n.TicketID, &n.CreatedAt, &n.Severity)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return n, notifications.ErrNotFound
 	}

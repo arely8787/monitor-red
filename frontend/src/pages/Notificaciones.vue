@@ -68,7 +68,7 @@
             v-for="n in g.items"
             :key="n.id"
             class="ev"
-            :class="[`is-${n.tipo ? tipoNotificacionInfo[n.tipo].tono : 'info'}`, { 'is-unread': !n.leida }]"
+            :class="[`is-${tonoNotificacion(n)}`, { 'is-unread': !n.leida }]"
             type="button"
             @click="abrir(n)"
           >
@@ -98,7 +98,7 @@
   import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
   import { useRouter } from 'vue-router'
   import { ApiError, mensajePorTipo } from '@/api/client'
-  import { destinoNotificacion, type Notificacion, notificacionesApi, tipoNotificacionInfo } from '@/api/notificaciones'
+  import { destinoNotificacion, type Notificacion, notificacionesApi, tipoNotificacionInfo, tonoNotificacion } from '@/api/notificaciones'
   import AppFrame from '@/components/AppFrame.vue'
   import SegmentedControl from '@/components/SegmentedControl.vue'
   import { refrescarResumenRed } from '@/composables/useResumenRed'
@@ -376,6 +376,8 @@
 }
 
 .is-crit .ev__icon { color: var(--crit); background: var(--crit-soft); }
+.is-warn .ev__icon { color: var(--warn); background: var(--warn-soft); }
+.is-low .ev__icon { color: var(--low); background: var(--low-soft); }
 .is-ok .ev__icon { color: var(--ok); background: var(--ok-soft); }
 .is-info .ev__icon { color: var(--info); background: var(--info-soft); }
 

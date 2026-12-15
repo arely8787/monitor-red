@@ -694,7 +694,8 @@ GET /api/notificaciones?leida=false&limit=2
       "leida": false,
       "alertId": 24,
       "ticketId": 31,
-      "createdAt": "2026-12-04T01:12:00Z"
+      "createdAt": "2026-12-04T01:12:00Z",
+      "severidad": "critico"
     },
     {
       "id": 37,
@@ -704,7 +705,8 @@ GET /api/notificaciones?leida=false&limit=2
       "leida": false,
       "alertId": 24,
       "ticketId": 31,
-      "createdAt": "2026-12-04T00:58:00Z"
+      "createdAt": "2026-12-04T00:58:00Z",
+      "severidad": "critico"
     }
   ],
   "nextCursor": 37,
@@ -720,9 +722,12 @@ bandeja, **sin importar** el filtro ni la página, para el contador de la
 campana.
 
 **Campos:** `tipo` es `alerta_abierta`, `alerta_resuelta` o
-`ticket_asignado`; el cliente elige ícono y color por `tipo`. `titulo` y
+`ticket_asignado`; el cliente elige el ícono por `tipo`. `titulo` y
 `mensaje` vienen ya redactados en español. `alertId` y `ticketId` enlazan al
-recurso, o son `null` si no aplica o si el recurso se eliminó.
+recurso, o son `null` si no aplica o si el recurso se eliminó. `severidad`
+es el nivel actual de la alerta vinculada (`bajo`, `medio` o `critico`), o
+`null` si no hay alerta; el ícono de una alerta abierta usa el color de ese
+nivel.
 
 **Cuándo se crean** (en la misma transacción que el evento, así que no hay
 notificación sin evento ni evento sin notificación):

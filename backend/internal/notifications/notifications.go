@@ -28,6 +28,9 @@ type Notification struct {
 	AlertID   *int64    `json:"alertId"`
 	TicketID  *int64    `json:"ticketId"`
 	CreatedAt time.Time `json:"createdAt"`
+	// Severity es el nivel de la alerta vinculada (bajo, medio o critico);
+	// null si no hay alerta o se eliminó.
+	Severity *string `json:"severidad"`
 }
 
 type Query struct {
