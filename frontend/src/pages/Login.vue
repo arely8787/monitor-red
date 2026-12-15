@@ -31,7 +31,7 @@
       </header>
 
       <div class="eyebrow">Acceso</div>
-      <h1 class="login__title">Entra a tu red.</h1>
+      <h1 class="login__title">{{ seleccion ? 'Elige tu rol' : 'Entra a tu red.' }}</h1>
 
       <Transition name="msg">
         <p v-if="aviso" class="login__notice" :class="`is-${aviso.tono}`" role="status">
@@ -40,7 +40,30 @@
         </p>
       </Transition>
 
-      <form class="login__form" novalidate @submit.prevent="enviar">
+      <div v-if="seleccion" :aria-busy="enviando" class="login__form">
+        <button
+          v-for="rol in seleccion.roles"
+          :key="rol"
+          ref="opciones"
+          class="login__rol"
+          :disabled="enviando"
+          type="button"
+          @click="elegir(rol)"
+        >
+          <span>
+            <strong>{{ detalles[rol].nombre }}</strong>
+            {{ detalles[rol].descripcion }}
+          </span>
+
+          <v-icon icon="mdi-chevron-right" size="20" />
+        </button>
+
+        <v-btn :disabled="enviando" prepend-icon="mdi-arrow-left" variant="text" @click="volver()">
+          Usar otra cuenta
+        </v-btn>
+      </div>
+
+      <form v-else class="login__form" novalidate @submit.prevent="enviar">
         <label class="field">
           <span class="field__label">Correo</span>
 
@@ -49,6 +72,7 @@
             v-model="email"
             autocomplete="username"
             :class="{ 'is-bad': tocado && !emailValido }"
+            :disabled="enviando"
             inputmode="email"
             name="email"
             placeholder="tu@empresa.mx"
@@ -65,6 +89,7 @@
               v-model="password"
               autocomplete="current-password"
               :class="{ 'is-bad': tocado && !password }"
+              :disabled="enviando"
               name="password"
               required
               :type="ver ? 'text' : 'password'"
@@ -106,6 +131,7 @@
 </template>
 
 <script lang="ts" setup>
+  import type { Rol, SeleccionRol } from '@/api/auth'
   import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
   import { useRoute, useRouter } from 'vue-router'
   import { ApiError, backendListo, mensajePorTipo, type TipoError } from '@/api/client'
@@ -115,6 +141,16 @@
   const route = useRoute()
   const router = useRouter()
   const sesion = useSesion()
+
+  const detalles = {
+    admin: { nombre: 'Administrador', descripcion: 'Todo, incluidos usuarios y configuración.' },
+    operador: { nombre: 'Operador', descripcion: 'Atiende alertas y tickets.' },
+    lector: { nombre: 'Lector', descripcion: 'Consulta y gestiona sus propios avisos.' },
+  }
+  const seleccion = ref<SeleccionRol | null>(null)
+  const opciones = ref<HTMLButtonElement[]>([])
+  const vencimiento = 'La selección venció o ya no es válida. Vuelve a iniciar sesión.'
+  let plazo: number | undefined
 
   const email = ref('')
   const password = ref('')
@@ -154,7 +190,37 @@
     return typeof r === 'string' && r.startsWith('/') && !r.startsWith('//') && r !== '/login' ? r : '/dashboard'
   }
 
+  function volver (mensaje?: string) {
+    clearTimeout(plazo)
+    seleccion.value = null
+    error.value = mensaje ?? null
+    if (!mensaje) email.value = ''
+    nextTick(() => emailRef.value?.focus())
+  }
+
+  async function elegir (rol: Rol) {
+    if (!seleccion.value || enviando.value) return
+    enviando.value = true
+    clearTimeout(plazo)
+    try {
+      await sesion.elegirRol(seleccion.value.tokenSeleccion, rol)
+      seleccion.value = null
+      await router.replace(destino())
+    } catch (error_: unknown) {
+      if (error_ instanceof ApiError && error_.tipo === 'sin-sesion') {
+        volver(vencimiento)
+      } else if (error_ instanceof ApiError && error_.tipo === 'prohibido') {
+        volver('Ese rol ya no está disponible. Vuelve a iniciar sesión.')
+      } else {
+        volver('No se pudo confirmar el rol. Vuelve a iniciar sesión.')
+      }
+    } finally {
+      enviando.value = false
+    }
+  }
+
   async function enviar () {
+    if (enviando.value || seleccion.value) return
     tocado.value = true
     error.value = null
     if (!emailValido.value || !password.value) {
@@ -163,8 +229,16 @@
     }
     enviando.value = true
     try {
-      await sesion.entrar(email.value, password.value)
+      const solicitud = sesion.entrar(email.value, password.value)
       password.value = ''
+      ver.value = false
+      tocado.value = false
+      seleccion.value = await solicitud
+      if (seleccion.value) {
+        plazo = window.setTimeout(() => volver(vencimiento), 120_000)
+        nextTick(() => opciones.value[0]?.focus())
+        return
+      }
       await router.replace(destino())
     } catch (error_: unknown) {
       if (error_ instanceof ApiError) {
@@ -198,7 +272,11 @@
     }, 10_000)
     nextTick(() => emailRef.value?.focus())
   })
-  onBeforeUnmount(() => clearInterval(timer))
+  onBeforeUnmount(() => {
+    clearInterval(timer)
+    clearTimeout(plazo)
+    seleccion.value = null
+  })
 </script>
 
 <style scoped>
@@ -325,6 +403,35 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.login__rol {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  text-align: left;
+  font-size: 14px;
+  color: var(--fg-2);
+  background: var(--bg-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.login__rol strong {
+  display: block;
+  color: var(--fg-1);
+  font-size: 16px;
+}
+
+.login__rol:hover,
+.login__rol:focus-visible {
+  border-color: var(--accent);
+}
+
+.login__rol:disabled {
+  opacity: 0.65;
 }
 
 .field {

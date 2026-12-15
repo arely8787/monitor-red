@@ -1,7 +1,12 @@
 import { api } from '@/api/client'
 
-/** Perfil según el contrato: `{id,email,nombre,rol,activo,createdAt,telefonoWhatsapp,whatsappActivo}`. */
-export type Rol = 'admin' | 'lector'
+export type Rol = 'admin' | 'operador' | 'lector'
+
+export interface SeleccionRol {
+  seleccionarRol: true
+  roles: Rol[]
+  tokenSeleccion: string
+}
 
 export interface Perfil {
   id: number
@@ -23,7 +28,10 @@ export type CambiosPerfil = Partial<Pick<Perfil, 'whatsappActivo'>> & { telefono
 export const authApi = {
   /** 401 genérico ante credenciales inválidas o cuenta inactiva; 429 al superar el límite. */
   login: (email: string, password: string) =>
-    api<Perfil>('/api/auth/login', { method: 'POST', body: { email, password }, silencio401: true }),
+    api<Perfil | SeleccionRol>('/api/auth/login', { method: 'POST', body: { email, password }, silencio401: true }),
+
+  elegirRol: (tokenSeleccion: string, rol: Rol) =>
+    api<Perfil>('/api/auth/login/rol', { method: 'POST', body: { tokenSeleccion, rol }, silencio401: true }),
 
   me: (signal?: AbortSignal) =>
     api<Perfil>('/api/auth/me', { signal, silencio401: true }),

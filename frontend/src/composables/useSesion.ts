@@ -1,5 +1,5 @@
 import { computed, readonly, ref } from 'vue'
-import { authApi, type Perfil } from '@/api/auth'
+import { authApi, type Perfil, type Rol } from '@/api/auth'
 import { ApiError, onSesionPerdida } from '@/api/client'
 
 /**
@@ -55,12 +55,25 @@ function cargar (forzar = false): Promise<EstadoSesion> {
   return consulta
 }
 
-async function entrar (email: string, password: string) {
-  const p = await authApi.login(email.trim(), password)
+function autenticar (p: Perfil) {
   usuario.value = p
   estado.value = 'autenticado'
   motivoSalida.value = null
-  return p
+}
+
+function entrar (email: string, password: string) {
+  return authApi.login(email.trim(), password).then(p => {
+    if ('seleccionarRol' in p) {
+      motivoSalida.value = null
+      return p
+    }
+    autenticar(p)
+    return null
+  })
+}
+
+async function elegirRol (tokenSeleccion: string, rol: Rol) {
+  autenticar(await authApi.elegirRol(tokenSeleccion, rol))
 }
 
 async function salir () {
@@ -124,6 +137,7 @@ export function useSesion () {
     rolLabel,
     cargar,
     entrar,
+    elegirRol,
     salir,
     /** Guarda el perfil que devolvió el servidor tras editarlo. */
     actualizar: (p: Perfil) => {
