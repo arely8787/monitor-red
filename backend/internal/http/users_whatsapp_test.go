@@ -57,7 +57,7 @@ func callAs(t *testing.T, app *fiber.App, method, path, session, body string, cs
 
 func TestCreateUserRequiresWhatsAppPhone(t *testing.T) {
 	app, users := whatsAppApp(t)
-	base := `"email":"nuevo@example.test","nombre":"Nuevo","rol":"lector","password":"contraseña-larga-de-prueba"`
+	base := `"email":"nuevo@example.test","nombre":"Nuevo","roles":["lector"],"password":"contraseña-larga-de-prueba"`
 	for name, body := range map[string]string{
 		"sin teléfono":  `{` + base + `}`,
 		"vacío":         `{` + base + `,"telefonoWhatsapp":""}`,
@@ -78,7 +78,7 @@ func TestCreateUserRequiresWhatsAppPhone(t *testing.T) {
 		t.Fatalf("alta: %d %v", status, created)
 	}
 	status, created = callAs(t, app, "POST", "/api/usuarios", "admin",
-		`{"email":"otro@example.test","nombre":"Otro","rol":"lector","password":"contraseña-larga-de-prueba","telefonoWhatsapp":"+14155550123","whatsappActivo":false}`, true)
+		`{"email":"otro@example.test","nombre":"Otro","roles":["lector"],"password":"contraseña-larga-de-prueba","telefonoWhatsapp":"+14155550123","whatsappActivo":false}`, true)
 	if status != 201 || created["telefonoWhatsapp"] != "+14155550123" || created["whatsappActivo"] != false {
 		t.Fatalf("alta sin avisos: %d %v", status, created)
 	}

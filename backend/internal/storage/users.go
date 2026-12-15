@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"monitor-red/backend/internal/auth"
 	"monitor-red/backend/internal/whatsapp"
@@ -16,7 +17,7 @@ type UserStore struct{ pool *pgxpool.Pool }
 
 func NewUserStore(pool *pgxpool.Pool) *UserStore { return &UserStore{pool: pool} }
 
-// Mientras el login no tenga selector, el primer rol es el de mayor nivel.
+// Orden estable para las respuestas y la bitácora.
 const userColumns = `id, email, nombre,
  ARRAY(SELECT rol FROM user_roles WHERE user_id=users.id
        ORDER BY CASE rol WHEN 'admin' THEN 1 WHEN 'operador' THEN 2 ELSE 3 END),
@@ -26,9 +27,6 @@ func scanUser(row rowScanner, extra ...any) (auth.User, error) {
 	var user auth.User
 	fields := []any{&user.ID, &user.Email, &user.Name, &user.Roles, &user.Active, &user.CreatedAt, &user.Version, &user.Phone, &user.WhatsApp}
 	err := row.Scan(append(fields, extra...)...)
-	if len(user.Roles) > 0 {
-		user.Role = user.Roles[0]
-	}
 	user.CreatedAt = user.CreatedAt.UTC()
 	return user, userError(err)
 }
@@ -109,7 +107,28 @@ func checkEmail(ctx context.Context, tx pgx.Tx, email string, exceptID int64) er
 	return err
 }
 
+// Ambas listas contienen roles válidos y sin duplicados.
+func sameRoles(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for _, r := range a {
+		if !slices.Contains(b, r) {
+			return false
+		}
+	}
+	return true
+}
+
+func insertRoles(ctx context.Context, tx pgx.Tx, id int64, roles []string) error {
+	_, err := tx.Exec(ctx, "INSERT INTO user_roles(user_id,rol) SELECT $1, unnest($2::text[])", id, roles)
+	return err
+}
+
 func (s *UserStore) Create(ctx context.Context, user auth.User, hash string, bootstrap bool) (auth.User, error) {
+	if err := auth.ValidateRoles(user.Roles); err != nil {
+		return auth.User{}, err
+	}
 	return s.changeUsers(ctx, func(tx pgx.Tx) (auth.User, error) {
 		if bootstrap {
 			var exists bool
@@ -129,7 +148,7 @@ func (s *UserStore) Create(ctx context.Context, user auth.User, hash string, boo
 		if err != nil {
 			return auth.User{}, userError(err)
 		}
-		if _, err := tx.Exec(ctx, "INSERT INTO user_roles(user_id,rol) VALUES($1,$2)", id, user.Role); err != nil {
+		if err := insertRoles(ctx, tx, id, user.Roles); err != nil {
 			return auth.User{}, err
 		}
 		created, err := scanUser(tx.QueryRow(ctx, "SELECT "+userColumns+" FROM users WHERE id=$1", id))
@@ -141,6 +160,11 @@ func (s *UserStore) Create(ctx context.Context, user auth.User, hash string, boo
 }
 
 func (s *UserStore) Update(ctx context.Context, id int64, changes auth.Changes, hash *string) (auth.User, error) {
+	if changes.Roles != nil {
+		if err := auth.ValidateRoles(changes.Roles); err != nil {
+			return auth.User{}, err
+		}
+	}
 	return s.changeUsers(ctx, func(tx pgx.Tx) (auth.User, error) {
 		old, err := scanUser(tx.QueryRow(ctx, "SELECT "+userColumns+" FROM users WHERE id=$1 FOR UPDATE", id))
 		if err != nil {
@@ -151,8 +175,8 @@ func (s *UserStore) Update(ctx context.Context, id int64, changes auth.Changes, 
 				return auth.User{}, err
 			}
 		}
-		if old.Active && old.Role == auth.Admin &&
-			((changes.Role != nil && *changes.Role != auth.Admin) || (changes.Active != nil && !*changes.Active)) {
+		if old.Active && slices.Contains(old.Roles, auth.Admin) &&
+			((changes.Roles != nil && !slices.Contains(changes.Roles, auth.Admin)) || (changes.Active != nil && !*changes.Active)) {
 			var another bool
 			if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM users JOIN user_roles ON user_id=users.id WHERE id<>$1 AND rol='admin' AND active)", id).Scan(&another); err != nil {
 				return auth.User{}, err
@@ -161,12 +185,12 @@ func (s *UserStore) Update(ctx context.Context, id int64, changes auth.Changes, 
 				return auth.User{}, auth.ErrLastAdmin
 			}
 		}
-		roleChanged := changes.Role != nil && *changes.Role != old.Role
+		roleChanged := changes.Roles != nil && !sameRoles(old.Roles, changes.Roles)
 		if roleChanged {
 			if _, err := tx.Exec(ctx, "DELETE FROM user_roles WHERE user_id=$1", id); err != nil {
 				return auth.User{}, err
 			}
-			if _, err := tx.Exec(ctx, "INSERT INTO user_roles(user_id,rol) VALUES($1,$2)", id, *changes.Role); err != nil {
+			if err := insertRoles(ctx, tx, id, changes.Roles); err != nil {
 				return auth.User{}, err
 			}
 		}
@@ -205,7 +229,7 @@ func userAuditFields(user auth.User) auditDetail {
 	if user.Phone != nil {
 		phone = *user.Phone
 	}
-	return auditDetail{"email": user.Email, "nombre": user.Name, "rol": user.Role, "activo": user.Active,
+	return auditDetail{"email": user.Email, "nombre": user.Name, "roles": user.Roles, "activo": user.Active,
 		auditPhoneField: phone, "whatsappActivo": user.WhatsApp}
 }
 

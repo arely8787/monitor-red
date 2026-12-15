@@ -29,8 +29,8 @@ type User struct {
 	ID        int64     `json:"id"`
 	Email     string    `json:"email"`
 	Name      string    `json:"nombre"`
-	Role      string    `json:"rol"`
-	Roles     []string  `json:"-"`
+	Role      string    `json:"-"` // Solo se establece en una sesión.
+	Roles     []string  `json:"roles"`
 	Active    bool      `json:"activo"`
 	CreatedAt time.Time `json:"createdAt"`
 	// Teléfono en formato E.164 (+527711234567); null si no lo ha registrado.
@@ -40,10 +40,10 @@ type User struct {
 }
 
 type Changes struct {
-	Email  *string `json:"email"`
-	Name   *string `json:"nombre"`
-	Role   *string `json:"rol"`
-	Active *bool   `json:"activo"`
+	Email  *string  `json:"email"`
+	Name   *string  `json:"nombre"`
+	Roles  []string `json:"-"` // nil conserva los roles actuales.
+	Active *bool    `json:"activo"`
 	// El teléfono no se puede borrar: nil lo conserva.
 	Phone    *string `json:"telefonoWhatsapp"`
 	WhatsApp *bool   `json:"whatsappActivo"`
@@ -129,4 +129,21 @@ func HashPassword(password string) (string, error) {
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	return string(hash), err
+}
+
+func ValidateRoles(roles []string) error {
+	if len(roles) == 0 {
+		return errors.New("asigna al menos un rol")
+	}
+	seen := make(map[string]bool)
+	for _, role := range roles {
+		if !ValidRole(role) {
+			return errors.New("rol inválido: usa admin, operador o lector")
+		}
+		if seen[role] {
+			return errors.New("no se permiten roles repetidos")
+		}
+		seen[role] = true
+	}
+	return nil
 }

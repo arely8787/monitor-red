@@ -234,18 +234,50 @@ func (a *Authentication) logout(c fiber.Ctx) error {
 func sessionProfile(c fiber.Ctx, user auth.User) error {
 	return c.JSON(struct {
 		auth.User
-		Roles []string `json:"roles"`
-	}{user, user.Roles})
+		Role string `json:"rol"`
+	}{user, user.Role})
 }
 
 func me(c fiber.Ctx) error { return sessionProfile(c, c.Locals(currentUserKey{}).(auth.User)) }
 
+// Distingue un campo omitido en PATCH de una lista nula o vacía.
+type roleInput struct {
+	Legacy json.RawMessage `json:"rol"`
+	Roles  json.RawMessage `json:"roles"`
+}
+
+func (input roleInput) parse(required bool) ([]string, error) {
+	if input.Legacy != nil {
+		return nil, fiber.NewError(400, "usa roles en lugar de rol")
+	}
+	if !required && input.Roles == nil {
+		return nil, nil
+	}
+	var roles []string
+	if err := json.Unmarshal(input.Roles, &roles); err != nil {
+		return nil, fiber.NewError(400, "roles debe ser una lista de textos")
+	}
+	if err := auth.ValidateRoles(roles); err != nil {
+		return nil, badRequest(err)
+	}
+	return roles, nil
+}
+
 func userPatch(c fiber.Ctx) (auth.Changes, error) {
-	var patch auth.Changes
-	if err := jsonBody(c, &patch); err != nil {
+	var input struct {
+		auth.Changes
+		roleInput
+	}
+	if err := jsonBody(c, &input); err != nil {
+		return auth.Changes{}, err
+	}
+	patch := input.Changes
+	roles, err := input.roleInput.parse(false)
+	if err != nil {
 		return patch, err
 	}
-	if patch.Email == nil && patch.Name == nil && patch.Role == nil && patch.Active == nil &&
+	patch.Roles = roles
+	if patch.Email == nil && patch.Name == nil && patch.Roles == nil && patch.Active == nil &&
 		patch.Phone == nil && patch.WhatsApp == nil {
 		return patch, fiber.NewError(fiber.StatusBadRequest, "indica al menos un campo editable")
 	}
@@ -262,9 +294,6 @@ func userPatch(c fiber.Ctx) (auth.Changes, error) {
 			return patch, badRequest(err)
 		}
 		patch.Name = &name
-	}
-	if patch.Role != nil && !auth.ValidRole(*patch.Role) {
-		return patch, fiber.NewError(fiber.StatusBadRequest, "rol inválido")
 	}
 	if patch.Phone != nil {
 		phone, err := auth.Phone(*patch.Phone)
@@ -357,9 +386,9 @@ func (a *Authentication) changePassword(c fiber.Ctx) error {
 
 func (a *Authentication) createUser(c fiber.Ctx) error {
 	var input struct {
-		Email    string `json:"email"`
-		Name     string `json:"nombre"`
-		Role     string `json:"rol"`
+		Email string `json:"email"`
+		Name  string `json:"nombre"`
+		roleInput
 		Password string `json:"password"`
 		Phone    string `json:"telefonoWhatsapp"`
 		WhatsApp *bool  `json:"whatsappActivo"`
@@ -375,8 +404,9 @@ func (a *Authentication) createUser(c fiber.Ctx) error {
 	if err != nil {
 		return badRequest(err)
 	}
-	if !auth.ValidRole(input.Role) {
-		return fiber.NewError(fiber.StatusBadRequest, "rol inválido")
+	roles, err := input.roleInput.parse(true)
+	if err != nil {
+		return err
 	}
 	// No hay registro público: el alta del admin es la única que pide el número.
 	phone, err := auth.Phone(input.Phone)
@@ -389,7 +419,7 @@ func (a *Authentication) createUser(c fiber.Ctx) error {
 	if err != nil {
 		return badRequest(err)
 	}
-	user, err := a.Users.Create(c.Context(), auth.User{Email: email, Name: name, Role: input.Role, Phone: &phone, WhatsApp: whatsapp}, hash, false)
+	user, err := a.Users.Create(c.Context(), auth.User{Email: email, Name: name, Roles: roles, Phone: &phone, WhatsApp: whatsapp}, hash, false)
 	if err != nil {
 		return err
 	}

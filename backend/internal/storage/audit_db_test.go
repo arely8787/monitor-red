@@ -48,22 +48,22 @@ func TestAuditAdministrativeRoutes(t *testing.T) {
 	ctx := context.Background()
 	pool := testDatabase(t)
 	users := NewUserStore(pool)
-	actor, err := users.Create(ctx, auth.User{Email: "actor@example.test", Name: "Nombre original", Role: auth.Admin}, "test-bootstrap-hash", true)
+	actor, err := users.Create(ctx, auth.User{Email: "actor@example.test", Name: "Nombre original", Roles: []string{auth.Admin}}, "test-bootstrap-hash", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	reader, err := users.Create(ctx, auth.User{Email: "lector@example.test", Name: "Lector", Role: auth.Reader}, "test-reader-hash", false)
+	reader, err := users.Create(ctx, auth.User{Email: "lector@example.test", Name: "Lector", Roles: []string{auth.Reader}}, "test-reader-hash", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherAdmin, err := users.Create(ctx, auth.User{Email: "otro@example.test", Name: "Otro admin", Role: auth.Admin}, "test-admin-hash", false)
+	otherAdmin, err := users.Create(ctx, auth.User{Email: "otro@example.test", Name: "Otro admin", Roles: []string{auth.Admin}}, "test-admin-hash", false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	sessions := &auditSessions{items: map[string]auth.Session{
-		"actor":  {UserID: actor.ID, Version: actor.Version, Role: actor.Role},
-		"lector": {UserID: reader.ID, Version: reader.Version, Role: reader.Role},
-		"otro":   {UserID: otherAdmin.ID, Version: otherAdmin.Version, Role: otherAdmin.Role},
+		"actor":  {UserID: actor.ID, Version: actor.Version, Role: auth.Admin},
+		"lector": {UserID: reader.ID, Version: reader.Version, Role: auth.Reader},
+		"otro":   {UserID: otherAdmin.ID, Version: otherAdmin.Version, Role: auth.Admin},
 	}}
 	authentication, err := api.NewAuthentication(users, sessions, time.Hour, false)
 	if err != nil {
@@ -184,8 +184,8 @@ func TestAuditAdministrativeRoutes(t *testing.T) {
 	}
 
 	userID := run("POST", "/api/usuarios",
-		`{"email":"NUEVO@example.test","nombre":" Nuevo ","rol":"lector","password":"fixture-password-uno","telefonoWhatsapp":"771 123 4567","usuarioId":100,"usuarioNombre":"suplantado"}`, 201,
-		"usuario.crear", 0, `{"email":"nuevo@example.test","nombre":"Nuevo","rol":"lector","activo":true,"telefonoWhatsapp":"+52771****567","whatsappActivo":true}`)
+		`{"email":"NUEVO@example.test","nombre":" Nuevo ","roles":["lector"],"password":"fixture-password-uno","telefonoWhatsapp":"771 123 4567","usuarioId":100,"usuarioNombre":"suplantado"}`, 201,
+		"usuario.crear", 0, `{"email":"nuevo@example.test","nombre":"Nuevo","roles":["lector"],"activo":true,"telefonoWhatsapp":"+52771****567","whatsappActivo":true}`)
 	userPath := "/api/usuarios/" + strconv.FormatInt(userID, 10)
 	actorPath := fmt.Sprintf("/api/usuarios/%d", actor.ID)
 	run("PATCH", actorPath, `{"nombre":"Nombre posterior","email":"ACTOR@example.test"}`, 200, "usuario.editar", actor.ID,

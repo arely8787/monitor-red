@@ -61,7 +61,7 @@ func (m *memoryUsers) List(_ context.Context, after int64, limit int) ([]auth.Us
 	list := make([]auth.User, 0)
 	for id := after + 1; id < m.next && len(list) < limit; id++ {
 		if user, ok := m.items[id]; ok {
-			list = append(list, user)
+			list = append(list, withRoles(user))
 		}
 	}
 	return list, nil
@@ -188,16 +188,16 @@ func TestProfileIncludesCreatedAt(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s: perfil inválido %#v", route, profile)
 		}
-		for _, key := range []string{"id", "email", "nombre", "rol", "activo", "createdAt", "telefonoWhatsapp", "whatsappActivo"} {
+		for _, key := range []string{"id", "email", "nombre", "roles", "activo", "createdAt", "telefonoWhatsapp", "whatsappActivo"} {
 			if _, exists := fields[key]; !exists {
 				t.Errorf("%s: falta %q", route, key)
 			}
 		}
 		if route == "login" || route == "me" {
-			if _, ok := fields["roles"]; !ok {
-				t.Fatal("faltan roles")
+			if _, ok := fields["rol"]; !ok {
+				t.Fatal("falta el rol activo")
 			}
-			delete(fields, "roles")
+			delete(fields, "rol")
 		}
 		if len(fields) != 8 {
 			t.Errorf("%s: el perfil debe tener 8 campos, tiene %v", route, fields)
@@ -212,6 +212,6 @@ func TestProfileIncludesCreatedAt(t *testing.T) {
 	checkProfile("me", send("GET", "/api/auth/me", "", 200), adminCreated)
 	checkProfile("detalle", send("GET", "/api/usuarios/1", "", 200), adminCreated)
 	checkProfile("lista", send("GET", "/api/usuarios", "", 200)["items"].([]any)[0], adminCreated)
-	checkProfile("alta", send("POST", "/api/usuarios", `{"email":"lector@example.test","nombre":"Lector","rol":"lector","password":"otra-contraseña-larga","telefonoWhatsapp":"7711234567"}`, 201), "2026-12-03T10:00:00Z")
+	checkProfile("alta", send("POST", "/api/usuarios", `{"email":"lector@example.test","nombre":"Lector","roles":["lector"],"password":"otra-contraseña-larga","telefonoWhatsapp":"7711234567"}`, 201), "2026-12-03T10:00:00Z")
 	checkProfile("edición", send("PATCH", "/api/usuarios/1", `{"nombre":"Admin 2"}`, 200), adminCreated)
 }

@@ -33,11 +33,11 @@ func TestMonitorSettingsRoutes(t *testing.T) {
 	sessions := &auditSessions{items: make(map[string]auth.Session)}
 	for _, role := range []string{auth.Admin, auth.Reader} {
 		token := string(role)
-		user, err := users.Create(ctx, auth.User{Email: token + "@example.test", Name: token, Role: role}, "hash-de-prueba", false)
+		user, err := users.Create(ctx, auth.User{Email: token + "@example.test", Name: token, Roles: []string{role}}, "hash-de-prueba", false)
 		if err != nil {
 			t.Fatal(err)
 		}
-		sessions.items[token] = auth.Session{UserID: user.ID, Version: user.Version, Role: user.Role}
+		sessions.items[token] = auth.Session{UserID: user.ID, Version: user.Version, Role: role}
 	}
 	authentication, err := api.NewAuthentication(users, sessions, time.Hour, false)
 	if err != nil {

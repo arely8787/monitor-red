@@ -40,7 +40,7 @@ func TestUserRolesMigrationUpDownUp(t *testing.T) {
 		}
 		for i, want := range []string{"admin", "lector", "lector"} {
 			u := users[i]
-			if u.ID != int64(i+1) || u.Active != (i < 2) || !slices.Equal(u.Roles, []string{want}) || u.Role != want {
+			if u.ID != int64(i+1) || u.Active != (i < 2) || !slices.Equal(u.Roles, []string{want}) {
 				t.Fatalf("usuario tras migrar: %+v", u)
 			}
 		}
@@ -56,8 +56,8 @@ func TestUserRolesMigrationUpDownUp(t *testing.T) {
 		"inactivo@example.test": {"operador"},
 	} {
 		u, _, err := store.FindLogin(ctx, email)
-		if err != nil || !slices.Equal(u.Roles, want) || u.Role != want[0] {
-			t.Fatalf("roles de %s: %v, principal %q, %v", email, u.Roles, u.Role, err)
+		if err != nil || !slices.Equal(u.Roles, want) {
+			t.Fatalf("roles de %s: %v, %v", email, u.Roles, err)
 		}
 	}
 	u, err := store.Update(ctx, 2, auth.Changes{Name: new("Otro nombre")}, nil)

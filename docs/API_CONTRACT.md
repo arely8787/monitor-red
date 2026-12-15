@@ -35,12 +35,26 @@ servidor ni del proceso. Pueden llevar fracciones de segundo.
 | PATCH `/api/auth/me` | Admin y lector, con protección CSRF | JSON con al menos uno de `telefonoWhatsapp` o `whatsappActivo`, y nada más (otro campo responde 400). Cada usuario cambia solo los suyos. 200 con el perfil actualizado. |
 | GET `/api/usuarios?cursor=0&limit=50` | Admin | 200 con `{items,nextCursor}`. El límite acepta 1–100. `nextCursor` es un ID o `null`. |
 | GET `/api/usuarios/:id` | Admin | 200 con el perfil consultado. |
-| POST `/api/usuarios` | Admin, con protección CSRF | JSON `{email,nombre,rol,password,telefonoWhatsapp}` y opcional `whatsappActivo` (por defecto `true`). El teléfono es obligatorio porque no hay registro público. 201 con el perfil. |
-| PATCH `/api/usuarios/:id` | Admin, con protección CSRF | JSON con al menos uno de `email`, `nombre`, `rol`, `activo`, `telefonoWhatsapp` o `whatsappActivo`. 200 con el perfil actualizado. |
+| POST `/api/usuarios` | Admin, con protección CSRF | JSON `{email,nombre,roles,password,telefonoWhatsapp}` y opcional `whatsappActivo` (por defecto `true`). El teléfono es obligatorio porque no hay registro público. 201 con el perfil. |
+| PATCH `/api/usuarios/:id` | Admin, con protección CSRF | JSON con al menos uno de `email`, `nombre`, `roles`, `activo`, `telefonoWhatsapp` o `whatsappActivo`. 200 con el perfil actualizado. |
 | PUT `/api/usuarios/:id/password` | Admin, con protección CSRF | JSON `{password}`. Reemplaza el hash e invalida sesiones. 204. |
 
-El perfil es `{id,email,nombre,rol,activo,createdAt,telefonoWhatsapp,whatsappActivo}` en login, `me`, la lista, el detalle, el alta y la edición de usuarios. `createdAt` es la fecha de alta de la cuenta en ISO 8601 UTC. Los roles válidos son `admin`
-y `lector`.
+La lista, el detalle, el alta y la edición de usuarios devuelven perfiles con
+`{id,email,nombre,roles,activo,createdAt,telefonoWhatsapp,whatsappActivo}`.
+`createdAt` es la fecha de alta en ISO 8601 UTC. El perfil de sesión de login
+y `/api/auth/me` incluye además `rol` con el rol activo.
+
+En el alta, `roles` es obligatorio. En PATCH se conservan las asignaciones si
+se omite el campo. Enviarlo reemplaza la lista completa. Se admite una lista
+de uno a tres valores distintos de `admin`, `operador` y `lector`. Las respuestas
+los ordenan en esa secuencia. Se devuelve 400 por una lista vacía, nula,
+con duplicados o valores desconocidos, o al enviar el campo anterior `rol`.
+
+Cambiar el conjunto de roles invalida todas las sesiones abiertas de la cuenta.
+Reordenar los mismos roles conserva las sesiones y no genera un cambio en la
+bitácora. En `usuario.editar`, `detalle.cambios.roles` contiene las listas
+`antes` y `despues`. Siempre debe quedar al menos una cuenta activa con
+`admin`, incluso si tiene otros roles asignados.
 
 `telefonoWhatsapp` es el número en formato E.164 (`+527711234567`) o `null` si
 la cuenta todavía no lo registra (cuentas anteriores a la migración 00017 y el
@@ -61,7 +75,7 @@ rechazo CSRF responde `{"message":"solicitud CSRF rechazada"}`. La API devuelve 
 intentar desactivar o degradar al último administrador activo. El correo se
 normaliza a minúsculas. Las contraseñas nuevas se almacenan con bcrypt y
 requieren al menos 12 caracteres y un máximo de 72 bytes. Cambiar el correo,
-rol, contraseña o estado invalida todas las sesiones anteriores de esa cuenta.
+los roles, la contraseña o el estado invalida todas las sesiones anteriores de esa cuenta.
 Un cambio de nombre conserva la sesión. El límite de login es de 20 intentos
 por IP y 5 por combinación de IP y correo cada 60 segundos.
 
@@ -87,7 +101,7 @@ Origin: http://localhost:3000
 ```
 
 ```json
-{"id":1,"email":"admin@example.test","nombre":"Admin de prueba","rol":"admin","activo":true,"createdAt":"2026-11-27T17:20:00Z","telefonoWhatsapp":null,"whatsappActivo":false}
+{"id":1,"email":"admin@example.test","nombre":"Admin de prueba","rol":"admin","roles":["admin"],"activo":true,"createdAt":"2026-11-27T17:20:00Z","telefonoWhatsapp":null,"whatsappActivo":false}
 ```
 
 Ejemplo de actualización con la cookie establecida por el navegador.
@@ -97,11 +111,11 @@ PATCH /api/usuarios/2
 Content-Type: application/json
 X-CSRF-Protection: 1
 
-{"nombre":"Lectura de prueba","activo":false}
+{"nombre":"Lectura de prueba","roles":["operador","lector"],"activo":false}
 ```
 
 ```json
-{"id":2,"email":"lector@example.test","nombre":"Lectura de prueba","rol":"lector","activo":false,"createdAt":"2026-11-28T09:05:00Z","telefonoWhatsapp":"+527711234567","whatsappActivo":true}
+{"id":2,"email":"lector@example.test","nombre":"Lectura de prueba","roles":["operador","lector"],"activo":false,"createdAt":"2026-11-28T09:05:00Z","telefonoWhatsapp":"+527711234567","whatsappActivo":true}
 ```
 
 Cada usuario cambia su propio número desde el perfil.
@@ -1029,8 +1043,8 @@ GET /api/auditoria?recurso=dispositivo&limit=2
 
 | `accion` | Ruta | `detalle` |
 |---|---|---|
-| `usuario.crear` | POST `/api/usuarios` | `{email,nombre,rol,activo,telefonoWhatsapp,whatsappActivo}`, con el teléfono enmascarado |
-| `usuario.editar` | PATCH `/api/usuarios/:id` y PATCH `/api/auth/me` | `{email,cambios}` con los campos que cambiaron de `email`, `nombre`, `rol`, `activo`, `telefonoWhatsapp` (enmascarado) y `whatsappActivo` |
+| `usuario.crear` | POST `/api/usuarios` | `{email,nombre,roles,activo,telefonoWhatsapp,whatsappActivo}`, con el teléfono enmascarado |
+| `usuario.editar` | PATCH `/api/usuarios/:id` y PATCH `/api/auth/me` | `{email,cambios}` con los campos que cambiaron de `email`, `nombre`, `roles`, `activo`, `telefonoWhatsapp` (enmascarado) y `whatsappActivo` |
 | `usuario.cambiar_password` | PUT `/api/usuarios/:id/password` | `{email}`; nunca la contraseña ni su hash |
 | `dispositivo.crear` | POST `/api/dispositivos` | `{nombre,ip,tipo,metodo,ubicacion,fabricante,modelo}` y `restconf: {puerto, tlsSinVerificar}` si aplica |
 | `dispositivo.editar` | PUT `/api/dispositivos/:id` | `{nombre,cambios,credencialesCambiadas}` |

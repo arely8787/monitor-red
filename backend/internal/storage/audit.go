@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"errors"
+	"reflect"
 
 	"monitor-red/backend/internal/audit"
 	"monitor-red/backend/internal/auth"
@@ -48,11 +49,11 @@ type auditChange struct {
 	After  any `json:"despues"`
 }
 
-// diffAuditFields compares explicitly selected scalar fields (or nil).
+// diffAuditFields compares explicitly selected fields, including role lists (or nil).
 func diffAuditFields(before, after auditDetail) map[string]auditChange {
 	changes := make(map[string]auditChange)
 	for field := range after {
-		if before[field] != after[field] {
+		if !reflect.DeepEqual(before[field], after[field]) {
 			changes[field] = auditChange{Before: before[field], After: after[field]}
 		}
 	}

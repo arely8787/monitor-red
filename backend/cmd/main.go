@@ -177,7 +177,7 @@ func bootstrapAdmin(ctx context.Context, users auth.Users) error {
 	if err != nil {
 		return err
 	}
-	if _, err := users.Create(ctx, auth.User{Email: email, Name: name, Role: auth.Admin}, hash, true); err != nil {
+	if _, err := users.Create(ctx, auth.User{Email: email, Name: name, Roles: []string{auth.Admin}}, hash, true); err != nil {
 		if errors.Is(err, auth.ErrAdminExists) || errors.Is(err, auth.ErrDuplicateEmail) {
 			return err
 		}
