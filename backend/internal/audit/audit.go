@@ -12,6 +12,10 @@ type Actor struct {
 	Name string
 }
 
+// Sistema es el actor de las tareas automáticas que sí se registran, como la
+// limpieza del historial de WhatsApp. Ningún usuario tiene el ID 0.
+var Sistema = Actor{ID: 0, Name: "Sistema"}
+
 type actorKey struct{}
 
 func WithActor(ctx context.Context, actor Actor) context.Context {

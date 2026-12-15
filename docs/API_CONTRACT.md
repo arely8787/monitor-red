@@ -977,6 +977,7 @@ GET /api/auditoria?recurso=dispositivo&limit=2
 | `enlace.crear` | POST `/api/enlaces` | `{extremos,descripcion}` como se guardaron |
 | `enlace.eliminar` | DELETE `/api/enlaces/:id` | `{extremos,descripcion}` como estaban antes de borrar |
 | `configuracion.editar` | PATCH `/api/configuracion` | `{cambios}` con el intervalo o el umbral que cambió. Usa `recursoId=1`. |
+| `notificacion_whatsapp.limpiar` | Ninguna: limpieza diaria automática | `{eliminados,retencionDias}`. La hace el sistema: `usuarioId=0`, `usuarioNombre="Sistema"` y `recursoId=0`. Hay una entrada por día, aunque `eliminados` sea 0. |
 
 - `cambios` tiene la forma `{campo: {antes, despues}}` y solo lleva los
   campos que cambiaron. En dispositivos incluye `nombre`, `ip`, `tipo`,
@@ -1022,7 +1023,7 @@ sesión; 403 para lectores (`Solo un administrador puede hacer esto.`);
 `audit_log(id, user_id, user_name, accion, recurso, recurso_id, detalle JSONB,
 created_at)`. `user_id`, `user_name` y `recurso_id` se guardan como datos
 históricos. La migración `00016` agrega `configuracion` al `CHECK` de
-recursos admitidos. Se mantienen los índices por
+recursos admitidos y la `00022` agrega `notificacion_whatsapp`. Se mantienen los índices por
 `(user_id, id DESC)`, `(recurso, id DESC)` y
 `(recurso, recurso_id, id DESC)`. No hay borrado automático de entradas
 antiguas.

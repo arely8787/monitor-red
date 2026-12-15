@@ -61,7 +61,7 @@ func diffAuditFields(before, after auditDetail) map[string]auditChange {
 func appendAudit(ctx context.Context, tx pgx.Tx, resource, operation string, id int64, detail auditDetail) error {
 	actor, ok := audit.ActorFromContext(ctx)
 	if !ok {
-		return nil // Las escrituras internas no provienen de una sesión.
+		return nil // Escritura interna sin sesión; para registrarla usa audit.Sistema.
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO audit_log(user_id,user_name,accion,recurso,recurso_id,detalle)
 VALUES ($1,$2,$3,$4,$5,$6::jsonb)`, actor.ID, actor.Name, resource+"."+operation, resource, id, detail)

@@ -124,7 +124,8 @@ func run(command string) error {
 	defer stopSignals()
 	// La cola de envío de WhatsApp corre en cada réplica: FOR UPDATE SKIP
 	// LOCKED reparte las filas y cada mensaje sale una sola vez.
-	sender := whatsapp.Worker{Cola: storage.NewWhatsAppQueue(pool), Enviador: enviador}
+	queue := storage.NewWhatsAppQueue(pool)
+	sender := whatsapp.Worker{Cola: queue, Enviador: enviador}
 	senderDone := make(chan struct{})
 	go func() {
 		defer close(senderDone)
@@ -133,6 +134,18 @@ func run(command string) error {
 	defer func() {
 		stopSignals()
 		<-senderDone
+	}()
+	// La retención también corre en cada réplica; la base deja que solo una
+	// limpie el historial cada día.
+	cleaner := whatsapp.Limpiador{Historial: queue, RetencionDias: cfg.WhatsApp.RetencionDias}
+	cleanerDone := make(chan struct{})
+	go func() {
+		defer close(cleanerDone)
+		cleaner.Run(stop)
+	}()
+	defer func() {
+		stopSignals()
+		<-cleanerDone
 	}()
 	if cfg.MonitorEnabled {
 		collector := monitoring.NewAvailabilityCollector(deviceStore, prober, cfg.MonitorDeviceIDs, settings, cfg.MonitorConcurrency)

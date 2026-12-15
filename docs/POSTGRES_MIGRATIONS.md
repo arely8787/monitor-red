@@ -41,6 +41,10 @@ existe alguna, PostgreSQL rechaza la reversión y conserva el esquema, la
 configuración, la versión y el historial. Conserva las entradas de bitácora
 al planificar cualquier cambio de esquema posterior.
 
+La versión `00022_whatsapp_retencion.sql` agrega `whatsapp_ajustes.ultima_limpieza`
+y el recurso `notificacion_whatsapp` a `audit_log`. Su Down también se rechaza
+si la bitácora ya tiene entradas de ese recurso (la limpieza diaria crea una).
+
 Las migraciones usan las transacciones de Goose. Los Down evitan `DROP CASCADE`
 y son destructivos para las tablas o columnas retiradas. Úsalos solamente en
 bases descartables. Para corregir una base recuperada después de una
