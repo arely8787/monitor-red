@@ -39,7 +39,7 @@
     <Transition v-else mode="out-in" :name="dir > 0 ? 'inc-next' : 'inc-prev'">
       <div :key="actual.id" class="inc__body">
         <div class="inc__title-row">
-          <span class="pill" :class="`pill--${tono}`">{{ severidadInfo[actual.severidad].label }} · {{ tipoAlerta(actual.tipo) }}</span>
+          <span class="pill" :class="`pill--${tono}`">{{ severidadInfo[actual.severidad].label }} · {{ describirAlerta(actual) }}</span>
         </div>
 
         <h3 class="inc__device font-display">{{ actual.dispositivo }}</h3>
@@ -110,7 +110,7 @@
 <script lang="ts" setup>
   import type { Dispositivo } from '@/api/dispositivos'
   import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-  import { type Alerta, severidadInfo, tipoAlerta } from '@/api/alertas'
+  import { type Alerta, describirAlerta, severidadInfo } from '@/api/alertas'
   import { type Ticket, ticketsApi } from '@/api/tickets'
   import RollingNumber from '@/components/RollingNumber.vue'
   import { fechaCorta, hace } from '@/lib/tiempo'

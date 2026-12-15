@@ -58,11 +58,14 @@ func (s *DeviceStore) RecordAvailability(ctx context.Context, target devices.Pro
 			return err
 		}
 	}
-	err = evaluateUsageAlerts(ctx, tx, usageSample{
+	recorded := recordedSample{
 		deviceID: target.DeviceID, name: name, updatedAt: target.UpdatedAt, sampleID: sampleID, sampledAt: sampledAt,
 		values: map[string]*float64{alerts.MetricCPU: cpu, alerts.MetricMemory: memoryPercent},
-	})
-	if err != nil {
+	}
+	if err := evaluateUsageAlerts(ctx, tx, recorded); err != nil {
+		return err
+	}
+	if err := evaluateInterfaceAlerts(ctx, tx, recorded, sample.Interfaces); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

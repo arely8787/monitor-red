@@ -11,8 +11,8 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
-// La migración 00018 cambia las severidades sin perder alertas y se puede
-// revertir y volver a aplicar.
+// Las migraciones 00018 (severidades, sin perder alertas) y 00019 (interfaz
+// de la alerta) se pueden revertir y volver a aplicar.
 func TestAlertLevelsMigrationUpDownUp(t *testing.T) {
 	pool := testDatabase(t)
 	ctx := t.Context()
@@ -68,10 +68,15 @@ func TestAlertLevelsMigrationUpDownUp(t *testing.T) {
 	oldLevels := map[int64]string{1: "critica", 2: "advertencia", 3: "info"}
 
 	for round := range 2 {
-		if _, err := provider.UpTo(ctx, 18); err != nil {
+		if _, err := provider.UpTo(ctx, 19); err != nil {
 			t.Fatalf("Up (vuelta %d): %v", round, err)
 		}
 		assertSeverities("Up", newLevels)
+		var hasInterface bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM information_schema.columns
+			WHERE table_name='alerts' AND column_name='interfaz')`).Scan(&hasInterface); err != nil || !hasInterface {
+			t.Fatalf("Up debía agregar alerts.interfaz (00019): %t, %v", hasInterface, err)
+		}
 		if _, err := pool.Exec(ctx, `INSERT INTO alerts(dispositivo,tipo,severidad) VALUES ('R9','x','critica')`); err == nil {
 			t.Fatal("después de Up no se debe aceptar la severidad vieja")
 		}

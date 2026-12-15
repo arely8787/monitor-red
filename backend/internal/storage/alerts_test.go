@@ -12,7 +12,7 @@ func TestScanAlertReadsTicketID(t *testing.T) {
 	}
 	started := time.Date(2026, 11, 27, 17, 20, 0, 0, time.UTC)
 	ticketID := int64(9)
-	row := fakeDeviceRow{values: []any{int64(24), nil, "Router", "caida_disponibilidad", "critico", "abierta", started, nil, nil, &ticketID}}
+	row := fakeDeviceRow{values: []any{int64(24), nil, "Router", "caida_disponibilidad", "critico", "abierta", started, nil, nil, &ticketID, nil}}
 	alert, err := scanAlert(row)
 	if err != nil {
 		t.Fatal(err)
@@ -20,7 +20,7 @@ func TestScanAlertReadsTicketID(t *testing.T) {
 	if alert.ID != 24 || alert.State != "abierta" || alert.TicketID == nil || *alert.TicketID != 9 {
 		t.Fatalf("columnas desalineadas: %#v", alert)
 	}
-	withoutTicket, err := scanAlert(fakeDeviceRow{values: []any{int64(25), nil, "Router", "caida_disponibilidad", "critico", "abierta", started, nil, nil, nil}})
+	withoutTicket, err := scanAlert(fakeDeviceRow{values: []any{int64(25), nil, "Router", "caida_disponibilidad", "critico", "abierta", started, nil, nil, nil, nil}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func TestScanAlertReadsResolution(t *testing.T) {
 	started := time.Date(2026, 11, 27, 17, 20, 0, 0, time.UTC)
 	resolved := started.Add(time.Minute)
 	source := "manual"
-	alert, err := scanAlert(fakeDeviceRow{values: []any{int64(24), nil, "Router", "caida_disponibilidad", "critico", "resuelta", started, &resolved, &source, nil}})
+	alert, err := scanAlert(fakeDeviceRow{values: []any{int64(24), nil, "Router", "caida_disponibilidad", "critico", "resuelta", started, &resolved, &source, nil, nil}})
 	if err != nil {
 		t.Fatal(err)
 	}

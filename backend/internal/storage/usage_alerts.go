@@ -13,8 +13,9 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// usageSample es la muestra recién guardada que dispara la evaluación.
-type usageSample struct {
+// recordedSample es la muestra recién guardada que dispara la evaluación de
+// las alertas de uso y de interfaces.
+type recordedSample struct {
 	deviceID  int64
 	name      string
 	updatedAt time.Time // configuración vigente del equipo
@@ -27,7 +28,7 @@ type usageSample struct {
 // la transacción de la muestra con la fila del equipo bloqueada, así dos
 // réplicas no pueden abrir la misma alerta. Los umbrales se leen de
 // PostgreSQL en cada muestra: app1 y app2 usan siempre el mismo valor.
-func evaluateUsageAlerts(ctx context.Context, tx pgx.Tx, sample usageSample) error {
+func evaluateUsageAlerts(ctx context.Context, tx pgx.Tx, sample recordedSample) error {
 	if sample.values[alerts.MetricCPU] == nil && sample.values[alerts.MetricMemory] == nil {
 		return nil // una muestra sin mediciones no abre ni resuelve
 	}
@@ -92,7 +93,7 @@ WHERE device_id=$1 AND tipo=ANY($2) AND estado='abierta' RETURNING id`,
 // recentUsage devuelve las últimas mediciones de la métrica, de la más
 // reciente a la más vieja, saltando las muestras sin medición. Solo cuentan
 // las muestras de la configuración vigente del equipo.
-func recentUsage(ctx context.Context, tx pgx.Tx, sample usageSample, metric string, limit int) ([]float64, error) {
+func recentUsage(ctx context.Context, tx pgx.Tx, sample recordedSample, metric string, limit int) ([]float64, error) {
 	column := map[string]string{alerts.MetricCPU: "cpu_percent", alerts.MetricMemory: "memory_percent"}[metric]
 	rows, err := tx.Query(ctx, `SELECT `+column+` FROM metric_samples
 WHERE device_id=$1 AND `+column+` IS NOT NULL AND sampled_at >= $2 AND (sampled_at,id) <= ($3,$4)
@@ -118,7 +119,7 @@ var levelTitles = map[string]string{
 
 // openUsageAlert crea la alerta, su ticket si el nivel lo pide (prioridad
 // Media) y el aviso a cada usuario activo.
-func openUsageAlert(ctx context.Context, tx pgx.Tx, sample usageSample, rule alerts.UsageRule, current float64, samples int) error {
+func openUsageAlert(ctx context.Context, tx pgx.Tx, sample recordedSample, rule alerts.UsageRule, current float64, samples int) error {
 	metric := map[string]string{alerts.MetricCPU: "La CPU", alerts.MetricMemory: "La memoria"}[rule.Metric]
 	message := fmt.Sprintf("%s está al %d %% (umbral %d %%, %s).", metric, int(math.Round(current)), rule.Threshold, samplesText(samples))
 	_, err := tx.Exec(ctx, `

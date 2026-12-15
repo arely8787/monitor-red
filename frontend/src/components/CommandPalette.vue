@@ -56,7 +56,7 @@
 <script lang="ts" setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { tipoAlerta } from '@/api/alertas'
+import { describirAlerta } from '@/api/alertas'
 import { useResumenRed } from '@/composables/useResumenRed'
 import { useSesion } from '@/composables/useSesion'
 import { navPara } from '@/data/nav'
@@ -96,9 +96,9 @@ const groups = computed(() => {
     .map(d => ({ key: `d${d.id}`, label: d.nombre, to: `/dispositivos/${d.id}`, dot: estadoDot[d.estado], meta: d.ip }))
 
   const alertas: Item[] = resumen.alertasActivas.value
-    .filter(a => match(a.dispositivo, tipoAlerta(a.tipo), `#${a.id}`))
+    .filter(a => match(a.dispositivo, describirAlerta(a), `#${a.id}`))
     .slice(0, 5)
-    .map(a => ({ key: `a${a.id}`, label: `${a.dispositivo} · ${tipoAlerta(a.tipo)}`, to: `/alertas?alerta=${a.id}`, dot: 'crit', meta: `#${a.id}` }))
+    .map(a => ({ key: `a${a.id}`, label: `${a.dispositivo} · ${describirAlerta(a)}`, to: `/alertas?alerta=${a.id}`, dot: 'crit', meta: `#${a.id}` }))
 
   // "#12" o "12": salto directo a ese ticket o alerta (la pantalla confirma si existe).
   const numero = /^#?(\d{1,9})$/.exec(crudo)?.[1]

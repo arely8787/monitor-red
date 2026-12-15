@@ -18,6 +18,8 @@ export interface Alerta {
   resolucion: 'automatica' | 'manual' | null
   /** Ticket vinculado (uno por alerta) o null. */
   ticketId: number | null
+  /** Interfaz de una alerta interfaz_caida; null en los demás tipos. */
+  interfaz: string | null
 }
 
 /** "sola" / "a mano" para mostrar junto a una alerta resuelta. */
@@ -58,10 +60,14 @@ const tipos: Record<string, { nombre: string, ayuda: string }> = {
   cpu_muy_alta: { nombre: 'CPU muy alta', ayuda: 'La CPU estuvo en el umbral muy alto o más varias muestras seguidas.' },
   memoria_alta: { nombre: 'Memoria alta', ayuda: 'La memoria estuvo en el umbral alto o más varias muestras seguidas.' },
   memoria_muy_alta: { nombre: 'Memoria muy alta', ayuda: 'La memoria estuvo en el umbral muy alto o más varias muestras seguidas.' },
+  interfaz_caida: { nombre: 'Interfaz caída', ayuda: 'Una interfaz Ethernet que estaba arriba se cayó sin que nadie la apagara.' },
 }
 
 /** Tipos conocidos en palabras; los demás se muestran tal cual. */
 export const tipoAlerta = (t: string) => tipos[t]?.nombre ?? t
+
+/** Tipo en palabras y, si la alerta es de una interfaz, su nombre: «Interfaz caída · Gi2». */
+export const describirAlerta = (a: Pick<Alerta, 'tipo' | 'interfaz'>) => (a.interfaz ? `${tipoAlerta(a.tipo)} · ${a.interfaz}` : tipoAlerta(a.tipo))
 
 /** Explicación corta del tipo, o '' si no se conoce. */
 export const ayudaTipoAlerta = (t: string) => tipos[t]?.ayuda ?? ''

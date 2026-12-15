@@ -40,6 +40,8 @@ type Alert struct {
 	ResolvedAt *time.Time `json:"resolvedAt"`
 	TicketID   *int64     `json:"ticketId"`
 	Resolution *string    `json:"resolucion"`
+	// Interface es la interfaz de una alerta interfaz_caida; null en las demás.
+	Interface *string `json:"interfaz"`
 }
 
 type Query struct {

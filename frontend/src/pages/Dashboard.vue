@@ -269,7 +269,7 @@
                 <span class="pill pill--plain" :class="`pill--${severidadInfo[a.severidad].tono}`">{{ severidadInfo[a.severidad].label }}</span>
               </div>
 
-              <div class="row__desc">{{ tipoAlerta(a.tipo) }}</div>
+              <div class="row__desc">{{ describirAlerta(a) }}</div>
             </div>
 
             <div class="row__time font-mono">{{ hace(a.inicio, ahora) }}</div>
@@ -334,7 +334,7 @@
 <script lang="ts" setup>
   import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
   import { useRoute } from 'vue-router'
-  import { severidadInfo, tipoAlerta } from '@/api/alertas'
+  import { describirAlerta, severidadInfo } from '@/api/alertas'
   import { ApiError, mensajePorTipo } from '@/api/client'
   import { dashboardApi, type PeriodoDashboard, type ResumenDashboard } from '@/api/dashboard'
   import { type Enlace, topologiaApi } from '@/api/topologia'

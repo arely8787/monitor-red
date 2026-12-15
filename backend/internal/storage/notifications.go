@@ -83,6 +83,7 @@ INSERT INTO notifications(user_id,tipo,titulo,mensaje,alert_id,ticket_id)
 SELECT u.id,$2,'Alerta resuelta: ' || a.dispositivo,
   CASE WHEN a.resolution_source=$4
     THEN 'La resolvió ' || COALESCE((SELECT nombre FROM users WHERE id=$3), 'un administrador') || '.'
+    WHEN a.tipo=$7 THEN 'La interfaz ' || a.interfaz || ' volvió a funcionar.'
     WHEN a.tipo=ANY($5) THEN 'El uso de CPU volvió a la normalidad.'
     WHEN a.tipo=ANY($6) THEN 'El uso de memoria volvió a la normalidad.'
     ELSE 'El monitoreo volvió a ver el equipo disponible.' END,
@@ -90,7 +91,7 @@ SELECT u.id,$2,'Alerta resuelta: ' || a.dispositivo,
 FROM alerts a CROSS JOIN users u
 WHERE a.id=ANY($1) AND u.active
 ORDER BY a.id,u.id`, alertIDs, notifications.AlertResolved, actorID, alerts.ResolvedManually,
-		[]string{alerts.CPUHigh, alerts.CPUVeryHigh}, []string{alerts.MemoryHigh, alerts.MemoryVeryHigh})
+		[]string{alerts.CPUHigh, alerts.CPUVeryHigh}, []string{alerts.MemoryHigh, alerts.MemoryVeryHigh}, alerts.InterfaceDown)
 	return err
 }
 

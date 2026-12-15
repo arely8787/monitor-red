@@ -146,7 +146,7 @@
             <span v-else class="who__name">{{ item.dispositivo }}</span>
 
             <span class="who__sub">
-              {{ tipoAlerta(item.tipo) }}<template v-if="item.deviceId === null"> · equipo eliminado</template>
+              {{ describirAlerta(item) }}<template v-if="item.deviceId === null"> · equipo eliminado</template>
             </span>
           </div>
         </template>
@@ -275,7 +275,7 @@
                 <dt class="eyebrow">Tipo</dt>
 
                 <dd>
-                  {{ tipoAlerta(detalle.alerta.tipo) }}
+                  {{ describirAlerta(detalle.alerta) }}
                   <span v-if="ayudaTipoAlerta(detalle.alerta.tipo)" class="facts__hint">{{ ayudaTipoAlerta(detalle.alerta.tipo) }}</span>
                 </dd>
               </div>
@@ -353,7 +353,7 @@
   import type { Dispositivo } from '@/api/dispositivos'
   import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
   import { useRoute, useRouter } from 'vue-router'
-  import { type Alerta, alertasApi, ayudaTipoAlerta, esSeveridad, type EstadoAlerta, type FiltrosAlertas, resolucionTexto, type Severidad, severidadInfo, tipoAlerta } from '@/api/alertas'
+  import { type Alerta, alertasApi, ayudaTipoAlerta, describirAlerta, esSeveridad, type EstadoAlerta, type FiltrosAlertas, resolucionTexto, type Severidad, severidadInfo } from '@/api/alertas'
   import { ApiError, mensajePorTipo } from '@/api/client'
   import { dispositivosApi } from '@/api/dispositivos'
   import { type Ticket, ticketsApi } from '@/api/tickets'

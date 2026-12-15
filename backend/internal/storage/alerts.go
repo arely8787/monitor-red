@@ -19,11 +19,11 @@ func NewAlertStore(pool *pgxpool.Pool) *AlertStore { return &AlertStore{pool: po
 // tickets.alert_id es único: la subconsulta devuelve como máximo un ticket.
 // Se usa una subconsulta y no un JOIN para poder reutilizarla en UPDATE ... RETURNING.
 const alertColumns = `id, device_id, dispositivo, tipo, severidad, estado, inicio, resolved_at, resolution_source,
-  (SELECT t.id FROM tickets t WHERE t.alert_id = alerts.id) AS ticket_id`
+  (SELECT t.id FROM tickets t WHERE t.alert_id = alerts.id) AS ticket_id, interfaz`
 
 func scanAlert(row rowScanner) (alerts.Alert, error) {
 	var alert alerts.Alert
-	err := row.Scan(&alert.ID, &alert.DeviceID, &alert.Device, &alert.Type, &alert.Severity, &alert.State, &alert.StartedAt, &alert.ResolvedAt, &alert.Resolution, &alert.TicketID)
+	err := row.Scan(&alert.ID, &alert.DeviceID, &alert.Device, &alert.Type, &alert.Severity, &alert.State, &alert.StartedAt, &alert.ResolvedAt, &alert.Resolution, &alert.TicketID, &alert.Interface)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return alert, alerts.ErrNotFound
 	}

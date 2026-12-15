@@ -324,6 +324,15 @@ equipo. Se evalúan en la transacción que guarda la muestra, con el equipo
 bloqueado, así no se abren alertas duplicadas. Cada apertura y resolución
 avisa a los usuarios activos (`alerta_abierta` y `alerta_resuelta`).
 
+Alerta de interfaz: `tipo=interfaz_caida`, `severidad=medio`, con ticket de
+prioridad `Media` y el campo `interfaz` con el nombre (por ejemplo `"Gi2"`;
+`null` en los demás tipos). Se abre cuando una interfaz física Ethernet que
+estaba `up` en la muestra anterior con interfaces pasa a `down` o
+`lowerLayerDown` y su estado administrativo sigue en `up`. Un `shutdown`, un
+puerto que nunca estuvo arriba y las interfaces lógicas (loopback, VLAN,
+túneles) no alertan. Se resuelve con la primera muestra en que la interfaz
+vuelve a `up`. Hay como máximo una alerta abierta por equipo e interfaz.
+
 ## Tickets y comentarios implementados
 
 | Método y ruta | Acceso | Entrada y resultado |

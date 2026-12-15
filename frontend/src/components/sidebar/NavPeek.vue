@@ -66,7 +66,7 @@
                 <span class="peek__sev" :class="`is-${a.severidad}`" />
                 <div>
                   <div class="peek__alert-name">{{ a.dispositivo }}</div>
-                  <div class="peek__alert-desc">{{ tipoAlerta(a.tipo) }} · {{ hace(a.inicio) }}</div>
+                  <div class="peek__alert-desc">{{ describirAlerta(a) }} · {{ hace(a.inicio) }}</div>
                 </div>
               </div>
               <div v-if="!abiertas.length" class="peek__empty font-serif">Nada abierto.</div>
@@ -91,7 +91,7 @@
 
 <script lang="ts" setup>
 import { computed } from 'vue'
-import { tipoAlerta } from '@/api/alertas'
+import { describirAlerta } from '@/api/alertas'
 import { useResumenRed } from '@/composables/useResumenRed'
 import { letraDe } from '@/composables/useShortcuts'
 import { type NavItem, navItems } from '@/data/nav'
