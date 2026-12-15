@@ -1,7 +1,8 @@
-import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { type Router } from 'vue-router'
-import { navItems } from '@/data/nav'
+import type { Router } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useSesion } from '@/composables/useSesion'
 import { useSidebar } from '@/composables/useSidebar'
+import { navPara } from '@/data/nav'
 
 /**
  * Atajos de teclado al estilo "ir a": se presiona G y luego la letra de la
@@ -31,20 +32,24 @@ export interface Atajo {
   grupo: 'Navegación' | 'Interfaz'
 }
 
-export const atajos: Atajo[] = [
-  ...navItems.map(n => ({ teclas: ['G', letraDe[n.to]!], accion: `Ir a ${n.titulo}`, grupo: 'Navegación' as const })),
+const pantallas = computed(() => navPara(useSesion().esAdmin.value))
+
+export const atajos = computed<Atajo[]>(() => [
+  ...pantallas.value.map(n => ({ teclas: ['G', letraDe[n.to]!], accion: `Ir a ${n.titulo}`, grupo: 'Navegación' as const })),
   { teclas: ['Ctrl', 'K'], accion: 'Buscar equipos y pantallas', grupo: 'Interfaz' },
   { teclas: ['['], accion: 'Colapsar o expandir la barra lateral', grupo: 'Interfaz' },
   { teclas: ['?'], accion: 'Mostrar esta lista', grupo: 'Interfaz' },
   { teclas: ['Esc'], accion: 'Cerrar lo que esté abierto', grupo: 'Interfaz' },
-]
+])
 
 /** G armada: se comparte para que la barra lateral muestre las letras. */
 const armed = ref(false)
 
-const escribiendo = (el: EventTarget | null) => {
+function escribiendo (el: EventTarget | null) {
   const t = el as HTMLElement | null
-  if (!t) return false
+  if (!t) {
+    return false
+  }
   return t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)
 }
 
@@ -58,8 +63,12 @@ export function useShortcuts (router?: Router) {
   }
 
   function onKey (e: KeyboardEvent) {
-    if (!router) return
-    if (escribiendo(e.target)) return
+    if (!router) {
+      return
+    }
+    if (escribiendo(e.target)) {
+      return
+    }
 
     // "[" y "?" se aceptan con modificadores: en teclados en español salen
     // con AltGr o Shift, y AltGr llega como Ctrl + Alt.
@@ -74,14 +83,18 @@ export function useShortcuts (router?: Router) {
       return
     }
 
-    if (e.metaKey || e.ctrlKey || e.altKey) return
+    if (e.metaKey || e.ctrlKey || e.altKey) {
+      return
+    }
     // Con un diálogo abierto, el teclado es del diálogo.
-    if (document.documentElement.classList.contains('v-overlay-scroll-blocked')) return
+    if (document.documentElement.classList.contains('v-overlay-scroll-blocked')) {
+      return
+    }
 
     const k = e.key.toUpperCase()
 
     if (armed.value) {
-      const destino = Object.entries(letraDe).find(([, l]) => l === k)?.[0]
+      const destino = pantallas.value.find(n => letraDe[n.to] === k)?.to
       desarmar()
       if (destino) {
         e.preventDefault()
@@ -96,7 +109,6 @@ export function useShortcuts (router?: Router) {
       timer = window.setTimeout(desarmar, 1400)
       return
     }
-
   }
 
   onMounted(() => router && window.addEventListener('keydown', onKey))

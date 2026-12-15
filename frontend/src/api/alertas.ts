@@ -14,7 +14,7 @@ export interface Alerta {
   estado: EstadoAlerta
   inicio: string
   resolvedAt: string | null
-  /** Cómo se resolvió: sola (monitoreo), a mano (admin) o null si sigue abierta o es anterior al registro. */
+  /** Cómo se resolvió: sola (monitoreo), a mano (administrador u operador) o null si sigue abierta o es anterior al registro. */
   resolucion: 'automatica' | 'manual' | null
   /** Ticket vinculado (uno por alerta) o null. */
   ticketId: number | null

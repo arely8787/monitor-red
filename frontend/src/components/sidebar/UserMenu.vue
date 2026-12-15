@@ -17,10 +17,12 @@
           {{ sesion.iniciales.value }}
           <i class="me__presence" />
         </span>
+
         <span class="me__text fade">
           <span class="me__name">{{ sesion.usuario.value?.nombre }}</span>
           <span class="me__role">{{ sesion.rolLabel.value }}</span>
         </span>
+
         <v-icon class="me__chev fade" icon="mdi-unfold-more-horizontal" size="16" />
       </button>
     </template>
@@ -28,6 +30,7 @@
     <div class="me-menu">
       <header class="me-menu__head">
         <span class="me__avatar me__avatar--lg">{{ sesion.iniciales.value }}</span>
+
         <div>
           <div class="me-menu__name">{{ sesion.usuario.value?.nombre }}</div>
           <div class="me-menu__mail font-mono">{{ sesion.usuario.value?.email }}</div>
@@ -38,6 +41,8 @@
         <span class="eyebrow">{{ sesion.rolLabel.value }} · en esta sesión</span>
         <span class="me-menu__shift-val font-mono tabular">{{ turno }}</span>
       </div>
+
+      <p v-if="sesion.avisoRoles.value" class="me-menu__roles">{{ sesion.avisoRoles.value }}</p>
 
       <nav class="me-menu__list">
         <router-link class="me-menu__item" to="/perfil" @click="open = false">
@@ -60,8 +65,9 @@
         <label class="me-menu__item me-menu__item--switch">
           <v-icon icon="mdi-white-balance-sunny" size="17" />
           <span>Tema claro</span>
+
           <span class="toggle" :class="{ 'is-on': esClaro }">
-            <input class="sr-only" :checked="esClaro" type="checkbox" @change="alternarTema">
+            <input :checked="esClaro" class="sr-only" type="checkbox" @change="alternarTema">
             <i />
           </span>
         </label>
@@ -69,6 +75,7 @@
         <label class="me-menu__item me-menu__item--switch">
           <v-icon icon="mdi-motion-outline" size="17" />
           <span>Reducir movimiento</span>
+
           <span class="toggle" :class="{ 'is-on': reduceMotion }">
             <input v-model="reduceMotion" class="sr-only" type="checkbox">
             <i />
@@ -85,55 +92,55 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { useSesion } from '@/composables/useSesion'
-import { useSidebar } from '@/composables/useSidebar'
-import { useTema } from '@/composables/useTema'
-import Swal from '@/lib/swal'
+  import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+  import { useRouter } from 'vue-router'
+  import { useSesion } from '@/composables/useSesion'
+  import { useSidebar } from '@/composables/useSidebar'
+  import { useTema } from '@/composables/useTema'
+  import Swal from '@/lib/swal'
 
-defineProps<{ rail: boolean }>()
+  defineProps<{ rail: boolean }>()
 
-const { collapsed, reduceMotion, shortcutsOpen, toggle } = useSidebar()
-const { esClaro, alternar: alternarTema } = useTema()
-const open = ref(false)
+  const { collapsed, reduceMotion, shortcutsOpen, toggle } = useSidebar()
+  const { esClaro, alternar: alternarTema } = useTema()
+  const open = ref(false)
 
-const sesion = useSesion()
-const router = useRouter()
-const saliendo = ref(false)
+  const sesion = useSesion()
+  const router = useRouter()
+  const saliendo = ref(false)
 
-/* Tiempo desde que se abrió la app en esta pestaña. */
-const inicio = Date.now()
-const ahora = ref(Date.now())
-let timer: number | undefined
-onMounted(() => (timer = window.setInterval(() => (ahora.value = Date.now()), 1000)))
-onBeforeUnmount(() => clearInterval(timer))
+  /* Tiempo desde que se abrió la app en esta pestaña. */
+  const inicio = Date.now()
+  const ahora = ref(Date.now())
+  let timer: number | undefined
+  onMounted(() => (timer = window.setInterval(() => (ahora.value = Date.now()), 1000)))
+  onBeforeUnmount(() => clearInterval(timer))
 
-const turno = computed(() => {
-  const s = Math.floor((ahora.value - inicio) / 1000)
-  const h = Math.floor(s / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
-})
+  const turno = computed(() => {
+    const s = Math.floor((ahora.value - inicio) / 1000)
+    const h = Math.floor(s / 3600)
+    const m = Math.floor((s % 3600) / 60)
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
+  })
 
-function atajos () {
-  open.value = false
-  shortcutsOpen.value = true
-}
-
-async function salir () {
-  saliendo.value = true
-  try {
-    await sesion.salir()
-  } catch {
-    // Si el servidor no contestó, la sesión local ya se descartó; se avisa.
-    Swal.fire({ toast: true, icon: 'warning', title: 'Saliste en este navegador, pero el servidor no confirmó el cierre.' })
-  } finally {
-    saliendo.value = false
+  function atajos () {
     open.value = false
-    router.replace('/login')
+    shortcutsOpen.value = true
   }
-}
+
+  async function salir () {
+    saliendo.value = true
+    try {
+      await sesion.salir()
+    } catch {
+      // Si el servidor no contestó, la sesión local ya se descartó; se avisa.
+      Swal.fire({ toast: true, icon: 'warning', title: 'Saliste en este navegador, pero el servidor no confirmó el cierre.' })
+    } finally {
+      saliendo.value = false
+      open.value = false
+      router.replace('/login')
+    }
+  }
 </script>
 
 <style>
@@ -294,6 +301,13 @@ async function salir () {
 .me-menu__mail {
   font-size: 11px;
   color: var(--fg-3);
+}
+
+.me-menu__roles {
+  margin: 8px 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--fg-2);
 }
 
 .me-menu__shift {

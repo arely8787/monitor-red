@@ -10,6 +10,7 @@
 
       <section v-for="g in grupos" :key="g.nombre" class="keys__group">
         <div class="eyebrow keys__label">{{ g.nombre }}</div>
+
         <div
           v-for="(a, i) in g.items"
           :key="a.accion"
@@ -17,6 +18,7 @@
           :style="{ '--i': i }"
         >
           <span>{{ a.accion }}</span>
+
           <span class="keys__combo">
             <template v-for="(t, j) in a.teclas" :key="t">
               <kbd>{{ t === 'Ctrl' ? modKey : t }}</kbd>
@@ -34,16 +36,17 @@
 </template>
 
 <script lang="ts" setup>
-import { atajos } from '@/composables/useShortcuts'
-import { useSidebar } from '@/composables/useSidebar'
+  import { computed } from 'vue'
+  import { atajos } from '@/composables/useShortcuts'
+  import { useSidebar } from '@/composables/useSidebar'
 
-const { shortcutsOpen } = useSidebar()
-const modKey = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform) ? '⌘' : 'Ctrl'
+  const { shortcutsOpen } = useSidebar()
+  const modKey = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform) ? '⌘' : 'Ctrl'
 
-const grupos = [
-  { nombre: 'Ir a', items: atajos.filter(a => a.grupo === 'Navegación') },
-  { nombre: 'Interfaz', items: atajos.filter(a => a.grupo === 'Interfaz') },
-]
+  const grupos = computed(() => [
+    { nombre: 'Ir a', items: atajos.value.filter(a => a.grupo === 'Navegación') },
+    { nombre: 'Interfaz', items: atajos.value.filter(a => a.grupo === 'Interfaz') },
+  ])
 </script>
 
 <style scoped>

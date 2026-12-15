@@ -205,7 +205,7 @@
             />
 
             <v-btn
-              v-if="esAdmin && item.estado === 'abierta'"
+              v-if="puedeOperar && item.estado === 'abierta'"
               aria-label="Resolver alerta"
               icon="mdi-check-circle-outline"
               :loading="resolviendo === item.id"
@@ -335,7 +335,7 @@
             <v-spacer />
 
             <v-btn
-              v-if="esAdmin && detalle.alerta.estado === 'abierta'"
+              v-if="puedeOperar && detalle.alerta.estado === 'abierta'"
               color="primary"
               :loading="resolviendo === detalle.alerta.id"
               @click="resolver(detalle.alerta)"
@@ -380,7 +380,7 @@
   const PAGINAS_MAX = 20
 
   const sesion = useSesion()
-  const { esAdmin } = sesion
+  const { puedeOperar } = sesion
   const route = useRoute()
   const router = useRouter()
 
@@ -764,7 +764,7 @@
     }
   }, { immediate: true })
 
-  /* ───── Resolver (solo admin; el backend también lo exige) ───── */
+  /* ───── Resolver (administradores y operadores) ───── */
   const resolviendo = ref<number | null>(null)
 
   function reemplazar (a: Alerta) {
@@ -801,7 +801,7 @@
       if (error_ instanceof ApiError && error_.tipo === 'prohibido') {
         Swal.fire({
           title: 'No puedes resolver alertas',
-          text: 'Solo un administrador puede resolverlas. Si tu rol cambió hace poco, vuelve a entrar para ver tus permisos actuales.',
+          text: 'Tu rol activo no permite resolverlas. Si tu rol cambió hace poco, vuelve a entrar para ver tus permisos actuales.',
           icon: 'error',
           confirmButtonText: 'Entendido',
         })

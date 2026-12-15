@@ -1,7 +1,7 @@
 import { type Severidad, severidadInfo } from '@/api/alertas'
 import { api, type Pagina } from '@/api/client'
 
-/* Historial de WhatsApp (docs/API_CONTRACT.md). El admin ve todo; el lector, solo lo suyo. */
+/* Historial de WhatsApp (docs/API_CONTRACT.md). Administradores y operadores ven todo. El lector solo ve sus avisos. */
 
 export type NivelAviso = Severidad | 'estable'
 export type EstadoEnvio = 'pendiente' | 'enviado' | 'fallido'

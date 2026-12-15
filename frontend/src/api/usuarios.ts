@@ -29,7 +29,11 @@ export function validarPassword (p: string): string | null {
   return null
 }
 
+export type UsuarioAsignable = Pick<Perfil, 'id' | 'nombre'>
+
 export const usuariosApi = {
+  asignables: () => api<{ items: UsuarioAsignable[] }>('/api/usuarios/asignables'),
+
   /** Solo admin. `limit` 1–100; `nextCursor` es un ID o null. */
   listar: (cursor: number | null, signal?: AbortSignal) =>
     api<Pagina<Perfil>>('/api/usuarios', { query: { cursor: cursor ?? 0, limit: 50 }, signal }),

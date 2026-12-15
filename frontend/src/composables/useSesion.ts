@@ -125,7 +125,17 @@ if (typeof document !== 'undefined') {
 }
 
 const esAdmin = computed(() => usuario.value?.rol === 'admin')
-const rolLabel = computed(() => (usuario.value?.rol === 'admin' ? 'Administrador' : (usuario.value?.rol === 'lector' ? 'Lector' : '')))
+const puedeOperar = computed(() => esAdmin.value || usuario.value?.rol === 'operador')
+const nombres: Record<Rol, string> = { admin: 'Administrador', operador: 'Operador', lector: 'Lector' }
+const rolLabel = computed(() => usuario.value ? nombres[usuario.value.rol] : '')
+const avisoRoles = computed(() => {
+  const perfil = usuario.value
+  if (!perfil) {
+    return ''
+  }
+  const otros = perfil.roles.filter(rol => rol !== perfil.rol).map(rol => nombres[rol])
+  return otros.length > 0 ? `También puedes entrar como: ${otros.join(', ')}. Cierra sesión para cambiar.` : ''
+})
 
 export function useSesion () {
   return {
@@ -134,7 +144,9 @@ export function useSesion () {
     motivoSalida,
     iniciales,
     esAdmin,
+    puedeOperar,
     rolLabel,
+    avisoRoles,
     cargar,
     entrar,
     elegirRol,

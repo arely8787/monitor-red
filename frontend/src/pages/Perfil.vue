@@ -20,10 +20,10 @@
 
       <dl class="facts">
         <div>
-          <dt class="eyebrow">Rol</dt>
+          <dt class="eyebrow">Rol activo</dt>
 
           <dd>
-            <span class="pill pill--plain" :class="yo.rol === 'admin' ? 'pill--info' : 'pill--mute'">{{ yo.rol === 'admin' ? 'Administrador' : 'Lector' }}</span>
+            <span class="pill pill--plain" :class="yo.rol === 'admin' ? 'pill--info' : 'pill--mute'">{{ sesion.rolLabel.value }}</span>
           </dd>
         </div>
 
@@ -40,11 +40,8 @@
         <div class="facts__full">
           <dt class="eyebrow">Qué puedes hacer</dt>
 
-          <dd>
-            {{ yo.rol === 'admin'
-              ? 'Ver todo y hacer cambios: equipos, alertas, tickets y usuarios.'
-              : 'Ver equipos, alertas, tickets y reportes. Los cambios los hace un administrador.' }}
-          </dd>
+          <dd>{{ permisos[yo.rol] }}</dd>
+          <dd v-if="sesion.avisoRoles.value" class="mt-2">{{ sesion.avisoRoles.value }}</dd>
         </div>
       </dl>
 
@@ -153,6 +150,11 @@
   import { AYUDA_TELEFONO, normalizarTelefono, reglaTelefono, telefonoLegible } from '@/lib/telefono'
 
   /* Datos reales de /api/auth/me (los guarda useSesion). */
+  const permisos = {
+    admin: 'Administrar equipos, usuarios y configuración, resolver alertas y gestionar tickets.',
+    operador: 'Probar la conectividad de equipos, resolver alertas, gestionar tickets y atender todos los avisos.',
+    lector: 'Consultar equipos, alertas, tickets y reportes y gestionar tus propios avisos.',
+  }
   const sesion = useSesion()
   const router = useRouter()
   const yo = computed(() => sesion.usuario.value)

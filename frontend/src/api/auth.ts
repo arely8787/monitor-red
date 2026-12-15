@@ -13,6 +13,7 @@ export interface Perfil {
   email: string
   nombre: string
   rol: Rol
+  roles: Rol[]
   activo: boolean
   /** Fecha de alta de la cuenta (ISO 8601 UTC). */
   createdAt: string

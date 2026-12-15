@@ -97,7 +97,7 @@
             </div>
 
             <v-btn
-              v-if="esAdmin"
+              v-if="puedeOperar"
               color="primary"
               :disabled="probando"
               :loading="probando"
@@ -122,8 +122,8 @@
               <v-icon icon="mdi-alert-circle-outline" size="15" />{{ errorPrueba }}
             </p>
 
-            <p v-else-if="!esAdmin" key="lector" class="note">
-              <v-icon icon="mdi-lock-outline" size="15" />Solo un administrador puede ejecutar la prueba.
+            <p v-else-if="!puedeOperar" key="lector" class="note">
+              <v-icon icon="mdi-lock-outline" size="15" />La prueba está disponible para administradores y operadores.
             </p>
           </Transition>
         </v-card>
@@ -193,7 +193,7 @@
 
           <p class="note">
             <v-icon icon="mdi-information-outline" size="15" />
-            «Guardadas» solo indica que hay credenciales para este destino; no garantiza que el equipo las acepte. Usa la prueba para comprobarlo.
+            «Guardadas» solo indica que hay credenciales para este destino; no garantiza que el equipo las acepte.
           </p>
         </v-card>
 
@@ -230,7 +230,7 @@
 
   const route = useRoute()
   const router = useRouter()
-  const { esAdmin } = useSesion()
+  const { esAdmin, puedeOperar } = useSesion()
 
   const d = ref<Dispositivo | null>(null)
   const historial = ref<Muestra[]>([])

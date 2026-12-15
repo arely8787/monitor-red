@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <div class="page-eyebrow eyebrow">
-          07 · Sistema · {{ esAdmin ? 'todos los destinatarios' : 'tus mensajes' }}
+          07 · Sistema · {{ puedeOperar ? 'todos los destinatarios' : 'tus mensajes' }}
           <template v-if="actualizado"> · actualizado {{ hace(new Date(actualizado).toISOString(), ahora) }}</template>
         </div>
 
@@ -105,10 +105,10 @@
         <div class="state__title">Todavía no hay notificaciones.</div>
 
         <p class="state__text">
-          Cuando una alerta se abra o se resuelva, aquí quedará el mensaje de WhatsApp que se envió{{ esAdmin ? '' : ' a tu número' }}.
+          Cuando una alerta se abra o se resuelva, aquí quedará el mensaje de WhatsApp que se envió{{ puedeOperar ? '' : ' a tu número' }}.
         </p>
 
-        <v-btn v-if="!esAdmin" class="btn-ghost" to="/perfil">Revisar mi número</v-btn>
+        <v-btn v-if="!puedeOperar" class="btn-ghost" to="/perfil">Revisar mi número</v-btn>
       </template>
     </v-card>
 
@@ -397,7 +397,7 @@
   const PAGINAS_MAX = 20
 
   const sesion = useSesion()
-  const { esAdmin } = sesion
+  const { esAdmin, puedeOperar } = sesion
   const route = useRoute()
   const router = useRouter()
 

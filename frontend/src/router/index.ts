@@ -68,7 +68,7 @@ router.beforeEach(async (to, from) => {
     if (to.meta.soloAdmin && !sesion.esAdmin.value) {
       Swal.fire({ toast: true, icon: 'info', title: 'Esa sección es solo para administradores.' })
       // Si venía de otra pantalla se queda ahí; en carga directa, al Dashboard.
-      return from.matched.length > 0 ? false : '/dashboard'
+      return from.matched.length > 0 && !from.meta.publica ? false : '/dashboard'
     }
     return true
   }
