@@ -16,11 +16,19 @@ type UserStore struct{ pool *pgxpool.Pool }
 
 func NewUserStore(pool *pgxpool.Pool) *UserStore { return &UserStore{pool: pool} }
 
-const userColumns = "id, email, nombre, rol, active, created_at, session_version, telefono_whatsapp, whatsapp_activo"
+// Mientras el login no tenga selector, el primer rol es el de mayor nivel.
+const userColumns = `id, email, nombre,
+ ARRAY(SELECT rol FROM user_roles WHERE user_id=users.id
+       ORDER BY CASE rol WHEN 'admin' THEN 1 WHEN 'operador' THEN 2 ELSE 3 END),
+ active, created_at, session_version, telefono_whatsapp, whatsapp_activo`
 
-func scanUser(row rowScanner) (auth.User, error) {
+func scanUser(row rowScanner, extra ...any) (auth.User, error) {
 	var user auth.User
-	err := row.Scan(&user.ID, &user.Email, &user.Name, &user.Role, &user.Active, &user.CreatedAt, &user.Version, &user.Phone, &user.WhatsApp)
+	fields := []any{&user.ID, &user.Email, &user.Name, &user.Roles, &user.Active, &user.CreatedAt, &user.Version, &user.Phone, &user.WhatsApp}
+	err := row.Scan(append(fields, extra...)...)
+	if len(user.Roles) > 0 {
+		user.Role = user.Roles[0]
+	}
 	user.CreatedAt = user.CreatedAt.UTC()
 	return user, userError(err)
 }
@@ -40,12 +48,9 @@ func userError(err error) error {
 }
 
 func (s *UserStore) FindLogin(ctx context.Context, email string) (auth.User, string, error) {
-	var user auth.User
 	var hash string
-	err := s.pool.QueryRow(ctx, "SELECT "+userColumns+", password_hash FROM users WHERE lower(email)=$1 AND (SELECT count(*) FROM users WHERE lower(email)=$1)=1", email).
-		Scan(&user.ID, &user.Email, &user.Name, &user.Role, &user.Active, &user.CreatedAt, &user.Version, &user.Phone, &user.WhatsApp, &hash)
-	user.CreatedAt = user.CreatedAt.UTC()
-	return user, hash, userError(err)
+	user, err := scanUser(s.pool.QueryRow(ctx, "SELECT "+userColumns+", password_hash FROM users WHERE lower(email)=$1 AND (SELECT count(*) FROM users WHERE lower(email)=$1)=1", email), &hash)
+	return user, hash, err
 }
 
 func (s *UserStore) Get(ctx context.Context, id int64) (auth.User, error) {
@@ -100,7 +105,7 @@ func (s *UserStore) Create(ctx context.Context, user auth.User, hash string, boo
 	return s.changeUsers(ctx, func(tx pgx.Tx) (auth.User, error) {
 		if bootstrap {
 			var exists bool
-			if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM users WHERE rol='admin')").Scan(&exists); err != nil {
+			if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM user_roles WHERE rol='admin')").Scan(&exists); err != nil {
 				return auth.User{}, err
 			}
 			if exists {
@@ -110,8 +115,16 @@ func (s *UserStore) Create(ctx context.Context, user auth.User, hash string, boo
 		if err := checkEmail(ctx, tx, user.Email, 0); err != nil {
 			return auth.User{}, err
 		}
-		created, err := scanUser(tx.QueryRow(ctx, "INSERT INTO users(email,nombre,rol,password_hash,telefono_whatsapp,whatsapp_activo) VALUES($1,$2,$3,$4,$5,$6) RETURNING "+userColumns,
-			user.Email, user.Name, user.Role, hash, user.Phone, user.WhatsApp))
+		var id int64
+		err := tx.QueryRow(ctx, `INSERT INTO users(email,nombre,password_hash,telefono_whatsapp,whatsapp_activo)
+ VALUES($1,$2,$3,$4,$5) RETURNING id`, user.Email, user.Name, hash, user.Phone, user.WhatsApp).Scan(&id)
+		if err != nil {
+			return auth.User{}, userError(err)
+		}
+		if _, err := tx.Exec(ctx, "INSERT INTO user_roles(user_id,rol) VALUES($1,$2)", id, user.Role); err != nil {
+			return auth.User{}, err
+		}
+		created, err := scanUser(tx.QueryRow(ctx, "SELECT "+userColumns+" FROM users WHERE id=$1", id))
 		if err != nil || bootstrap {
 			return created, err
 		}
@@ -133,21 +146,30 @@ func (s *UserStore) Update(ctx context.Context, id int64, changes auth.Changes, 
 		if old.Active && old.Role == auth.Admin &&
 			((changes.Role != nil && *changes.Role != auth.Admin) || (changes.Active != nil && !*changes.Active)) {
 			var another bool
-			if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM users WHERE id<>$1 AND rol='admin' AND active)", id).Scan(&another); err != nil {
+			if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM users JOIN user_roles ON user_id=users.id WHERE id<>$1 AND rol='admin' AND active)", id).Scan(&another); err != nil {
 				return auth.User{}, err
 			}
 			if !another {
 				return auth.User{}, auth.ErrLastAdmin
 			}
 		}
+		roleChanged := changes.Role != nil && *changes.Role != old.Role
+		if roleChanged {
+			if _, err := tx.Exec(ctx, "DELETE FROM user_roles WHERE user_id=$1", id); err != nil {
+				return auth.User{}, err
+			}
+			if _, err := tx.Exec(ctx, "INSERT INTO user_roles(user_id,rol) VALUES($1,$2)", id, *changes.Role); err != nil {
+				return auth.User{}, err
+			}
+		}
 		updated, err := scanUser(tx.QueryRow(ctx, `UPDATE users SET
-			email=COALESCE($2,email), nombre=COALESCE($3,nombre), rol=COALESCE($4,rol),
+			email=COALESCE($2,email), nombre=COALESCE($3,nombre),
 			active=COALESCE($5,active), password_hash=COALESCE($6,password_hash),
 			telefono_whatsapp=COALESCE($7,telefono_whatsapp), whatsapp_activo=COALESCE($8,whatsapp_activo),
 			session_version=session_version+CASE WHEN
-				email IS DISTINCT FROM COALESCE($2,email) OR rol IS DISTINCT FROM COALESCE($4,rol)
+				email IS DISTINCT FROM COALESCE($2,email) OR $4::boolean
 				OR active IS DISTINCT FROM COALESCE($5,active) OR $6 IS NOT NULL THEN 1 ELSE 0 END
-			WHERE id=$1 RETURNING `+userColumns, id, changes.Email, changes.Name, changes.Role, changes.Active, hash,
+			WHERE id=$1 RETURNING `+userColumns, id, changes.Email, changes.Name, roleChanged, changes.Active, hash,
 			changes.Phone, changes.WhatsApp))
 		if err != nil {
 			return auth.User{}, err

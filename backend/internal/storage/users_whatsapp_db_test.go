@@ -47,7 +47,7 @@ func TestUserWhatsAppMigrationUpDownUp(t *testing.T) {
 	if hasColumns() {
 		t.Fatal("Down no quitó las columnas")
 	}
-	seedUsers(t, pool)
+	seedLegacyUsers(t, pool)
 	if _, err := provider.UpTo(ctx, 17); err != nil {
 		t.Fatalf("Up a 17 con datos: %v", err)
 	}

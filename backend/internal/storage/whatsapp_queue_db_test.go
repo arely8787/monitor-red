@@ -60,8 +60,8 @@ func seedWhatsAppUsers(t *testing.T, pool *pgxpool.Pool) {
 	if _, err := pool.Exec(ctx, `UPDATE users SET telefono_whatsapp='+52771000000'||id, whatsapp_activo=TRUE WHERE id IN (1,2,3)`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO users(id,email,nombre,password_hash,rol,active,telefono_whatsapp)
-VALUES (4,'sinwa@example.test','Sin WhatsApp','x','lector',TRUE,'+527710000004')`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO users(id,email,nombre,password_hash,active,telefono_whatsapp)
+VALUES (4,'sinwa@example.test','Sin WhatsApp','x',TRUE,'+527710000004'); INSERT INTO user_roles(user_id,rol) VALUES (4,'lector')`); err != nil {
 		t.Fatal(err)
 	}
 }

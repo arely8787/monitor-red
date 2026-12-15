@@ -90,6 +90,18 @@ func inboxOf(t *testing.T, pool *pgxpool.Pool) []inboxEntry {
 // Usuarios: 1 admin activo, 2 lector activo, 3 lector inactivo.
 func seedUsers(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
+	_, err := pool.Exec(t.Context(), `INSERT INTO users(id,email,nombre,password_hash,active) VALUES
+ (1,'admin@example.test','Admin de prueba','x',TRUE),
+ (2,'lector@example.test','Lector de prueba','x',TRUE),
+ (3,'inactivo@example.test','Inactivo','x',FALSE);
+ INSERT INTO user_roles(user_id,rol) VALUES (1,'admin'),(2,'lector'),(3,'lector')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func seedLegacyUsers(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
 	_, err := pool.Exec(context.Background(), `INSERT INTO users(id,email,nombre,password_hash,rol,active) VALUES
  (1,'admin@example.test','Admin de prueba','x','admin',TRUE),
  (2,'lector@example.test','Lector de prueba','x','lector',TRUE),

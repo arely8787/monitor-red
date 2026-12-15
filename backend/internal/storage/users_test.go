@@ -8,7 +8,7 @@ import (
 func TestScanUserReadsCreatedAtInUTC(t *testing.T) {
 	mexico := time.FixedZone("CST", -6*60*60)
 	row := fakeDeviceRow{values: []any{
-		int64(1), "admin@example.test", "Admin", "admin", true, time.Date(2026, 11, 27, 11, 20, 0, 0, mexico), int64(3),
+		int64(1), "admin@example.test", "Admin", []string{"admin"}, true, time.Date(2026, 11, 27, 11, 20, 0, 0, mexico), int64(3),
 		new("+527711234567"), true,
 	}}
 	user, err := scanUser(row)

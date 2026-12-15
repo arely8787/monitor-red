@@ -12,8 +12,9 @@ import (
 )
 
 const (
-	Admin  = "admin"
-	Reader = "lector"
+	Admin    = "admin"
+	Operator = "operador"
+	Reader   = "lector"
 )
 
 var (
@@ -29,6 +30,7 @@ type User struct {
 	Email     string    `json:"email"`
 	Name      string    `json:"nombre"`
 	Role      string    `json:"rol"`
+	Roles     []string  `json:"-"`
 	Active    bool      `json:"activo"`
 	CreatedAt time.Time `json:"createdAt"`
 	// Teléfono en formato E.164 (+527711234567); null si no lo ha registrado.
@@ -112,7 +114,7 @@ func Phone(value string) (string, error) {
 	return "+" + digits, nil
 }
 
-func ValidRole(role string) bool { return role == Admin || role == Reader }
+func ValidRole(role string) bool { return role == Admin || role == Operator || role == Reader }
 
 func HashPassword(password string) (string, error) {
 	if utf8.RuneCountInString(password) < 12 || len(password) > 72 {
