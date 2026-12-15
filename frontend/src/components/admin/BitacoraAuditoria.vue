@@ -73,14 +73,14 @@
 </template>
 
 <script lang="ts" setup>
-  import type { Perfil } from '@/api/auth'
+  import type { Usuario } from '@/api/usuarios'
   import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
   import { accionTexto, auditoriaApi, type EntradaAuditoria, type RecursoAuditoria, recursoLabel } from '@/api/auditoria'
   import { ApiError, mensajePorTipo } from '@/api/client'
   import Swal from '@/lib/swal'
   import { fechaCorta, hace } from '@/lib/tiempo'
 
-  const props = defineProps<{ usuarios: Perfil[] }>()
+  const props = defineProps<{ usuarios: Usuario[] }>()
 
   const recurso = ref<RecursoAuditoria | null>(null)
   const usuarioId = ref<number | null>(null)

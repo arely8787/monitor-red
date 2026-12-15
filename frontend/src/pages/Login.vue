@@ -51,8 +51,8 @@
           @click="elegir(rol)"
         >
           <span>
-            <strong>{{ detalles[rol].nombre }}</strong>
-            {{ detalles[rol].descripcion }}
+            <strong>{{ detallesRol[rol].nombre }}</strong>
+            {{ detallesRol[rol].descripcion }}
           </span>
 
           <v-icon icon="mdi-chevron-right" size="20" />
@@ -137,16 +137,12 @@
   import { ApiError, backendListo, mensajePorTipo, type TipoError } from '@/api/client'
   import PulseMark from '@/components/PulseMark.vue'
   import { useSesion } from '@/composables/useSesion'
+  import { detallesRol } from '@/data/roles'
 
   const route = useRoute()
   const router = useRouter()
   const sesion = useSesion()
 
-  const detalles = {
-    admin: { nombre: 'Administrador', descripcion: 'Todo, incluidos usuarios y configuración.' },
-    operador: { nombre: 'Operador', descripcion: 'Atiende alertas y tickets.' },
-    lector: { nombre: 'Lector', descripcion: 'Consulta y gestiona sus propios avisos.' },
-  }
   const seleccion = ref<SeleccionRol | null>(null)
   const opciones = ref<HTMLButtonElement[]>([])
   const vencimiento = 'La selección venció o ya no es válida. Vuelve a iniciar sesión.'

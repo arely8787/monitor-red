@@ -1,6 +1,7 @@
 import { computed, readonly, ref } from 'vue'
 import { authApi, type Perfil, type Rol } from '@/api/auth'
 import { ApiError, onSesionPerdida } from '@/api/client'
+import { detallesRol } from '@/data/roles'
 
 /**
  * Sesión del usuario. La autoridad es el backend: aquí solo se recuerda
@@ -126,14 +127,13 @@ if (typeof document !== 'undefined') {
 
 const esAdmin = computed(() => usuario.value?.rol === 'admin')
 const puedeOperar = computed(() => esAdmin.value || usuario.value?.rol === 'operador')
-const nombres: Record<Rol, string> = { admin: 'Administrador', operador: 'Operador', lector: 'Lector' }
-const rolLabel = computed(() => usuario.value ? nombres[usuario.value.rol] : '')
+const rolLabel = computed(() => usuario.value ? detallesRol[usuario.value.rol].nombre : '')
 const avisoRoles = computed(() => {
   const perfil = usuario.value
   if (!perfil) {
     return ''
   }
-  const otros = perfil.roles.filter(rol => rol !== perfil.rol).map(rol => nombres[rol])
+  const otros = perfil.roles.filter(rol => rol !== perfil.rol).map(rol => detallesRol[rol].nombre)
   return otros.length > 0 ? `También puedes entrar como: ${otros.join(', ')}. Cierra sesión para cambiar.` : ''
 })
 
