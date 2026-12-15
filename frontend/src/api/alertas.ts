@@ -52,8 +52,19 @@ export const severidadInfo: Record<Severidad, { label: string, plural: string, t
 
 export const esSeveridad = (v: string): v is Severidad => Object.hasOwn(severidadInfo, v)
 
+const tipos: Record<string, { nombre: string, ayuda: string }> = {
+  caida_disponibilidad: { nombre: 'Caída de disponibilidad', ayuda: 'El equipo dejó de responder al sondeo varias veces seguidas.' },
+  cpu_alta: { nombre: 'CPU alta', ayuda: 'La CPU estuvo en el umbral alto o más varias muestras seguidas.' },
+  cpu_muy_alta: { nombre: 'CPU muy alta', ayuda: 'La CPU estuvo en el umbral muy alto o más varias muestras seguidas.' },
+  memoria_alta: { nombre: 'Memoria alta', ayuda: 'La memoria estuvo en el umbral alto o más varias muestras seguidas.' },
+  memoria_muy_alta: { nombre: 'Memoria muy alta', ayuda: 'La memoria estuvo en el umbral muy alto o más varias muestras seguidas.' },
+}
+
 /** Tipos conocidos en palabras; los demás se muestran tal cual. */
-export const tipoAlerta = (t: string) => ({ caida_disponibilidad: 'Caída de disponibilidad' } as Record<string, string>)[t] ?? t
+export const tipoAlerta = (t: string) => tipos[t]?.nombre ?? t
+
+/** Explicación corta del tipo, o '' si no se conoce. */
+export const ayudaTipoAlerta = (t: string) => tipos[t]?.ayuda ?? ''
 
 /** Críticas primero, luego medio y bajo; dentro de cada nivel, la más antigua primero. */
 export function ordenAlertas (a: Alerta, b: Alerta) {

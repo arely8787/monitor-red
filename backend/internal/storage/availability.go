@@ -7,6 +7,7 @@ import (
 	"math"
 	"time"
 
+	"monitor-red/backend/internal/alerts"
 	"monitor-red/backend/internal/devices"
 	"monitor-red/backend/internal/monitoring"
 
@@ -56,6 +57,13 @@ func (s *DeviceStore) RecordAvailability(ctx context.Context, target devices.Pro
 		if err != nil {
 			return err
 		}
+	}
+	err = evaluateUsageAlerts(ctx, tx, usageSample{
+		deviceID: target.DeviceID, name: name, updatedAt: target.UpdatedAt, sampleID: sampleID, sampledAt: sampledAt,
+		values: map[string]*float64{alerts.MetricCPU: cpu, alerts.MetricMemory: memoryPercent},
+	})
+	if err != nil {
+		return err
 	}
 	return tx.Commit(ctx)
 }

@@ -309,6 +309,21 @@ dispositivo puede aparecer desde el primer fallo, antes de confirmar una
 alerta. El monitoreo desactivado conserva las alertas y permite consultarlas
 o resolverlas manualmente.
 
+Alertas de uso de CPU y memoria (umbrales en `/api/configuracion`):
+
+| `tipo` | `severidad` | Se abre | Se resuelve sola | Ticket |
+|---|---|---|---|---|
+| `cpu_alta` / `memoria_alta` | `bajo` | `muestrasUmbral` muestras seguidas con valor ≥ `umbralAltoPct` | `muestrasResolucion` muestras seguidas con valor < `umbralAltoPct` − `margenResolucionPct` | No |
+| `cpu_muy_alta` / `memoria_muy_alta` | `medio` | `muestrasUmbral` muestras seguidas con valor ≥ `umbralMuyAltoPct` | `muestrasResolucion` muestras seguidas con valor < `umbralMuyAltoPct` − `margenResolucionPct` | Sí, prioridad `Media` |
+
+Alta y muy alta son alertas separadas: con la CPU al 96 % quedan abiertas
+las dos, y al bajar a 85 % solo se resuelve la de nivel medio. Las muestras
+sin la medición (equipo caído o falla de RESTCONF) no cuentan para abrir ni
+para resolver, y solo cuentan las muestras de la configuración vigente del
+equipo. Se evalúan en la transacción que guarda la muestra, con el equipo
+bloqueado, así no se abren alertas duplicadas. Cada apertura y resolución
+avisa a los usuarios activos (`alerta_abierta` y `alerta_resuelta`).
+
 ## Tickets y comentarios implementados
 
 | Método y ruta | Acceso | Entrada y resultado |
