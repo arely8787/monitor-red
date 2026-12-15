@@ -97,7 +97,14 @@
 
         <div class="conf__actions">
           <v-btn color="secondary" :disabled="!hayCambios || guardando" variant="plain" @click="restaurar">Deshacer</v-btn>
-          <v-btn color="primary" :disabled="!hayCambios" :loading="guardando" type="submit">Guardar cambios</v-btn>
+
+          <v-btn
+            class="btn-guardar"
+            color="primary"
+            :disabled="!hayCambios"
+            :loading="guardando"
+            type="submit"
+          >Guardar cambios</v-btn>
         </div>
       </v-form>
     </v-card>

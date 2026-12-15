@@ -441,6 +441,14 @@ h3,
   color: var(--fg-1) !important;
 }
 
+/* Guardar sin cambios: gris y sin brillo, para que no parezca un botón roto. */
+.btn-guardar.v-btn.v-btn--disabled {
+  opacity: 1;
+  color: var(--fg-3) !important;
+  background: rgba(var(--tint), 0.06) !important;
+  box-shadow: inset 0 0 0 1px var(--line) !important;
+}
+
 /* ───────────────────────── Campos ───────────────────────── */
 
 .v-field {

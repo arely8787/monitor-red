@@ -88,7 +88,13 @@
               {{ hayCambios ? 'Tienes cambios sin guardar' : 'Sin cambios por guardar' }}
             </span>
 
-            <v-btn color="primary" :disabled="!hayCambios" :loading="guardandoWhatsApp" type="submit">Guardar</v-btn>
+            <v-btn
+              class="btn-guardar"
+              color="primary"
+              :disabled="!hayCambios"
+              :loading="guardandoWhatsApp"
+              type="submit"
+            >Guardar</v-btn>
           </div>
         </v-form>
 
@@ -354,14 +360,6 @@
 
 .wa__status.is-pending {
   color: var(--fg-2);
-}
-
-/* Deshabilitado: gris y sin brillo, para que no parezca un botón roto. */
-.wa__actions .v-btn.v-btn--disabled {
-  opacity: 1;
-  color: var(--fg-3) !important;
-  background: rgba(var(--tint), 0.06) !important;
-  box-shadow: inset 0 0 0 1px var(--line) !important;
 }
 
 .wa .note {
