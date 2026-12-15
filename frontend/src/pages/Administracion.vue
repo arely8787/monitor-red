@@ -4,7 +4,7 @@
     <div class="page-head">
       <div>
         <div class="page-eyebrow eyebrow">
-          07 · Sistema<template v-if="estadoCarga === 'listo'"> · {{ resumen }}</template>
+          08 · Sistema<template v-if="estadoCarga === 'listo'"> · {{ resumen }}</template>
         </div>
 
         <h1 class="page-title">Administración</h1>

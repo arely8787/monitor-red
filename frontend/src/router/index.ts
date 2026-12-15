@@ -12,6 +12,7 @@ import Alertas from '@/pages/Alertas.vue'
 import Dashboard from '@/pages/Dashboard.vue'
 import DispositivoDetalle from '@/pages/DispositivoDetalle.vue'
 import Dispositivos from '@/pages/Dispositivos.vue'
+import HistorialWhatsapp from '@/pages/HistorialWhatsapp.vue'
 import Login from '@/pages/Login.vue'
 import Notificaciones from '@/pages/Notificaciones.vue'
 import Perfil from '@/pages/Perfil.vue'
@@ -39,6 +40,7 @@ const router = createRouter({
     { path: '/tickets', component: Tickets },
     { path: '/reportes', component: Reportes },
     { path: '/notificaciones', component: Notificaciones },
+    { path: '/historial-whatsapp', component: HistorialWhatsapp },
     { path: '/administracion', component: Administracion, meta: { soloAdmin: true } },
     { path: '/perfil', component: Perfil },
   ],

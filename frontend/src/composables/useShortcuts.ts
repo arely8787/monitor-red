@@ -21,6 +21,7 @@ export const letraDe: Record<string, string> = {
   '/tickets': 'T',
   '/reportes': 'R',
   '/notificaciones': 'N',
+  '/historial-whatsapp': 'W',
   '/administracion': 'S',
 }
 

@@ -158,6 +158,7 @@
     if (e.recurso === 'dispositivo') return `/dispositivos/${e.recursoId}`
     if (e.recurso === 'alerta') return `/alertas?estado=todas&alerta=${e.recursoId}`
     if (e.recurso === 'ticket') return `/tickets?ticket=${e.recursoId}`
+    if (e.recurso === 'notificacion_whatsapp' && e.recursoId) return `/historial-whatsapp?ver=${e.recursoId}`
     return null
   }
 
