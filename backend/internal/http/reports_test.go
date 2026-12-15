@@ -41,8 +41,8 @@ func TestReportRoute(t *testing.T) {
 	device := int64(4)
 	resolved := cut.Add(-30 * time.Minute)
 	fixture := &reportFixture{data: reports.Data{Alerts: []alerts.Alert{
-		{ID: 9, DeviceID: &device, Device: "R1", Type: alerts.AvailabilityOutage, Severity: "critica", State: "abierta", StartedAt: cut.Add(-10 * time.Minute)},
-		{ID: 8, DeviceID: &device, Device: "R1", Type: alerts.AvailabilityOutage, Severity: "critica", State: "resuelta", StartedAt: cut.Add(-time.Hour), ResolvedAt: &resolved},
+		{ID: 9, DeviceID: &device, Device: "R1", Type: alerts.AvailabilityOutage, Severity: "critico", State: "abierta", StartedAt: cut.Add(-10 * time.Minute)},
+		{ID: 8, DeviceID: &device, Device: "R1", Type: alerts.AvailabilityOutage, Severity: "critico", State: "resuelta", StartedAt: cut.Add(-time.Hour), ResolvedAt: &resolved},
 	}}}
 	calls := 0
 	clock := func() time.Time { calls++; return now }
@@ -166,8 +166,8 @@ func TestReportRoute(t *testing.T) {
 	}
 	lines := strings.Split(body, "\r\n")
 	if !strings.HasPrefix(body, "\uFEFF\"alerta_id\"") || len(lines) != 3 || strings.HasSuffix(body, "\r\n") ||
-		lines[1] != `"9","R1","4","caida_disponibilidad","critica","abierta","2026-12-03T17:50:00.123Z","","600"` ||
-		lines[2] != `"8","R1","4","caida_disponibilidad","critica","resuelta","2026-12-03T17:00:00.123Z","2026-12-03T17:30:00.123Z","1800"` {
+		lines[1] != `"9","R1","4","caida_disponibilidad","critico","abierta","2026-12-03T17:50:00.123Z","","600"` ||
+		lines[2] != `"8","R1","4","caida_disponibilidad","critico","resuelta","2026-12-03T17:00:00.123Z","2026-12-03T17:30:00.123Z","1800"` {
 		t.Fatalf("csv: %q", body)
 	}
 

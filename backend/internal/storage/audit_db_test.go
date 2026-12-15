@@ -217,7 +217,7 @@ func TestAuditAdministrativeRoutes(t *testing.T) {
 
 	var alertID int64
 	if err := pool.QueryRow(ctx, `INSERT INTO alerts(device_id,dispositivo,tipo,severidad)
-VALUES ($1,'R1','caida_disponibilidad','critica') RETURNING id`, deviceID).Scan(&alertID); err != nil {
+VALUES ($1,'R1','caida_disponibilidad','critico') RETURNING id`, deviceID).Scan(&alertID); err != nil {
 		t.Fatal(err)
 	}
 	alertPath := fmt.Sprintf("/api/alertas/%d", alertID)

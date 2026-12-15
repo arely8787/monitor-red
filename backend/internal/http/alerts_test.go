@@ -35,7 +35,7 @@ func TestActiveAlertFiltersAndCursor(t *testing.T) {
 	repository := &alertListFixture{}
 	app := fiber.New()
 	app.Get("/activas", alertHandler{repository: repository}.active)
-	response, err := app.Test(httptest.NewRequest("GET", "/activas?deviceId=3&severidad=critica&cursor=7&limit=1", nil))
+	response, err := app.Test(httptest.NewRequest("GET", "/activas?deviceId=3&severidad=critico&cursor=7&limit=1", nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestActiveAlertFiltersAndCursor(t *testing.T) {
 	}
 	query := repository.query
 	if query.DeviceID == nil || *query.DeviceID != 3 || query.Cursor == nil || *query.Cursor != 7 ||
-		query.Severity != "critica" || query.State != "abierta" || query.Limit != 2 {
+		query.Severity != "critico" || query.State != "abierta" || query.Limit != 2 {
 		t.Fatalf("unexpected query: %+v", query)
 	}
 	var page struct {
@@ -63,7 +63,7 @@ func TestActiveAlertFiltersAndCursor(t *testing.T) {
 func TestInvalidAlertFilters(t *testing.T) {
 	app := fiber.New()
 	app.Get("/activas", alertHandler{repository: &alertListFixture{}}.active)
-	for _, query := range []string{"estado=resuelta", "severidad=grave", "limit=101", "cursor=0", "deviceId=-1"} {
+	for _, query := range []string{"estado=resuelta", "severidad=grave", "severidad=critica", "limit=101", "cursor=0", "deviceId=-1"} {
 		t.Run(query, func(t *testing.T) {
 			response, err := app.Test(httptest.NewRequest("GET", "/activas?"+query, nil))
 			if err != nil {

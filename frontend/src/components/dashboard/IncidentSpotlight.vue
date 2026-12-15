@@ -183,6 +183,7 @@
 
 .inc--crit { --inc-glow: rgba(255, 93, 115, 0.07); --inc-tone: var(--crit); }
 .inc--warn { --inc-glow: rgba(230, 162, 60, 0.06); --inc-tone: var(--warn); }
+.inc--low { --inc-glow: rgba(226, 204, 79, 0.05); --inc-tone: var(--low); }
 .inc--info { --inc-glow: rgba(158, 182, 255, 0.05); --inc-tone: var(--info); }
 
 .inc:focus-visible {

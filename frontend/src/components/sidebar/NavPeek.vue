@@ -282,8 +282,9 @@ kbd {
   background: var(--fg-4);
 }
 
-.peek__sev.is-critica { background: var(--crit); }
-.peek__sev.is-advertencia { background: var(--warn); }
+.peek__sev.is-critico { background: var(--crit); }
+.peek__sev.is-medio { background: var(--warn); }
+.peek__sev.is-bajo { background: var(--low); }
 
 .peek__alert-name {
   font-size: 12.5px;

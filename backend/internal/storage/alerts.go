@@ -125,7 +125,7 @@ WITH baseline AS (
   ORDER BY m.sampled_at DESC,m.id DESC LIMIT $5
 ), opened AS (
   INSERT INTO alerts(device_id,dispositivo,tipo,severidad,inicio)
-  SELECT $1,$2,$7,'critica',$3 FROM baseline b
+  SELECT $1,$2,$7,$9,$3 FROM baseline b
   WHERE (SELECT count(*) FROM recent WHERE available IS FALSE AND diagnostic_code IN ('timeout','unreachable')) = $5
     AND NOT EXISTS (
       SELECT 1 FROM alerts WHERE device_id=$1 AND tipo=$7 AND (estado='abierta' OR inicio>b.sampled_at)
@@ -144,6 +144,6 @@ SELECT u.id,$8,'Alerta crítica: ' || o.dispositivo,
   o.id,t.id
 FROM opened o LEFT JOIN ticket t ON t.alert_id=o.id CROSS JOIN users u
 WHERE u.active
-ORDER BY u.id`, id, name, sampledAt, updatedAt, threshold, sampleID, alerts.AvailabilityOutage, notifications.AlertOpened)
+ORDER BY u.id`, id, name, sampledAt, updatedAt, threshold, sampleID, alerts.AvailabilityOutage, notifications.AlertOpened, alerts.LevelCritical)
 	return err
 }

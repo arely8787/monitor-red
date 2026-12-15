@@ -140,32 +140,66 @@ El reconocimiento encontró diferencias con el plan original. Estos ajustes vale
 
 **Objetivo:** usar los niveles `bajo`, `medio`, `crítico` y `estable`, con alertas nuevas además de la caída.
 
-**Antes de escribir código:** muestra la tabla final (alertas, niveles, umbrales, tickets automáticos y migración de severidades) y **espera aprobación**.
+**Tabla final aprobada (14/12/2026).**
 
-Correspondencia acordada:
+Niveles (valor guardado en `alerts.severidad`, sin acento):
 
-| Situación | Nivel | Se resuelve sola cuando… |
-|---|---|---|
-| CPU o memoria alta sostenida (ej. ≥ 80 % en 3 muestras seguidas) | `bajo` | el valor vuelve por debajo del umbral |
-| CPU o memoria muy alta (ej. ≥ 95 %) | `medio` | el valor vuelve por debajo del umbral |
-| Interfaz caída | `medio` | la interfaz vuelve a estar arriba |
-| Dispositivo sin respuesta (la alerta que ya existe) | `crítico` | el equipo vuelve a responder |
-| Cualquier alerta que se resuelve | aviso `estable` | — (es el aviso de recuperación, no una alerta abierta) |
+| Nivel | Valor | Etiqueta | Color / emoji |
+|---|---|---|---|
+| Crítico | `critico` | Crítico | rojo 🔴 |
+| Medio | `medio` | Medio | naranja 🟠 |
+| Bajo | `bajo` | Bajo | amarillo 🟡 |
+| Estable | — (no se guarda en `alerts`) | Estable | verde 🟢 |
+
+`estable` no es una alerta abierta: es el aviso que sale cuando una alerta pasa a `resuelta`. El `estado` de las alertas sigue siendo `abierta` o `resuelta`.
+
+Alertas:
+
+| Alerta (`tipo`) | Nivel | Abre cuando… | Se resuelve sola cuando… | Ticket automático |
+|---|---|---|---|---|
+| `caida_disponibilidad` (ya existe) | crítico | N fallas seguidas (`failure_threshold`, igual que hoy) | la primera muestra en que el equipo responde | Sí, prioridad `Alta` |
+| `cpu_alta` | bajo | CPU ≥ `umbral_alto_pct` (80 %) en `muestras_umbral` (3) muestras seguidas | CPU < umbral − `margen_resolucion_pct` (< 75 %) en `muestras_resolucion` (2) muestras seguidas | No |
+| `cpu_muy_alta` | medio | CPU ≥ `umbral_muy_alto_pct` (95 %) en 3 muestras seguidas | CPU < 90 % en 2 muestras seguidas | Sí, prioridad `Media` |
+| `memoria_alta` | bajo | memoria ≥ 80 % en 3 muestras seguidas | memoria < 75 % en 2 muestras seguidas | No |
+| `memoria_muy_alta` | medio | memoria ≥ 95 % en 3 muestras seguidas | memoria < 90 % en 2 muestras seguidas | Sí, prioridad `Media` |
+| `interfaz_caida` | medio | una interfaz física (Ethernet) que estaba arriba pasa a `down` o `lowerLayerDown` con estado administrativo `up` | la primera muestra en que vuelve a `up` | Sí, prioridad `Media` |
 
 Reglas generales:
 
-- Los umbrales (80 % y 95 %) y el número de muestras seguidas se configuran en `monitor_settings` (columnas nuevas, con valores por defecto) y en Administración → Configuración.
-- Cada alerta nueva se resuelve **sola** cuando el valor vuelve a la normalidad, igual que la caída, y genera su notificación interna de "resuelta".
-- Migra las severidades actuales (`critica`, `advertencia`, `info`) a los niveles nuevos **sin perder las alertas que ya existen**, e incluye la parte `Down`.
-- Actualiza el frontend: `frontend/src/api/alertas.ts` (tipo, etiquetas y orden) y los chips de color de las pantallas que muestran severidad.
-- **Tickets automáticos (propuesta):** solo para `medio` y `crítico`; `bajo` no abre ticket para no llenar la bandeja. Confirmar en la tabla final.
+- **Alta y muy alta son alertas separadas.** Con CPU al 96 % quedan abiertas `cpu_alta` y `cpu_muy_alta`; al bajar a 85 % se resuelve solo la de nivel medio. En la Tarea 14 se podrá excluir el nivel `bajo` de WhatsApp.
+- **Histéresis en CPU y memoria** para que las alertas no se abran y cierren seguido (cada cierre manda un WhatsApp `estable`). La caída y las interfaces se resuelven con la primera muestra buena.
+- **Huecos en los datos:** una muestra sin CPU, memoria o interfaces no cuenta para abrir ni para resolver.
+- **Interfaces:** no hay alerta por puertos que nunca estuvieron arriba ni por los apagados a propósito (`shutdown`). Una alerta abierta como máximo por equipo e interfaz; la Tarea 5c agrega `alerts.interfaz TEXT NULL`.
+- **Sin duplicados:** nunca hay dos alertas abiertas iguales para el mismo equipo (e interfaz). Abrir y resolver ocurre en la transacción que guarda la muestra, con el candado del dispositivo.
+- **Notificaciones internas (campana):** en todos los niveles, al abrir y al resolver.
+- Cada alerta nueva genera su notificación interna de "resuelta" al cerrarse sola.
+
+Ajustes nuevos en `monitor_settings` (columnas `NOT NULL` con valor por defecto, editables en Administración → Configuración y registrados en la bitácora). Un solo juego de umbrales para CPU y memoria. El worker los lee de PostgreSQL dentro de la consulta que abre o resuelve la alerta, así app1 y app2 usan el mismo valor:
+
+| Columna | Por defecto | Validación |
+|---|---|---|
+| `umbral_alto_pct` | 80 | 1–99 |
+| `umbral_muy_alto_pct` | 95 | 2–100 y mayor que `umbral_alto_pct` |
+| `muestras_umbral` | 3 | 1–100 |
+| `margen_resolucion_pct` | 5 | 1–99 y menor que `umbral_alto_pct` |
+| `muestras_resolucion` | 2 | 1–100 |
+
+Migración de severidades (sin perder alertas; `Down` incluido):
+
+| Antes | Después |
+|---|---|
+| `critica` | `critico` |
+| `advertencia` | `medio` |
+| `info` | `bajo` |
+
+Frontend: `frontend/src/api/alertas.ts` (tipo, etiquetas y orden crítico → medio → bajo) y los chips de color de las pantallas que muestran severidad.
 
 Por su tamaño se divide en tres entregas, cada una con su commit y su aprobación:
 
 ### Tarea 5a — Migración y niveles
 
 - Migración de severidades y del `CHECK` de `alerts`, con la correspondencia aprobada.
-- Columnas nuevas en `monitor_settings` para umbrales y muestras.
+- Columnas nuevas en `monitor_settings` para umbrales, muestras y la histéresis (margen y muestras de resolución), editables en Configuración.
 - Backend y frontend usan los nombres nuevos; la caída queda como `crítico`.
 
 **Verificación:** la migración sube y baja con alertas existentes; las pruebas del worker siguen pasando.
@@ -174,9 +208,10 @@ Por su tamaño se divide en tres entregas, cada una con su commit y su aprobaci�
 ### Tarea 5b — Alertas de CPU y memoria
 
 - Alertas `bajo` (alta sostenida) y `medio` (muy alta) para CPU y memoria, con apertura y resolución automática en la misma transacción que la muestra.
-- Ticket automático según lo aprobado.
+- Resolución con histéresis (margen y muestras de resolución).
+- Ticket automático según lo aprobado (solo nivel medio).
 
-**Verificación:** pruebas con muestras de ejemplo: abre al cruzar el umbral las N veces seguidas, no duplica, se resuelve al bajar.
+**Verificación:** pruebas con muestras de ejemplo: abre al cruzar el umbral las N veces seguidas, no duplica, no se resuelve dentro del margen y se resuelve tras las muestras de resolución por debajo de umbral − margen.
 **Commit:** `feat(alertas): alertas de CPU y memoria`
 
 ### Tarea 5c — Alertas de interfaces

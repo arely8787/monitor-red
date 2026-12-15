@@ -40,14 +40,14 @@ func TestReportStoreLoad(t *testing.T) {
 	// IDs fijos: 1 a 8.
 	_, err := pool.Exec(ctx, `
 INSERT INTO alerts(id,device_id,dispositivo,tipo,severidad,estado,inicio,resolved_at) VALUES
- (1,$1,'R1','caida_disponibilidad','critica','resuelta',$3::timestamptz - interval '2 hours',$3::timestamptz - interval '1 hour'),
- (2,$1,'R1','caida_disponibilidad','critica','resuelta',$4::timestamptz - interval '1 hour',$4::timestamptz),
- (3,$1,'R1','caida_disponibilidad','critica','resuelta',$4::timestamptz - interval '1 hour',$4::timestamptz - interval '900 microseconds'),
- (4,$2,'R2','caida_disponibilidad','critica','abierta',$3::timestamptz + interval '900 microseconds',NULL),
- (5,$2,'R2','caida_disponibilidad','critica','abierta',$3::timestamptz + interval '1 millisecond',NULL),
- (6,$2,'R2','otro_tipo','advertencia','abierta',$3::timestamptz - interval '1 hour',NULL),
- (7,NULL,'Eliminado','caida_disponibilidad','critica','abierta',$4::timestamptz - interval '3 days',NULL),
- (8,$2,'R2','caida_disponibilidad','critica','resuelta',$3::timestamptz - interval '3 hours',$3::timestamptz + interval '1 hour')`,
+ (1,$1,'R1','caida_disponibilidad','critico','resuelta',$3::timestamptz - interval '2 hours',$3::timestamptz - interval '1 hour'),
+ (2,$1,'R1','caida_disponibilidad','critico','resuelta',$4::timestamptz - interval '1 hour',$4::timestamptz),
+ (3,$1,'R1','caida_disponibilidad','critico','resuelta',$4::timestamptz - interval '1 hour',$4::timestamptz - interval '900 microseconds'),
+ (4,$2,'R2','caida_disponibilidad','critico','abierta',$3::timestamptz + interval '900 microseconds',NULL),
+ (5,$2,'R2','caida_disponibilidad','critico','abierta',$3::timestamptz + interval '1 millisecond',NULL),
+ (6,$2,'R2','otro_tipo','medio','abierta',$3::timestamptz - interval '1 hour',NULL),
+ (7,NULL,'Eliminado','caida_disponibilidad','critico','abierta',$4::timestamptz - interval '3 days',NULL),
+ (8,$2,'R2','caida_disponibilidad','critico','resuelta',$3::timestamptz - interval '3 hours',$3::timestamptz + interval '1 hour')`,
 		r1, r2, until, from)
 	if err != nil {
 		t.Fatal(err)

@@ -353,7 +353,7 @@
   import type { Dispositivo } from '@/api/dispositivos'
   import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
   import { useRoute, useRouter } from 'vue-router'
-  import { type Alerta, alertasApi, type EstadoAlerta, type FiltrosAlertas, resolucionTexto, type Severidad, severidadInfo, tipoAlerta } from '@/api/alertas'
+  import { type Alerta, alertasApi, esSeveridad, type EstadoAlerta, type FiltrosAlertas, resolucionTexto, type Severidad, severidadInfo, tipoAlerta } from '@/api/alertas'
   import { ApiError, mensajePorTipo } from '@/api/client'
   import { dispositivosApi } from '@/api/dispositivos'
   import { type Ticket, ticketsApi } from '@/api/tickets'
@@ -403,7 +403,7 @@
     set: v => ponerQuery({ estado: v === 'abierta' ? undefined : v }),
   })
   const filtroSeveridad = computed<Severidad | null>({
-    get: () => ((['critica', 'advertencia', 'info'] as string[]).includes(q('severidad')) ? q('severidad') as Severidad : null),
+    get: () => (esSeveridad(q('severidad')) ? q('severidad') as Severidad : null),
     set: v => ponerQuery({ severidad: v ?? undefined }),
   })
   const filtroEquipo = computed<number | null>({
@@ -616,7 +616,7 @@
 
   /* ───── Resumen de abiertas ───── */
   const conteo = computed(() => {
-    const c: Record<Severidad, number> = { critica: 0, advertencia: 0, info: 0 }
+    const c: Record<Severidad, number> = { critico: 0, medio: 0, bajo: 0 }
     for (const a of activas.value) c[a.severidad] = (c[a.severidad] ?? 0) + 1
     return c
   })
@@ -627,7 +627,7 @@
       clave: s,
       severidad: s,
       n: conteo.value[s],
-      label: s === 'critica' ? 'Críticas' : (s === 'advertencia' ? 'Advertencias' : 'Informativas'),
+      label: severidadInfo[s].plural,
       tono: severidadInfo[s].tono,
     })),
   ] as { clave: string, severidad: Severidad | null, n: number, label: string, tono: string }[])
@@ -868,6 +868,7 @@
 
 .tally__item.is-crit .tally__n { color: var(--crit); }
 .tally__item.is-warn .tally__n { color: var(--warn); }
+.tally__item.is-low .tally__n { color: var(--low); }
 .tally__item.is-ok .tally__n { color: var(--ok); }
 .tally__item.is-zero .tally__n { color: var(--fg-3); }
 .tally__item.is-zero.is-ok .tally__n { color: var(--ok); }

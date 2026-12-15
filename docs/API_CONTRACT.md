@@ -244,14 +244,14 @@ provisional.
 | GET `/api/alertas/:id` | Admin y lector | 200 con la alerta solicitada. |
 | PATCH `/api/alertas/:id` | Solo admin, con `X-CSRF-Protection: 1` | JSON `{"estado":"resuelta"}`. 200 con la alerta actualizada y `resolucion="manual"`. Repetir la operación conserva la fecha y el origen de la resolución. |
 
-Las listas aceptan `deviceId`, `severidad=critica|advertencia|info`,
+Las listas aceptan `deviceId`, `severidad=bajo|medio|critico`,
 `estado=abierta|resuelta`, `limit` de 1 a 100 (valor inicial 50) y
 `cursor`. La ruta de activas rechaza `estado=resuelta`. Empieza sin
 cursor y usa el `nextCursor` de la respuesta para avanzar, conservando
 los filtros. El orden es por ID descendente. El cursor es exclusivo.
 
 ```http
-GET /api/alertas/activas?deviceId=4&severidad=critica
+GET /api/alertas/activas?deviceId=4&severidad=critico
 ```
 
 ```json
@@ -262,7 +262,7 @@ GET /api/alertas/activas?deviceId=4&severidad=critica
       "deviceId": 4,
       "dispositivo": "Router de prueba",
       "tipo": "caida_disponibilidad",
-      "severidad": "critica",
+      "severidad": "critico",
       "estado": "abierta",
       "inicio": "2026-11-27T17:20:00Z",
       "resolvedAt": null,
@@ -292,7 +292,12 @@ conserva el nombre registrado al abrirla. La API devuelve 400 para filtros,
 IDs o estados inválidos, 401 sin sesión, 403 cuando el rol o CSRF bloquean
 la operación, y 404 si la alerta individual no existe.
 
-Una alerta automática usa `tipo=caida_disponibilidad` y `severidad=critica`.
+Los niveles son `bajo`, `medio` y `critico` (sin acento). La migración
+00018 convirtió `critica` → `critico`, `advertencia` → `medio` e
+`info` → `bajo`. «Estable» no es un nivel: es el aviso de que una alerta
+se resolvió.
+
+Una alerta automática usa `tipo=caida_disponibilidad` y `severidad=critico`.
 Se abre al confirmar el umbral de fallos consecutivos después de una
 muestra disponible de la configuración vigente del equipo. `inicio` es la
 hora de la muestra que confirmó la caída. Los resultados indeterminados
@@ -805,7 +810,7 @@ GET /api/reportes?desde=2026-11-26T18:00:00Z&hasta=2026-12-03T18:00:00Z&limit=1
       "deviceId": 4,
       "dispositivo": "R1",
       "tipo": "caida_disponibilidad",
-      "severidad": "critica",
+      "severidad": "critico",
       "estado": "abierta",
       "inicio": "2026-12-03T17:20:00Z",
       "resolvedAt": null,
@@ -1010,6 +1015,11 @@ envíe `Origin`.
 |---|---|---|
 | `intervaloMonitoreo` | `"1m0s"` (60 segundos) | Duración de Go como cadena, de `1s` a `24h` inclusive. Acepta fracciones de segundo y devuelve la forma normalizada. |
 | `umbralFallosAlerta` | `3` | Entero JSON de `2` a `100` inclusive. |
+| `umbralAltoPct` | `80` | Entero de `1` a `99`, menor que `umbralMuyAltoPct`. CPU o memoria que abre la alerta de nivel bajo. |
+| `umbralMuyAltoPct` | `95` | Entero de `2` a `100`, mayor que `umbralAltoPct`. Abre la alerta de nivel medio. |
+| `muestrasUmbral` | `3` | Entero de `1` a `100`. Muestras seguidas sobre el umbral para abrir. |
+| `margenResolucionPct` | `5` | Entero de `1` a `99`, menor que `umbralAltoPct`. La alerta se resuelve por debajo de umbral − margen. |
+| `muestrasResolucion` | `2` | Entero de `1` a `100`. Muestras seguidas por debajo de umbral − margen para resolver. |
 
 ```http
 PATCH /api/configuracion
@@ -1020,10 +1030,14 @@ X-CSRF-Protection: 1
 ```
 
 ```json
-{"intervaloMonitoreo":"1m30s","umbralFallosAlerta":3}
+{"intervaloMonitoreo":"1m30s","umbralFallosAlerta":3,"umbralAltoPct":80,"umbralMuyAltoPct":95,"muestrasUmbral":3,"margenResolucionPct":5,"muestrasResolucion":2}
 ```
 
-Envía uno o ambos campos. Los campos omitidos conservan su valor efectivo.
+Envía uno o varios campos. Las reglas entre umbrales se revisan contra los
+valores guardados más los enviados: por ejemplo, `{"umbralAltoPct":5}` da
+400 si el margen guardado es 5. Los umbrales de CPU y memoria siempre se
+leen de PostgreSQL (no tienen variable de entorno), así las dos réplicas
+responden y aplican el mismo valor. Los campos omitidos conservan su valor efectivo.
 Un ajuste que coincide con su valor efectivo devuelve 200 sin crear una
 sobrescritura ni una entrada de auditoría. Se devuelve 400 ante un cuerpo
 vacío, JSON inválido, campos desconocidos, valores nulos, tipos incorrectos

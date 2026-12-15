@@ -84,17 +84,51 @@ func TestMonitorSettingsRoutes(t *testing.T) {
 		`{"intervaloMonitoreo":"999ms"}`, `{"intervaloMonitoreo":"24h1ns"}`,
 		`{"umbralFallosAlerta":null}`, `{"umbralFallosAlerta":2.5}`, `{"umbralFallosAlerta":"2"}`,
 		`{"umbralFallosAlerta":1}`, `{"umbralFallosAlerta":101}`, `{"MONITOR_ENABLED":true}`,
+		`{"umbralAltoPct":null}`, `{"umbralAltoPct":80.5}`, `{"umbralAltoPct":"80"}`, `{"umbralAltoPct":0}`,
+		`{"umbralAltoPct":95}`, `{"umbralMuyAltoPct":80}`, `{"umbralMuyAltoPct":101}`,
+		`{"muestrasUmbral":0}`, `{"muestrasUmbral":101}`, `{"muestrasResolucion":0}`,
+		`{"margenResolucionPct":0}`, `{"margenResolucionPct":80}`, `{"umbralAltoPct":5}`,
+		`{"umbralAltoPct":50,"margenResolucionPct":50}`,
 	} {
 		call("PATCH", path, admin, "1", origin, jsonType, invalid, 400)
 	}
-	assertAuditJSON(t, call("GET", path, admin, "1", origin, "", "", 200), `{"intervaloMonitoreo":"1m0s","umbralFallosAlerta":3}`)
+	const defaults = `"umbralAltoPct":80,"umbralMuyAltoPct":95,"muestrasUmbral":3,"margenResolucionPct":5,"muestrasResolucion":2`
+	assertAuditJSON(t, call("GET", path, admin, "1", origin, "", "", 200), `{"intervaloMonitoreo":"1m0s","umbralFallosAlerta":3,`+defaults+`}`)
 	for range 2 {
-		assertAuditJSON(t, call("PATCH", path, admin, "1", origin, jsonType, `{"intervaloMonitoreo":"90s"}`, 200), `{"intervaloMonitoreo":"1m30s","umbralFallosAlerta":3}`)
+		assertAuditJSON(t, call("PATCH", path, admin, "1", origin, jsonType, `{"intervaloMonitoreo":"90s"}`, 200), `{"intervaloMonitoreo":"1m30s","umbralFallosAlerta":3,`+defaults+`}`)
 	}
 	data := call("GET", "/api/auditoria?recurso=configuracion&recursoId=1", admin, "", origin, "", "", 200)
 	if bytes.Count(data, []byte(`"accion":"configuracion.editar"`)) != 1 ||
 		!bytes.Contains(data, []byte(`"antes":"1m0s","despues":"1m30s"`)) {
 		t.Fatalf("auditoría de configuración inesperada: %s", data)
+	}
+
+	// Umbrales: se aplican en conjunto, se validan contra los valores
+	// guardados y quedan en la bitácora solo los que cambiaron.
+	assertAuditJSON(t, call("PATCH", path, admin, "1", origin, jsonType,
+		`{"umbralAltoPct":70,"umbralMuyAltoPct":90,"muestrasUmbral":4,"margenResolucionPct":10,"muestrasResolucion":3}`, 200),
+		`{"intervaloMonitoreo":"1m30s","umbralFallosAlerta":3,"umbralAltoPct":70,"umbralMuyAltoPct":90,"muestrasUmbral":4,"margenResolucionPct":10,"muestrasResolucion":3}`)
+	call("PATCH", path, admin, "1", origin, jsonType, `{"umbralAltoPct":10}`, 400) // el margen 10 ya no sería menor
+	call("PATCH", path, admin, "1", origin, jsonType, `{"umbralMuyAltoPct":70}`, 400)
+	thresholds, err := store.Thresholds(ctx)
+	if err != nil || thresholds != (monitoring.AlertThresholds{HighPercent: 70, VeryHighPercent: 90, SamplesToOpen: 4, ResolveMarginPercent: 10, SamplesToResolve: 3}) {
+		t.Fatalf("umbrales guardados inesperados: %+v, %v", thresholds, err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE monitor_settings SET umbral_alto_pct=75 WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
+	// Otra réplica cambió la base: la respuesta la refleja sin reiniciar.
+	if !bytes.Contains(call("GET", path, admin, "1", origin, "", "", 200), []byte(`"umbralAltoPct":75`)) {
+		t.Fatal("GET debe leer los umbrales de PostgreSQL")
+	}
+	if _, err := pool.Exec(ctx, "UPDATE monitor_settings SET margen_resolucion_pct=80 WHERE id=1"); err == nil {
+		t.Fatal("el CHECK debía rechazar un margen mayor que el umbral alto")
+	}
+	data = call("GET", "/api/auditoria?recurso=configuracion&recursoId=1", admin, "", origin, "", "", 200)
+	if bytes.Count(data, []byte(`"accion":"configuracion.editar"`)) != 2 ||
+		!bytes.Contains(data, []byte(`"margenResolucionPct":{"antes":5,"despues":10}`)) ||
+		bytes.Contains(data, []byte(`"intervaloMonitoreo":{"antes":"1m30s"`)) {
+		t.Fatalf("auditoría de umbrales inesperada: %s", data)
 	}
 
 	if _, err := pool.Exec(ctx, `ALTER TABLE audit_log ADD CHECK

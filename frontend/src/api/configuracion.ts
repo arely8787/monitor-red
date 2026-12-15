@@ -11,6 +11,16 @@ export interface ConfiguracionMonitoreo {
   intervaloMonitoreo: string
   /** Fallos seguidos para abrir una alerta (2 a 100). */
   umbralFallosAlerta: number
+  /** CPU o memoria (%) que abre la alerta de nivel bajo (1 a 99, menor que umbralMuyAltoPct). */
+  umbralAltoPct: number
+  /** CPU o memoria (%) que abre la alerta de nivel medio (2 a 100). */
+  umbralMuyAltoPct: number
+  /** Muestras seguidas sobre el umbral para abrir (1 a 100). */
+  muestrasUmbral: number
+  /** Puntos por debajo del umbral para resolver (1 a 99, menor que umbralAltoPct). */
+  margenResolucionPct: number
+  /** Muestras seguidas por debajo de umbral − margen para resolver (1 a 100). */
+  muestrasResolucion: number
 }
 
 export const configuracionApi = {

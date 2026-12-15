@@ -18,7 +18,7 @@ func outage(id int64, device *int64, name string, start time.Time, resolved *tim
 	if resolved != nil {
 		state = "resuelta"
 	}
-	return alerts.Alert{ID: id, DeviceID: device, Device: name, Type: alerts.AvailabilityOutage, Severity: "critica", State: state, StartedAt: start, ResolvedAt: resolved}
+	return alerts.Alert{ID: id, DeviceID: device, Device: name, Type: alerts.AvailabilityOutage, Severity: "critico", State: state, StartedAt: start, ResolvedAt: resolved}
 }
 
 func TestIncidentsClipToRangeAndCutOpenAlerts(t *testing.T) {
@@ -209,11 +209,11 @@ func TestCSV(t *testing.T) {
 	got := string(CSV(items))
 	want := "\uFEFF" + strings.Join([]string{
 		`"alerta_id","equipo","equipo_id","tipo","severidad","estado","inicio_utc","fin_utc","segundos_en_rango"`,
-		`"11","'@R5","7","caida_disponibilidad","critica","abierta","2026-12-03T17:50:00Z","","600"`,
-		`"10","'+R4","6","caida_disponibilidad","critica","abierta","2026-12-03T17:45:00Z","","900"`,
-		`"9","'-R3","5","caida_disponibilidad","critica","abierta","2026-12-03T17:40:00Z","","1200"`,
-		`"8","Router, ""núcleo""","4","caida_disponibilidad","critica","abierta","2026-12-03T17:30:00.25Z","","1800"`,
-		`"7","'=HYPERLINK(""x"")","","caida_disponibilidad","critica","resuelta","2026-12-03T16:30:00Z","2026-12-03T16:30:59.5Z","60"`,
+		`"11","'@R5","7","caida_disponibilidad","critico","abierta","2026-12-03T17:50:00Z","","600"`,
+		`"10","'+R4","6","caida_disponibilidad","critico","abierta","2026-12-03T17:45:00Z","","900"`,
+		`"9","'-R3","5","caida_disponibilidad","critico","abierta","2026-12-03T17:40:00Z","","1200"`,
+		`"8","Router, ""núcleo""","4","caida_disponibilidad","critico","abierta","2026-12-03T17:30:00.25Z","","1800"`,
+		`"7","'=HYPERLINK(""x"")","","caida_disponibilidad","critico","resuelta","2026-12-03T16:30:00Z","2026-12-03T16:30:59.5Z","60"`,
 	}, "\r\n")
 	if got != want {
 		t.Fatalf("CSV:\n%q\nquería:\n%q", got, want)

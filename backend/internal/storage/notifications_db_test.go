@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"monitor-red/backend/internal/alerts"
 	"monitor-red/backend/internal/audit"
 	"monitor-red/backend/internal/devices"
 	"monitor-red/backend/internal/monitoring"
@@ -239,7 +240,7 @@ RETURNING id,updated_at`).Scan(&target.DeviceID, &target.UpdatedAt)
 	record(false)
 	alertStore := NewAlertStore(pool)
 	alert, err := alertStore.Resolve(ctx, 2, 1)
-	if err != nil || alert.State != "resuelta" {
+	if err != nil || alert.State != "resuelta" || alert.Severity != alerts.LevelCritical {
 		t.Fatalf("resolver: %+v %v", alert, err)
 	}
 	if _, err := alertStore.Resolve(ctx, 2, 1); err != nil {

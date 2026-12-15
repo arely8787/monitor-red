@@ -506,7 +506,7 @@
     .filter(d => d.metodo === 'restconf' && (d.cpu !== null || d.memoria !== null))
     .slice(0, 6))
 
-  const criticas = computed(() => t.alertasActivas.value.filter(a => a.severidad === 'critica').length)
+  const criticas = computed(() => t.alertasActivas.value.filter(a => a.severidad === 'critico').length)
   const sinAsignar = computed(() => t.tickets.value.filter(x => x.asignadoA === null).length)
 
   function ultimaDe (id: number) {
@@ -830,6 +830,7 @@
 
 .row__sev--crit { background: var(--crit); box-shadow: 0 0 10px rgba(255, 93, 115, 0.5); }
 .row__sev--warn { background: var(--warn); }
+.row__sev--low { background: var(--low); }
 
 .row__body {
   flex: 1;
