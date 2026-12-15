@@ -1,3 +1,4 @@
+import type { EstadoEnvio } from '@/api/historialWhatsapp'
 import { type Severidad, severidadInfo } from '@/api/alertas'
 import { api } from '@/api/client'
 
@@ -21,6 +22,8 @@ export interface Notificacion {
   createdAt: string
   /** Nivel de la alerta vinculada; null si no hay alerta o se eliminó. */
   severidad: Severidad | null
+  /** Estado del mensaje de WhatsApp de este aviso; null si no se mandó o ya no está en el historial. */
+  whatsapp: EstadoEnvio | null
 }
 
 export interface PaginaNotificaciones {
@@ -55,6 +58,13 @@ export function tonoNotificacion (n: Notificacion) {
     return severidadInfo[n.severidad].tono
   }
   return tipoNotificacionInfo[n.tipo].tono
+}
+
+/** Cómo le fue al mensaje de WhatsApp del mismo aviso. */
+export const whatsappTexto: Record<EstadoEnvio, string> = {
+  pendiente: 'WhatsApp en camino',
+  enviado: 'Enviado por WhatsApp',
+  fallido: 'No se pudo enviar por WhatsApp',
 }
 
 /** A dónde lleva una notificación al abrirla. */

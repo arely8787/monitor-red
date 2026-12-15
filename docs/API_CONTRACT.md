@@ -695,7 +695,8 @@ GET /api/notificaciones?leida=false&limit=2
       "alertId": 24,
       "ticketId": 31,
       "createdAt": "2026-12-04T01:12:00Z",
-      "severidad": "critico"
+      "severidad": "critico",
+      "whatsapp": "enviado"
     },
     {
       "id": 37,
@@ -706,7 +707,8 @@ GET /api/notificaciones?leida=false&limit=2
       "alertId": 24,
       "ticketId": 31,
       "createdAt": "2026-12-04T00:58:00Z",
-      "severidad": "critico"
+      "severidad": "critico",
+      "whatsapp": "enviado"
     }
   ],
   "nextCursor": 37,
@@ -727,7 +729,10 @@ campana.
 recurso, o son `null` si no aplica o si el recurso se eliminó. `severidad`
 es el nivel actual de la alerta vinculada (`bajo`, `medio` o `critico`), o
 `null` si no hay alerta; el ícono de una alerta abierta usa el color de ese
-nivel.
+nivel. `whatsapp` dice cómo le fue al mensaje de WhatsApp de ese mismo aviso a
+esa misma persona (`pendiente`, `enviado` o `fallido`), o `null` si no se le
+mandó (nivel o switch apagado, anti-spam, resolución manual) o si ya no está en
+el historial.
 
 **Cuándo se crean** (en la misma transacción que el evento, así que no hay
 notificación sin evento ni evento sin notificación):
@@ -1037,6 +1042,7 @@ GET /api/auditoria?recurso=dispositivo&limit=2
 | `enlace.crear` | POST `/api/enlaces` | `{extremos,descripcion}` como se guardaron |
 | `enlace.eliminar` | DELETE `/api/enlaces/:id` | `{extremos,descripcion}` como estaban antes de borrar |
 | `configuracion.editar` | PATCH `/api/configuracion` | `{cambios}` con el intervalo o el umbral que cambió. Usa `recursoId=1`. |
+| `configuracion.editar_whatsapp` | PATCH `/api/configuracion/whatsapp` | `{cambios}` con `activo`, `niveles` (como texto: `medio, critico, estable`) o `antispamMinutos`. Usa `recursoId=2`. |
 | `notificacion_whatsapp.editar` | PATCH `/api/notificaciones-whatsapp/:id` | `{dispositivo,cambios}` con `estadoAtencion` o `nota` |
 | `notificacion_whatsapp.eliminar` | DELETE `/api/notificaciones-whatsapp/:id` | `{dispositivo,nivel,descripcion,destinatario,telefono,estadoEnvio,creadoEn}`, con el teléfono enmascarado |
 | `notificacion_whatsapp.limpiar` | Ninguna: limpieza diaria automática | `{eliminados,retencionDias}`. La hace el sistema: `usuarioId=0`, `usuarioNombre="Sistema"` y `recursoId=0`. Hay una entrada por día, aunque `eliminados` sea 0. |
@@ -1164,6 +1170,34 @@ configuración persistida al reiniciarse o al atender un PATCH de esta ruta.
 `configuracion` con `recursoId=1`, en la misma transacción. Si falla la
 auditoría, se revierte el ajuste y la configuración activa del proceso se
 conserva. Se puede consultar con `GET /api/auditoria?recurso=configuracion`.
+
+## Configuración de WhatsApp
+
+| Método y ruta | Acceso | Resultado |
+|---|---|---|
+| GET `/api/configuracion/whatsapp` | Admin con sesión y CSRF | 200 con los ajustes. |
+| PATCH `/api/configuracion/whatsapp` | Admin con sesión y CSRF | 200 con los ajustes después del cambio. |
+
+```json
+{"activo":true,"niveles":["medio","critico","estable"],"antispamMinutos":15}
+```
+
+| Campo | Predeterminado | Valores admitidos |
+|---|---|---|
+| `activo` | `true` | Switch global. Al apagarlo no se encola nada y los mensajes pendientes quedan como `fallido`. |
+| `niveles` | `["medio","critico","estable"]` | Lista con `bajo`, `medio`, `critico` y `estable`. Debe incluir al menos uno distinto de `estable`. Se devuelve sin repetidos y en ese orden. |
+| `antispamMinutos` | `15` | Entero de `0` a `1440`. Dentro de ese tiempo no se repite la misma alerta del mismo equipo a la misma persona; `0` lo desactiva. |
+
+`estable` solo llega a quien se le encoló la apertura de esa alerta: una alerta
+de nivel bajo que no se avisó tampoco manda su recuperación. Los niveles se
+aplican al crear el aviso; los mensajes que ya estaban en la cola salen igual.
+El mensaje de prueba no depende de los niveles, pero sí de `activo`.
+
+Se guardan en `whatsapp_ajustes` y se leen de PostgreSQL en cada aviso y en
+cada ciclo de envío, así las dos réplicas respetan el mismo valor sin
+reiniciar. `PATCH` acepta uno o varios campos y conserva los omitidos. Sin
+cambios reales no escribe en la bitácora. Errores: los mismos que
+`/api/configuracion`.
 
 ## Convenciones propuestas
 

@@ -139,8 +139,11 @@
     <!-- ───────── Bitácora (GET /api/auditoria) ───────── -->
     <BitacoraAuditoria v-else-if="activeTab === 'Bitácora'" :usuarios="usuarios" />
 
-    <!-- ───────── Configuración del monitoreo (GET/PATCH /api/configuracion) ───────── -->
-    <ConfiguracionMonitoreo v-else />
+    <!-- ───────── Configuración (GET/PATCH /api/configuracion y /api/configuracion/whatsapp) ───────── -->
+    <template v-else>
+      <ConfiguracionMonitoreo />
+      <ConfiguracionWhatsapp />
+    </template>
 
     <!-- ───────── Alta / edición ───────── -->
     <v-dialog v-model="dlgUsuario" max-width="480" :persistent="guardando">
@@ -280,6 +283,7 @@
   import { type CambiosUsuario, PASSWORD_MIN, usuariosApi, validarPassword } from '@/api/usuarios'
   import BitacoraAuditoria from '@/components/admin/BitacoraAuditoria.vue'
   import ConfiguracionMonitoreo from '@/components/admin/ConfiguracionMonitoreo.vue'
+  import ConfiguracionWhatsapp from '@/components/admin/ConfiguracionWhatsapp.vue'
   import AppFrame from '@/components/AppFrame.vue'
   import SegmentedControl from '@/components/SegmentedControl.vue'
   import TabBar from '@/components/TabBar.vue'

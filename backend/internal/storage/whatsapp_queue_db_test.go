@@ -161,6 +161,9 @@ func TestWhatsAppEnqueueOnOpenAndResolve(t *testing.T) {
 	if _, err := pool.Exec(context.Background(), `UPDATE monitor_settings SET muestras_umbral=1 WHERE id=1`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := pool.Exec(context.Background(), `UPDATE whatsapp_ajustes SET niveles='{bajo,medio,critico,estable}' WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
 	cpu := 87
 	device.record(true, &cpu)
 	rows = waRows(t, pool)

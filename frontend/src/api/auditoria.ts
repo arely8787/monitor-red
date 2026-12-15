@@ -52,6 +52,7 @@ const acciones: Record<string, string> = {
   'enlace.crear': 'Agregó un enlace',
   'enlace.eliminar': 'Eliminó un enlace',
   'configuracion.editar': 'Cambió la configuración del monitoreo',
+  'configuracion.editar_whatsapp': 'Cambió la configuración de WhatsApp',
   'notificacion_whatsapp.editar': 'Editó una notificación',
   'notificacion_whatsapp.eliminar': 'Eliminó una notificación',
   'notificacion_whatsapp.limpiar': 'Limpieza automática',

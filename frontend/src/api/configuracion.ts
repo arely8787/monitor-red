@@ -1,3 +1,4 @@
+import type { NivelAviso } from '@/api/historialWhatsapp'
 import { api } from '@/api/client'
 
 /*
@@ -26,6 +27,21 @@ export interface ConfiguracionMonitoreo {
 export const configuracionApi = {
   obtener: (signal?: AbortSignal) => api<ConfiguracionMonitoreo>('/api/configuracion', { signal, csrf: true }),
   actualizar: (c: Partial<ConfiguracionMonitoreo>) => api<ConfiguracionMonitoreo>('/api/configuracion', { method: 'PATCH', body: c }),
+}
+
+/** Ajustes de WhatsApp: el servidor los lee de la base en cada aviso. */
+export interface AjustesWhatsapp {
+  /** Switch global. */
+  activo: boolean
+  /** Niveles que generan mensaje; al menos uno distinto de estable. */
+  niveles: NivelAviso[]
+  /** 0 a 1440; 0 lo desactiva. */
+  antispamMinutos: number
+}
+
+export const ajustesWhatsappApi = {
+  obtener: (signal?: AbortSignal) => api<AjustesWhatsapp>('/api/configuracion/whatsapp', { signal, csrf: true }),
+  actualizar: (c: Partial<AjustesWhatsapp>) => api<AjustesWhatsapp>('/api/configuracion/whatsapp', { method: 'PATCH', body: c }),
 }
 
 /** Segundos de una duración de Go ("1m30s", "90s", "1.5m", "2h"), o null si no es válida. */

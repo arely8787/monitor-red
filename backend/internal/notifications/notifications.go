@@ -31,6 +31,10 @@ type Notification struct {
 	// Severity es el nivel de la alerta vinculada (bajo, medio o critico);
 	// null si no hay alerta o se eliminó.
 	Severity *string `json:"severidad"`
+	// WhatsApp es el estado del mensaje de este mismo aviso al mismo usuario
+	// (pendiente, enviado o fallido); null si no se le mandó o ya no está en el
+	// historial.
+	WhatsApp *string `json:"whatsapp"`
 }
 
 type Query struct {

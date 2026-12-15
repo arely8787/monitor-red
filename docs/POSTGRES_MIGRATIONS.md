@@ -45,6 +45,11 @@ La versión `00022_whatsapp_retencion.sql` agrega `whatsapp_ajustes.ultima_limpi
 y el recurso `notificacion_whatsapp` a `audit_log`. Su Down también se rechaza
 si la bitácora ya tiene entradas de ese recurso (la limpieza diaria crea una).
 
+La versión `00023_whatsapp_niveles.sql` agrega `whatsapp_ajustes.niveles`, los
+niveles que generan mensaje. Las bases existentes quedan con `medio`, `critico`
+y `estable`: el nivel `bajo` deja de enviarse hasta que se active. El Down
+retira la columna.
+
 Las migraciones usan las transacciones de Goose. Los Down evitan `DROP CASCADE`
 y son destructivos para las tablas o columnas retiradas. Úsalos solamente en
 bases descartables. Para corregir una base recuperada después de una

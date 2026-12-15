@@ -24,12 +24,6 @@ type querier interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }
 
-func readWhatsAppSettings(ctx context.Context, q querier) (whatsapp.Ajustes, error) {
-	var a whatsapp.Ajustes
-	err := q.QueryRow(ctx, `SELECT activo, antispam_minutos FROM whatsapp_ajustes WHERE id=1`).Scan(&a.Activo, &a.AntispamMinutos)
-	return a, err
-}
-
 func (q *WhatsAppQueue) Ajustes(ctx context.Context) (whatsapp.Ajustes, error) {
 	return readWhatsAppSettings(ctx, q.pool)
 }
@@ -110,10 +104,11 @@ type whatsAppEvent struct {
 // WhatsApp activado y teléfono, en la transacción que abrió o resolvió la
 // alerta. Los ajustes se leen de la base en esa misma transacción:
 //   - con el switch apagado no se encola nada;
+//   - solo se encolan los niveles elegidos en la configuración;
 //   - anti-spam: si la misma alerta (tipo e interfaz) del mismo equipo ya se le
 //     notificó a esa persona en los últimos N minutos, no se repite;
 //   - el aviso estable solo se encola a quien se le encoló la apertura de esa
-//     misma alerta: si la apertura se saltó (anti-spam, switch apagado o
+//     misma alerta: si la apertura se saltó (anti-spam, nivel o switch apagado, o
 //     WhatsApp desactivado en ese momento), tampoco se manda el estable.
 //
 // El índice único por alerta, usuario y nivel impide encolar dos veces lo mismo.
@@ -143,6 +138,9 @@ WHERE active AND whatsapp_activo AND telefono_whatsapp IS NOT NULL ORDER BY id`)
 	}
 
 	for _, event := range events {
+		if !settings.Avisa(event.level) {
+			continue
+		}
 		var deviceID *int64
 		var interfaceName, ip *string
 		var resolvedAt *time.Time

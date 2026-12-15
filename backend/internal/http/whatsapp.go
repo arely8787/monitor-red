@@ -12,9 +12,16 @@ import (
 	"github.com/gofiber/fiber/v3"
 )
 
+// whatsAppRepository reúne el historial y los ajustes.
+type whatsAppRepository interface {
+	whatsapp.Registros
+	whatsapp.EditorAjustes
+}
+
 // registerWhatsApp expone el historial: el admin ve, edita y elimina todo; el
-// lector solo ve y edita lo suyo.
-func registerWhatsApp(app *fiber.App, requireSession, protectWrite fiber.Handler, repository whatsapp.Registros) {
+// lector solo ve y edita lo suyo. Los ajustes son solo del admin y, como los
+// del monitoreo, piden la cabecera anti-CSRF también en el GET.
+func registerWhatsApp(app *fiber.App, requireSession, protectWrite fiber.Handler, repository whatsAppRepository) {
 	group := app.Group("/api/notificaciones-whatsapp", requireSession)
 	h := whatsAppHandler{repository: repository}
 	group.Get("/", h.list)
@@ -22,9 +29,12 @@ func registerWhatsApp(app *fiber.App, requireSession, protectWrite fiber.Handler
 	group.Get("/:id", h.get)
 	group.Patch("/:id", protectWrite, h.update)
 	group.Delete("/:id", adminOnly, protectWrite, h.remove)
+
+	app.Get("/api/configuracion/whatsapp", requireSession, adminOnly, protectWrite, h.settings)
+	app.Patch("/api/configuracion/whatsapp", requireSession, adminOnly, protectWrite, h.updateSettings)
 }
 
-type whatsAppHandler struct{ repository whatsapp.Registros }
+type whatsAppHandler struct{ repository whatsAppRepository }
 
 // whatsAppOwner es nil solo para el admin; cualquier otro rol queda limitado a
 // sus propias filas.
@@ -157,6 +167,48 @@ func (h whatsAppHandler) test(c fiber.Ctx) error {
 		return err
 	}
 	return c.Status(fiber.StatusAccepted).JSON(item)
+}
+
+func (h whatsAppHandler) settings(c fiber.Ctx) error {
+	settings, err := h.repository.Ajustes(c.Context())
+	if err != nil {
+		return err
+	}
+	return c.JSON(settings)
+}
+
+func (h whatsAppHandler) updateSettings(c fiber.Ctx) error {
+	var fields map[string]json.RawMessage
+	if err := jsonBody(c, &fields); err != nil {
+		return err
+	}
+	var changes whatsapp.CambiosAjustes
+	for key, raw := range fields {
+		switch key {
+		case "activo":
+			if err := json.Unmarshal(raw, &changes.Activo); err != nil || changes.Activo == nil {
+				return badRequest(errors.New("activo debe ser true o false"))
+			}
+		case "niveles":
+			if err := json.Unmarshal(raw, &changes.Niveles); err != nil || changes.Niveles == nil {
+				return badRequest(errors.New("niveles debe ser una lista de textos"))
+			}
+		case "antispamMinutos":
+			if err := json.Unmarshal(raw, &changes.AntispamMinutos); err != nil || changes.AntispamMinutos == nil {
+				return badRequest(errors.New("antispamMinutos debe ser un entero"))
+			}
+		default:
+			return badRequest(errors.New("solo puedes cambiar activo, niveles y antispamMinutos"))
+		}
+	}
+	if err := changes.Validar(); err != nil {
+		return badRequest(err)
+	}
+	settings, err := h.repository.EditarAjustes(c.Context(), changes)
+	if err != nil {
+		return err
+	}
+	return c.JSON(settings)
 }
 
 func whatsAppID(c fiber.Ctx) (int64, error) {

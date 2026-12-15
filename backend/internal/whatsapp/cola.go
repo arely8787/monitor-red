@@ -25,12 +25,6 @@ func Reintento(intentos int) (espera time.Duration, final bool) {
 // switch global está apagado.
 const MotivoDesactivado = "No se envió: las notificaciones por WhatsApp estaban desactivadas."
 
-// Ajustes de WhatsApp guardados en PostgreSQL.
-type Ajustes struct {
-	Activo          bool
-	AntispamMinutos int
-}
-
 // Pendiente es un mensaje listo para enviarse.
 type Pendiente struct {
 	ID       int64

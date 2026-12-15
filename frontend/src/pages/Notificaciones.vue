@@ -77,6 +77,10 @@
             <span class="ev__body">
               <span class="ev__title">{{ n.titulo }}</span>
               <span class="ev__text">{{ n.mensaje }}</span>
+
+              <span v-if="n.whatsapp" class="ev__wa" :class="`is-${n.whatsapp}`">
+                <v-icon icon="mdi-whatsapp" size="13" />{{ whatsappTexto[n.whatsapp] }}
+              </span>
             </span>
 
             <span class="ev__side">
@@ -98,7 +102,7 @@
   import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
   import { useRouter } from 'vue-router'
   import { ApiError, mensajePorTipo } from '@/api/client'
-  import { destinoNotificacion, type Notificacion, notificacionesApi, tipoNotificacionInfo, tonoNotificacion } from '@/api/notificaciones'
+  import { destinoNotificacion, type Notificacion, notificacionesApi, tipoNotificacionInfo, tonoNotificacion, whatsappTexto } from '@/api/notificaciones'
   import AppFrame from '@/components/AppFrame.vue'
   import SegmentedControl from '@/components/SegmentedControl.vue'
   import { refrescarResumenRed } from '@/composables/useResumenRed'
@@ -407,6 +411,18 @@
   font-size: 12.5px;
   color: var(--fg-3);
 }
+
+.ev__wa {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--fg-3);
+}
+
+.ev__wa.is-enviado { color: var(--ok); }
+.ev__wa.is-fallido { color: var(--crit); }
 
 .ev__side {
   display: flex;

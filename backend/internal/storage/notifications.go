@@ -18,11 +18,16 @@ func NewNotificationStore(pool *pgxpool.Pool) *NotificationStore {
 }
 
 const notificationColumns = `id,tipo,titulo,mensaje,leida,alert_id,ticket_id,created_at,
-  (SELECT a.severidad FROM alerts a WHERE a.id=notifications.alert_id) AS severidad`
+  (SELECT a.severidad FROM alerts a WHERE a.id=notifications.alert_id) AS severidad,
+  (SELECT w.estado_envio FROM notificaciones_whatsapp w
+   WHERE w.alerta_id=notifications.alert_id AND w.usuario_id=notifications.user_id
+     AND CASE notifications.tipo WHEN 'alerta_abierta' THEN w.nivel<>'estable'
+       WHEN 'alerta_resuelta' THEN w.nivel='estable' ELSE FALSE END
+   ORDER BY w.id LIMIT 1) AS whatsapp`
 
 func scanNotification(row rowScanner) (notifications.Notification, error) {
 	var n notifications.Notification
-	err := row.Scan(&n.ID, &n.Type, &n.Title, &n.Message, &n.Read, &n.AlertID, &n.TicketID, &n.CreatedAt, &n.Severity)
+	err := row.Scan(&n.ID, &n.Type, &n.Title, &n.Message, &n.Read, &n.AlertID, &n.TicketID, &n.CreatedAt, &n.Severity, &n.WhatsApp)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return n, notifications.ErrNotFound
 	}

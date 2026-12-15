@@ -58,6 +58,8 @@ export const historialWhatsappApi = {
   obtener: (id: number, signal?: AbortSignal) => api<DetalleWhatsapp>(`${ruta}/${id}`, { signal }),
   editar: (id: number, cambios: CambiosWhatsapp) => api<DetalleWhatsapp>(`${ruta}/${id}`, { method: 'PATCH', body: cambios }),
   eliminar: (id: number) => api<void>(`${ruta}/${id}`, { method: 'DELETE' }),
+  /** Deja un mensaje de prueba en la cola para el número de quien tiene la sesión. */
+  prueba: () => api<DetalleWhatsapp>(`${ruta}/prueba`, { method: 'POST' }),
 }
 
 interface Etiqueta { label: string, tono: 'crit' | 'warn' | 'low' | 'ok' | 'info' | 'mute' }
