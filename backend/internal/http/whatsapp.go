@@ -5,7 +5,6 @@ import (
 	"errors"
 	"strconv"
 
-	"monitor-red/backend/internal/audit"
 	"monitor-red/backend/internal/auth"
 	"monitor-red/backend/internal/whatsapp"
 
@@ -18,7 +17,7 @@ type whatsAppRepository interface {
 	whatsapp.EditorAjustes
 }
 
-// registerWhatsApp expone el historial: el admin ve, edita y elimina todo; el
+// registerWhatsApp expone el historial: solo el admin puede eliminar; el
 // lector solo ve y edita lo suyo. Los ajustes son solo del admin y, como los
 // del monitoreo, piden la cabecera anti-CSRF también en el GET.
 func registerWhatsApp(app *fiber.App, requireSession, protectWrite fiber.Handler, repository whatsAppRepository) {
@@ -36,11 +35,10 @@ func registerWhatsApp(app *fiber.App, requireSession, protectWrite fiber.Handler
 
 type whatsAppHandler struct{ repository whatsAppRepository }
 
-// whatsAppOwner es nil solo para el admin; cualquier otro rol queda limitado a
-// sus propias filas.
+// Un propietario nil permite consultar y editar todo el historial.
 func whatsAppOwner(c fiber.Ctx) *int64 {
 	user := c.Locals(currentUserKey{}).(auth.User)
-	if user.Role == auth.Admin {
+	if auth.Can(user.Role, auth.ManageAllWhatsApp) {
 		return nil
 	}
 	return &user.ID
@@ -134,10 +132,7 @@ func (h whatsAppHandler) update(c fiber.Ctx) error {
 	if err := changes.Validar(); err != nil {
 		return badRequest(err)
 	}
-	// El lector también edita, así que el actor no lo pone adminOnly.
-	user := c.Locals(currentUserKey{}).(auth.User)
-	ctx := audit.WithActor(c.Context(), audit.Actor{ID: user.ID, Name: user.Name})
-	item, err := h.repository.Editar(ctx, id, whatsAppOwner(c), changes)
+	item, err := h.repository.Editar(c.Context(), id, whatsAppOwner(c), changes)
 	if err != nil {
 		return err
 	}

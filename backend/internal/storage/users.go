@@ -57,6 +57,14 @@ func (s *UserStore) Get(ctx context.Context, id int64) (auth.User, error) {
 	return scanUser(s.pool.QueryRow(ctx, "SELECT "+userColumns+" FROM users WHERE id=$1", id))
 }
 
+func (s *UserStore) Assignable(ctx context.Context) ([]auth.Assignee, error) {
+	rows, err := s.pool.Query(ctx, "SELECT id,nombre FROM users WHERE active ORDER BY nombre,id")
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[auth.Assignee])
+}
+
 func (s *UserStore) List(ctx context.Context, after int64, limit int) ([]auth.User, error) {
 	rows, err := s.pool.Query(ctx, "SELECT "+userColumns+" FROM users WHERE id>$1 ORDER BY id LIMIT $2", after, limit)
 	if err != nil {

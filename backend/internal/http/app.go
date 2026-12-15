@@ -47,12 +47,13 @@ func New(repository devices.Repository, allowedOrigins string, ping func(context
 	app.Patch("/api/auth/me", authentication.require, protectWrite, authentication.updateMe)
 	app.Post("/api/auth/logout", authentication.require, protectWrite, authentication.logout)
 
-	users := app.Group("/api/usuarios", authentication.require, adminOnly)
-	users.Get("/", authentication.listUsers)
-	users.Get("/:id", authentication.getUser)
-	users.Post("/", protectWrite, authentication.createUser)
-	users.Patch("/:id", protectWrite, authentication.updateUser)
-	users.Put("/:id/password", protectWrite, authentication.changePassword)
+	users := app.Group("/api/usuarios", authentication.require)
+	users.Get("/asignables", requirePermission(auth.ManageTickets), authentication.assignable)
+	users.Get("/", adminOnly, authentication.listUsers)
+	users.Get("/:id", adminOnly, authentication.getUser)
+	users.Post("/", adminOnly, protectWrite, authentication.createUser)
+	users.Patch("/:id", adminOnly, protectWrite, authentication.updateUser)
+	users.Put("/:id/password", adminOnly, protectWrite, authentication.changePassword)
 
 	app.Get("/api/dashboard", authentication.require, dashboardHandler{repository: dashboardRepository}.summary)
 	app.Get("/api/reportes", authentication.require, reportHandler{repository: reportRepository}.get)
@@ -82,23 +83,23 @@ func New(repository devices.Repository, allowedOrigins string, ping func(context
 	devicesGroup.Post("/", adminOnly, protectWrite, h.create)
 	devicesGroup.Put("/:id", adminOnly, protectWrite, h.update)
 	devicesGroup.Delete("/:id", adminOnly, protectWrite, h.delete)
-	devicesGroup.Post("/:id/conectividad", adminOnly, protectWrite, connectivity.test)
+	devicesGroup.Post("/:id/conectividad", requirePermission(auth.TestConnectivity), protectWrite, connectivity.test)
 
 	alertsGroup := app.Group("/api/alertas", authentication.require)
 	alertsAPI := alertHandler{repository: alertRepository}
 	alertsGroup.Get("/", alertsAPI.list)
 	alertsGroup.Get("/activas", alertsAPI.active)
 	alertsGroup.Get("/:id", alertsAPI.get)
-	alertsGroup.Patch("/:id", adminOnly, protectWrite, alertsAPI.resolve)
+	alertsGroup.Patch("/:id", requirePermission(auth.ResolveAlerts), protectWrite, alertsAPI.resolve)
 
 	ticketsGroup := app.Group("/api/tickets", authentication.require)
 	ticketsAPI := ticketHandler{repository: ticketRepository}
 	ticketsGroup.Get("/", ticketsAPI.list)
 	ticketsGroup.Get("/:id", ticketsAPI.get)
-	ticketsGroup.Post("/", adminOnly, protectWrite, ticketsAPI.create)
-	ticketsGroup.Patch("/:id", adminOnly, protectWrite, ticketsAPI.update)
+	ticketsGroup.Post("/", requirePermission(auth.ManageTickets), protectWrite, ticketsAPI.create)
+	ticketsGroup.Patch("/:id", requirePermission(auth.ManageTickets), protectWrite, ticketsAPI.update)
 	ticketsGroup.Get("/:id/comentarios", ticketsAPI.listComments)
-	ticketsGroup.Post("/:id/comentarios", adminOnly, protectWrite, ticketsAPI.addComment)
+	ticketsGroup.Post("/:id/comentarios", requirePermission(auth.ManageTickets), protectWrite, ticketsAPI.addComment)
 	return app
 }
 

@@ -11,7 +11,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 )
 
-// registerNotifications deja las rutas abiertas a admin y lector: cada uno
+// registerNotifications permite el acceso a todos los roles: cada uno
 // solo ve y marca su propia bandeja.
 func registerNotifications(app *fiber.App, requireSession, protectWrite fiber.Handler, repository notifications.Repository) {
 	group := app.Group("/api/notificaciones", requireSession)

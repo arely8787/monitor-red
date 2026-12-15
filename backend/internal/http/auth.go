@@ -191,21 +191,36 @@ func (a *Authentication) require(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	if !user.Active || user.Version != session.Version || !auth.ValidRole(session.Role) || !slices.Contains(user.Roles, session.Role) {
+	if !user.Active || user.Version != session.Version || !auth.Can(session.Role, auth.AccessAccount) || !slices.Contains(user.Roles, session.Role) {
 		return fiber.ErrUnauthorized
 	}
 	user.Role = session.Role
 	c.Locals(currentUserKey{}, user)
+	c.SetContext(audit.WithActor(c.Context(), audit.Actor{ID: user.ID, Name: user.Name}))
 	return c.Next()
 }
 
-func adminOnly(c fiber.Ctx) error {
-	user := c.Locals(currentUserKey{}).(auth.User)
-	if user.Role != auth.Admin {
-		return errAdminOnly
+var adminOnly = requirePermission(auth.Administer)
+
+func requirePermission(permission auth.Permission) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		user := c.Locals(currentUserKey{}).(auth.User)
+		if !auth.Can(user.Role, permission) {
+			if permission == auth.Administer {
+				return errAdminOnly
+			}
+			return fiber.NewError(fiber.StatusForbidden, "Tu rol activo no permite esta acción.")
+		}
+		return c.Next()
 	}
-	c.SetContext(audit.WithActor(c.Context(), audit.Actor{ID: user.ID, Name: user.Name}))
-	return c.Next()
+}
+
+func (a *Authentication) assignable(c fiber.Ctx) error {
+	items, err := a.Users.Assignable(c.Context())
+	if err != nil {
+		return err
+	}
+	return c.JSON(fiber.Map{"items": items})
 }
 
 func (a *Authentication) logout(c fiber.Ctx) error {
@@ -261,7 +276,7 @@ func userPatch(c fiber.Ctx) (auth.Changes, error) {
 	return patch, nil
 }
 
-// updateMe deja que cada usuario, admin o lector, cambie solo su número de
+// updateMe deja que cada usuario cambie solo su número de
 // WhatsApp y si quiere recibir avisos. Cualquier otro campo se rechaza.
 func (a *Authentication) updateMe(c fiber.Ctx) error {
 	user := c.Locals(currentUserKey{}).(auth.User)
@@ -295,7 +310,6 @@ func (a *Authentication) updateMe(c fiber.Ctx) error {
 			return fiber.NewError(fiber.StatusBadRequest, "desde tu perfil solo puedes cambiar telefonoWhatsapp y whatsappActivo")
 		}
 	}
-	c.SetContext(audit.WithActor(c.Context(), audit.Actor{ID: user.ID, Name: user.Name}))
 	updated, err := a.Users.Update(c.Context(), user.ID, patch, nil)
 	if err != nil {
 		return err

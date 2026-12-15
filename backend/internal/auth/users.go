@@ -49,7 +49,13 @@ type Changes struct {
 	WhatsApp *bool   `json:"whatsappActivo"`
 }
 
+type Assignee struct {
+	ID   int64  `json:"id"`
+	Name string `json:"nombre"`
+}
+
 type Users interface {
+	Assignable(context.Context) ([]Assignee, error)
 	RecordLogin(context.Context, User) error
 	FindLogin(context.Context, string) (User, string, error)
 	Get(context.Context, int64) (User, error)

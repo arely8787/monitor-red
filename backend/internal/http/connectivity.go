@@ -35,7 +35,7 @@ func (h *Connectivity) test(c fiber.Ctx) error {
 
 func hideRESTCONFUsername(c fiber.Ctx, device *devices.Device) {
 	user, ok := c.Locals(currentUserKey{}).(auth.User)
-	if device.RESTCONF != nil && (!ok || user.Role != auth.Admin) {
+	if device.RESTCONF != nil && (!ok || !auth.Can(user.Role, auth.ViewRESTCONFUsername)) {
 		settings := *device.RESTCONF
 		settings.Username = ""
 		device.RESTCONF = &settings

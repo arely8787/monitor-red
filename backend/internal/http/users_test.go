@@ -47,6 +47,16 @@ func (m *memoryUsers) Get(_ context.Context, id int64) (auth.User, error) {
 	}
 	return withRoles(user), nil
 }
+func (m *memoryUsers) Assignable(context.Context) ([]auth.Assignee, error) {
+	items := []auth.Assignee{}
+	for _, u := range m.items {
+		if u.Active {
+			items = append(items, auth.Assignee{ID: u.ID, Name: u.Name})
+		}
+	}
+	return items, nil
+}
+
 func (m *memoryUsers) List(_ context.Context, after int64, limit int) ([]auth.User, error) {
 	list := make([]auth.User, 0)
 	for id := after + 1; id < m.next && len(list) < limit; id++ {
