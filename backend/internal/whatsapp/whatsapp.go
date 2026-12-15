@@ -1,7 +1,7 @@
 // Package whatsapp envía avisos de alertas por WhatsApp.
 //
 // El proveedor se elige con WHATSAPP_PROVEEDOR: "log" escribe el mensaje en la
-// consola (desarrollo y pruebas) y "meta" usará la WhatsApp Cloud API.
+// consola (desarrollo y pruebas) y "meta" usa la WhatsApp Cloud API.
 package whatsapp
 
 import (
@@ -76,9 +76,7 @@ func Nuevo(c Config) (Enviador, string) {
 		return EnviadorLog{}, "WhatsApp: el proveedor meta requiere " + strings.Join(faltan, " y ") +
 			"; los mensajes se escribirán en la consola en lugar de enviarse"
 	}
-	// El enviador de Meta llega en la Tarea 10.
-	return EnviadorLog{}, "WhatsApp: el proveedor meta todavía no está disponible; " +
-		"los mensajes se escribirán en la consola en lugar de enviarse"
+	return nuevoMeta(c), ""
 }
 
 // EnviadorLog escribe el mensaje en la consola en lugar de enviarlo.

@@ -39,7 +39,7 @@ func TestNuevoNuncaFalla(t *testing.T) {
 		{"log", Config{Proveedor: ProveedorLog}, nil},
 		{"meta sin credenciales", Config{Proveedor: ProveedorMeta}, []string{"WHATSAPP_TOKEN", "WHATSAPP_PHONE_NUMBER_ID"}},
 		{"meta sin phone number id", Config{Proveedor: ProveedorMeta, Token: "secreto"}, []string{"WHATSAPP_PHONE_NUMBER_ID"}},
-		{"meta completo", Config{Proveedor: ProveedorMeta, Token: "secreto", PhoneNumberID: "123"}, []string{"todavía no está disponible"}},
+		{"meta completo", Config{Proveedor: ProveedorMeta, Token: "secreto", PhoneNumberID: "123"}, nil},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
