@@ -2,10 +2,11 @@ import { api, type Pagina } from '@/api/client'
 
 /* Bitácora de acciones de administración (docs/API_CONTRACT.md, "Auditoría implementada"). Solo admin. */
 
-export type RecursoAuditoria = 'usuario' | 'dispositivo' | 'alerta' | 'ticket' | 'enlace' | 'configuracion'
+export type RecursoAuditoria = 'usuario' | 'dispositivo' | 'alerta' | 'ticket' | 'enlace' | 'configuracion' | 'notificacion_whatsapp'
 
 export interface EntradaAuditoria {
   id: number
+  /** 0 es el sistema (tareas automáticas), con usuarioNombre "Sistema". */
   usuarioId: number | null
   usuarioNombre: string | null
   accion: string
@@ -34,6 +35,7 @@ export const recursoLabel: Record<RecursoAuditoria, string> = {
   ticket: 'Ticket',
   enlace: 'Enlace',
   configuracion: 'Configuración',
+  notificacion_whatsapp: 'Historial de WhatsApp',
 }
 
 const acciones: Record<string, string> = {
@@ -50,6 +52,10 @@ const acciones: Record<string, string> = {
   'enlace.crear': 'Agregó un enlace',
   'enlace.eliminar': 'Eliminó un enlace',
   'configuracion.editar': 'Cambió la configuración del monitoreo',
+  'configuracion.editar_whatsapp': 'Cambió la configuración de WhatsApp',
+  'notificacion_whatsapp.editar': 'Editó una notificación',
+  'notificacion_whatsapp.eliminar': 'Eliminó una notificación',
+  'notificacion_whatsapp.limpiar': 'Limpieza automática',
 }
 
 /** Acción en palabras; las desconocidas se muestran tal cual. */

@@ -48,22 +48,22 @@ func TestAuditAdministrativeRoutes(t *testing.T) {
 	ctx := context.Background()
 	pool := testDatabase(t)
 	users := NewUserStore(pool)
-	actor, err := users.Create(ctx, auth.User{Email: "actor@example.test", Name: "Nombre original", Role: auth.Admin}, "test-bootstrap-hash", true)
+	actor, err := users.Create(ctx, auth.User{Email: "actor@example.test", Name: "Nombre original", Roles: []string{auth.Admin}}, "test-bootstrap-hash", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	reader, err := users.Create(ctx, auth.User{Email: "lector@example.test", Name: "Lector", Role: auth.Reader}, "test-reader-hash", false)
+	reader, err := users.Create(ctx, auth.User{Email: "lector@example.test", Name: "Lector", Roles: []string{auth.Reader}}, "test-reader-hash", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherAdmin, err := users.Create(ctx, auth.User{Email: "otro@example.test", Name: "Otro admin", Role: auth.Admin}, "test-admin-hash", false)
+	otherAdmin, err := users.Create(ctx, auth.User{Email: "otro@example.test", Name: "Otro admin", Roles: []string{auth.Admin}}, "test-admin-hash", false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	sessions := &auditSessions{items: map[string]auth.Session{
-		"actor":  {UserID: actor.ID, Version: actor.Version},
-		"lector": {UserID: reader.ID, Version: reader.Version},
-		"otro":   {UserID: otherAdmin.ID, Version: otherAdmin.Version},
+		"actor":  {UserID: actor.ID, Version: actor.Version, Role: auth.Admin},
+		"lector": {UserID: reader.ID, Version: reader.Version, Role: auth.Reader},
+		"otro":   {UserID: otherAdmin.ID, Version: otherAdmin.Version, Role: auth.Admin},
 	}}
 	authentication, err := api.NewAuthentication(users, sessions, time.Hour, false)
 	if err != nil {
@@ -80,7 +80,7 @@ func TestAuditAdministrativeRoutes(t *testing.T) {
 	}
 	app := api.New(deviceStore, "http://localhost:3000", pool.Ping, authentication, nil, deviceStore, NewAlertStore(pool),
 		NewTicketStore(pool), NewDashboardStore(pool), NewTopologyStore(pool), NewNotificationStore(pool),
-		NewReportStore(pool), NewAuditStore(pool), settings)
+		NewReportStore(pool), NewAuditStore(pool), settings, NewWhatsAppHistoryStore(pool))
 
 	call := func(method, path, token, body string, wantStatus int) []byte {
 		t.Helper()
@@ -184,14 +184,24 @@ func TestAuditAdministrativeRoutes(t *testing.T) {
 	}
 
 	userID := run("POST", "/api/usuarios",
-		`{"email":"NUEVO@example.test","nombre":" Nuevo ","rol":"lector","password":"fixture-password-uno","usuarioId":100,"usuarioNombre":"suplantado"}`, 201,
-		"usuario.crear", 0, `{"email":"nuevo@example.test","nombre":"Nuevo","rol":"lector","activo":true}`)
+		`{"email":"NUEVO@example.test","nombre":" Nuevo ","roles":["lector"],"password":"fixture-password-uno","telefonoWhatsapp":"771 123 4567","usuarioId":100,"usuarioNombre":"suplantado"}`, 201,
+		"usuario.crear", 0, `{"email":"nuevo@example.test","nombre":"Nuevo","roles":["lector"],"activo":true,"telefonoWhatsapp":"+52771****567","whatsappActivo":true}`)
 	userPath := "/api/usuarios/" + strconv.FormatInt(userID, 10)
 	actorPath := fmt.Sprintf("/api/usuarios/%d", actor.ID)
 	run("PATCH", actorPath, `{"nombre":"Nombre posterior","email":"ACTOR@example.test"}`, 200, "usuario.editar", actor.ID,
 		`{"email":"actor@example.test","cambios":{"nombre":{"antes":"Nombre original","despues":"Nombre posterior"}}}`)
 	actorName = "Nombre posterior"
-	sessions.items["nuevo"] = auth.Session{UserID: userID, Version: 1}
+	// El teléfono se compara completo y se escribe enmascarado, aunque dos
+	// números distintos se vean iguales al ocultarlos.
+	run("PATCH", actorPath, `{"telefonoWhatsapp":"7711234567"}`, 200, "usuario.editar", actor.ID,
+		`{"email":"actor@example.test","cambios":{"telefonoWhatsapp":{"antes":null,"despues":"+52771****567"}}}`)
+	run("PATCH", "/api/auth/me", `{"telefonoWhatsapp":"+52 771 999 4567","whatsappActivo":true}`, 200, "usuario.editar", actor.ID,
+		`{"email":"actor@example.test","cambios":{"telefonoWhatsapp":{"antes":"+52771****567","despues":"+52771****567"},"whatsappActivo":{"antes":false,"despues":true}}}`)
+	var leaked int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE detalle::text ~ '1234567|9994567'`).Scan(&leaked); err != nil || leaked != 0 {
+		t.Fatalf("la bitácora guardó un teléfono completo: %d, %v", leaked, err)
+	}
+	sessions.items["nuevo"] = auth.Session{UserID: userID, Version: 1, Role: auth.Reader}
 	call("GET", "/api/auth/me", "nuevo", "", 200)
 	run("PUT", userPath+"/password", `{"password":"fixture-password-dos"}`, 204,
 		"usuario.cambiar_password", userID, `{"email":"nuevo@example.test"}`)
@@ -207,7 +217,7 @@ func TestAuditAdministrativeRoutes(t *testing.T) {
 
 	var alertID int64
 	if err := pool.QueryRow(ctx, `INSERT INTO alerts(device_id,dispositivo,tipo,severidad)
-VALUES ($1,'R1','caida_disponibilidad','critica') RETURNING id`, deviceID).Scan(&alertID); err != nil {
+VALUES ($1,'R1','caida_disponibilidad','critico') RETURNING id`, deviceID).Scan(&alertID); err != nil {
 		t.Fatal(err)
 	}
 	alertPath := fmt.Sprintf("/api/alertas/%d", alertID)
@@ -303,7 +313,8 @@ WHERE a.device_id=$1 AND a.resolution_source='automatica')`, deviceID).Scan(&aut
 		query = fmt.Sprintf("?usuarioId=%d&recurso=dispositivo&recursoId=%d&limit=1&cursor=%d", actor.ID, deviceID, *page.NextCursor)
 	}
 	all := list(fmt.Sprintf("?usuarioId=%d", actor.ID), "otro")
-	if len(all.Items) != 12 || all.Items[11].UserName != "Nombre original" || all.Items[10].UserName != "Nombre original" {
+	// 12 acciones originales más las 2 ediciones de teléfono de WhatsApp.
+	if len(all.Items) != 14 || all.Items[13].UserName != "Nombre original" || all.Items[12].UserName != "Nombre original" {
 		t.Fatal("se perdieron acciones o nombres históricos al borrar al actor")
 	}
 	if page := list("?recurso=enlace", "otro"); len(page.Items) != 2 {
@@ -396,5 +407,29 @@ to_regclass('devices') IS NOT NULL`).Scan(&auditExists, &devicesExist); err != n
 		if auditExists != (version == 15) || !devicesExist {
 			t.Fatalf("esquema inesperado en versión %d", version)
 		}
+	}
+}
+
+func TestAuditLoginRole(t *testing.T) {
+	pool := testDatabase(t)
+	seedUsers(t, pool)
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, "INSERT INTO user_roles VALUES (1,'operador')"); err != nil {
+		t.Fatal(err)
+	}
+	store := NewUserStore(pool)
+	u, err := store.Get(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.Role = auth.Operator
+	if err := store.RecordLogin(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	var ok bool
+	err = pool.QueryRow(ctx, `SELECT count(*)=1 FROM audit_log WHERE accion='usuario.login'
+ AND user_id=1 AND recurso_id=1 AND detalle='{"rol":"operador"}'::jsonb`).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatalf("falta el rol elegido en bitácora: %v", err)
 	}
 }

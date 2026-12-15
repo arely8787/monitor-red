@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"monitor-red/backend/internal/alerts"
 	"monitor-red/backend/internal/audit"
 	"monitor-red/backend/internal/devices"
 	"monitor-red/backend/internal/monitoring"
@@ -88,6 +89,18 @@ func inboxOf(t *testing.T, pool *pgxpool.Pool) []inboxEntry {
 
 // Usuarios: 1 admin activo, 2 lector activo, 3 lector inactivo.
 func seedUsers(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	_, err := pool.Exec(t.Context(), `INSERT INTO users(id,email,nombre,password_hash,active) VALUES
+ (1,'admin@example.test','Admin de prueba','x',TRUE),
+ (2,'lector@example.test','Lector de prueba','x',TRUE),
+ (3,'inactivo@example.test','Inactivo','x',FALSE);
+ INSERT INTO user_roles(user_id,rol) VALUES (1,'admin'),(2,'lector'),(3,'lector')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func seedLegacyUsers(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	_, err := pool.Exec(context.Background(), `INSERT INTO users(id,email,nombre,password_hash,rol,active) VALUES
  (1,'admin@example.test','Admin de prueba','x','admin',TRUE),
@@ -239,7 +252,7 @@ RETURNING id,updated_at`).Scan(&target.DeviceID, &target.UpdatedAt)
 	record(false)
 	alertStore := NewAlertStore(pool)
 	alert, err := alertStore.Resolve(ctx, 2, 1)
-	if err != nil || alert.State != "resuelta" {
+	if err != nil || alert.State != "resuelta" || alert.Severity != alerts.LevelCritical {
 		t.Fatalf("resolver: %+v %v", alert, err)
 	}
 	if _, err := alertStore.Resolve(ctx, 2, 1); err != nil {

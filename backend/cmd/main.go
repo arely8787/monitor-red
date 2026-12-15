@@ -16,6 +16,7 @@ import (
 	api "monitor-red/backend/internal/http"
 	"monitor-red/backend/internal/monitoring"
 	"monitor-red/backend/internal/storage"
+	"monitor-red/backend/internal/whatsapp"
 	"monitor-red/internal/web"
 
 	"github.com/gofiber/fiber/v3"
@@ -55,6 +56,10 @@ func run(command string) error {
 		if err := cfg.LoadHTTP(); err != nil {
 			return err
 		}
+	}
+	enviador, aviso := whatsapp.Nuevo(cfg.WhatsApp)
+	if command == "" && aviso != "" {
+		log.Println(aviso)
 	}
 	pool, err := storage.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -113,10 +118,35 @@ func run(command string) error {
 	deviceStore := storage.NewDeviceStore(pool, cipher)
 	prober := monitoring.NewProber(policy, cipher, cfg.MonitorTimeout)
 	connectivity := api.NewConnectivity(deviceStore, prober)
-	app := api.New(deviceStore, cfg.AllowedOrigins, ping, authentication, connectivity, deviceStore, storage.NewAlertStore(pool), storage.NewTicketStore(pool), storage.NewDashboardStore(pool), storage.NewTopologyStore(pool), storage.NewNotificationStore(pool), storage.NewReportStore(pool), storage.NewAuditStore(pool), settings)
+	app := api.New(deviceStore, cfg.AllowedOrigins, ping, authentication, connectivity, deviceStore, storage.NewAlertStore(pool), storage.NewTicketStore(pool), storage.NewDashboardStore(pool), storage.NewTopologyStore(pool), storage.NewNotificationStore(pool), storage.NewReportStore(pool), storage.NewAuditStore(pool), settings, storage.NewWhatsAppHistoryStore(pool))
 	web.Register(app)
 	stop, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stopSignals()
+	// La cola de envío de WhatsApp corre en cada réplica: FOR UPDATE SKIP
+	// LOCKED reparte las filas y cada mensaje sale una sola vez.
+	queue := storage.NewWhatsAppQueue(pool)
+	sender := whatsapp.Worker{Cola: queue, Enviador: enviador}
+	senderDone := make(chan struct{})
+	go func() {
+		defer close(senderDone)
+		sender.Run(stop)
+	}()
+	defer func() {
+		stopSignals()
+		<-senderDone
+	}()
+	// La retención también corre en cada réplica; la base deja que solo una
+	// limpie el historial cada día.
+	cleaner := whatsapp.Limpiador{Historial: queue, RetencionDias: cfg.WhatsApp.RetencionDias}
+	cleanerDone := make(chan struct{})
+	go func() {
+		defer close(cleanerDone)
+		cleaner.Run(stop)
+	}()
+	defer func() {
+		stopSignals()
+		<-cleanerDone
+	}()
 	if cfg.MonitorEnabled {
 		collector := monitoring.NewAvailabilityCollector(deviceStore, prober, cfg.MonitorDeviceIDs, settings, cfg.MonitorConcurrency)
 		done := make(chan struct{})
@@ -147,7 +177,7 @@ func bootstrapAdmin(ctx context.Context, users auth.Users) error {
 	if err != nil {
 		return err
 	}
-	if _, err := users.Create(ctx, auth.User{Email: email, Name: name, Role: auth.Admin}, hash, true); err != nil {
+	if _, err := users.Create(ctx, auth.User{Email: email, Name: name, Roles: []string{auth.Admin}}, hash, true); err != nil {
 		if errors.Is(err, auth.ErrAdminExists) || errors.Is(err, auth.ErrDuplicateEmail) {
 			return err
 		}

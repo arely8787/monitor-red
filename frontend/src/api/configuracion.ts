@@ -1,3 +1,4 @@
+import type { NivelAviso } from '@/api/historialWhatsapp'
 import { api } from '@/api/client'
 
 /*
@@ -11,11 +12,36 @@ export interface ConfiguracionMonitoreo {
   intervaloMonitoreo: string
   /** Fallos seguidos para abrir una alerta (2 a 100). */
   umbralFallosAlerta: number
+  /** CPU o memoria (%) que abre la alerta de nivel bajo (1 a 99, menor que umbralMuyAltoPct). */
+  umbralAltoPct: number
+  /** CPU o memoria (%) que abre la alerta de nivel medio (2 a 100). */
+  umbralMuyAltoPct: number
+  /** Muestras seguidas sobre el umbral para abrir (1 a 100). */
+  muestrasUmbral: number
+  /** Puntos por debajo del umbral para resolver (1 a 99, menor que umbralAltoPct). */
+  margenResolucionPct: number
+  /** Muestras seguidas por debajo de umbral − margen para resolver (1 a 100). */
+  muestrasResolucion: number
 }
 
 export const configuracionApi = {
   obtener: (signal?: AbortSignal) => api<ConfiguracionMonitoreo>('/api/configuracion', { signal, csrf: true }),
   actualizar: (c: Partial<ConfiguracionMonitoreo>) => api<ConfiguracionMonitoreo>('/api/configuracion', { method: 'PATCH', body: c }),
+}
+
+/** Ajustes de WhatsApp: el servidor los lee de la base en cada aviso. */
+export interface AjustesWhatsapp {
+  /** Switch global. */
+  activo: boolean
+  /** Niveles que generan mensaje; al menos uno distinto de estable. */
+  niveles: NivelAviso[]
+  /** 0 a 1440; 0 lo desactiva. */
+  antispamMinutos: number
+}
+
+export const ajustesWhatsappApi = {
+  obtener: (signal?: AbortSignal) => api<AjustesWhatsapp>('/api/configuracion/whatsapp', { signal, csrf: true }),
+  actualizar: (c: Partial<AjustesWhatsapp>) => api<AjustesWhatsapp>('/api/configuracion/whatsapp', { method: 'PATCH', body: c }),
 }
 
 /** Segundos de una duración de Go ("1m30s", "90s", "1.5m", "2h"), o null si no es válida. */

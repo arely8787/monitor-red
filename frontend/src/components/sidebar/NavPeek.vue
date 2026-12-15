@@ -66,7 +66,7 @@
                 <span class="peek__sev" :class="`is-${a.severidad}`" />
                 <div>
                   <div class="peek__alert-name">{{ a.dispositivo }}</div>
-                  <div class="peek__alert-desc">{{ tipoAlerta(a.tipo) }} · {{ hace(a.inicio) }}</div>
+                  <div class="peek__alert-desc">{{ describirAlerta(a) }} · {{ hace(a.inicio) }}</div>
                 </div>
               </div>
               <div v-if="!abiertas.length" class="peek__empty font-serif">Nada abierto.</div>
@@ -91,7 +91,7 @@
 
 <script lang="ts" setup>
 import { computed } from 'vue'
-import { tipoAlerta } from '@/api/alertas'
+import { describirAlerta } from '@/api/alertas'
 import { useResumenRed } from '@/composables/useResumenRed'
 import { letraDe } from '@/composables/useShortcuts'
 import { type NavItem, navItems } from '@/data/nav'
@@ -133,6 +133,7 @@ const textos = computed<Record<string, { tag: string, facts: [string, string][] 
     '/tickets': { tag: 'Cada problema, con nombre y dueño.', facts: t ? [['Abiertos', String(t.abiertos)], ['En progreso', String(t.enProgreso)]] : [] },
     '/reportes': { tag: 'La disponibilidad medida, para llevar.', facts: [] },
     '/notificaciones': { tag: 'Lo que la red quiso decirte.', facts: [['Sin leer', String(resumen.noLeidas.value)]] },
+    '/historial-whatsapp': { tag: 'Lo que la red avisó por WhatsApp.', facts: [] },
     '/administracion': { tag: 'Quién entra y qué puede tocar.', facts: [] },
   }
 })
@@ -282,8 +283,9 @@ kbd {
   background: var(--fg-4);
 }
 
-.peek__sev.is-critica { background: var(--crit); }
-.peek__sev.is-advertencia { background: var(--warn); }
+.peek__sev.is-critico { background: var(--crit); }
+.peek__sev.is-medio { background: var(--warn); }
+.peek__sev.is-bajo { background: var(--low); }
 
 .peek__alert-name {
   font-size: 12.5px;

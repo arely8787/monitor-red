@@ -21,6 +21,8 @@ func (r fakeDeviceRow) Scan(dest ...any) error {
 			*target = value.(bool)
 		case *time.Time:
 			*target = value.(time.Time)
+		case *[]string:
+			*target = value.([]string)
 		case *[]byte:
 			if value != nil {
 				*target = value.([]byte)

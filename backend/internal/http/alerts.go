@@ -17,10 +17,8 @@ func (h alertHandler) active(c fiber.Ctx) error { return h.listFiltered(c, true)
 
 func (h alertHandler) listFiltered(c fiber.Ctx, activeOnly bool) error {
 	query := alerts.Query{Severity: c.Query("severidad"), State: c.Query("estado")}
-	switch query.Severity {
-	case "", "critica", "advertencia", "info":
-	default:
-		return badRequest(errors.New("severidad inválida"))
+	if query.Severity != "" && !alerts.ValidLevel(query.Severity) {
+		return badRequest(errors.New("severidad inválida: usa bajo, medio o critico"))
 	}
 	switch query.State {
 	case "", "abierta", "resuelta":

@@ -328,7 +328,7 @@ export function useTablero () {
       }
     }
     for (const a of alertasRecientes.value) {
-      ev.push({ clave: `a${a.id}`, t: a.inicio, tipo: a.severidad === 'critica' ? 'crit' : 'warn', dispositivo: a.dispositivo, deviceId: a.deviceId, texto: 'abrió una alerta', dato: severidadInfo[a.severidad].label })
+      ev.push({ clave: `a${a.id}`, t: a.inicio, tipo: a.severidad === 'critico' ? 'crit' : 'warn', dispositivo: a.dispositivo, deviceId: a.deviceId, texto: 'abrió una alerta', dato: severidadInfo[a.severidad].label })
       if (a.resolvedAt) {
         ev.push({ clave: `r${a.id}`, t: a.resolvedAt, tipo: 'ok', dispositivo: a.dispositivo, deviceId: a.deviceId, texto: 'alerta resuelta' })
       }

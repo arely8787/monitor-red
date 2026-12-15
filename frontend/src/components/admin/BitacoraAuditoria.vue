@@ -37,7 +37,7 @@
     <v-card v-else-if="items.length === 0" class="state">
       <v-icon class="state__icon" icon="mdi-text-box-search-outline" size="28" />
       <div class="state__title font-display">{{ recurso || usuarioId ? 'Nada coincide con el filtro.' : 'La bitácora está vacía.' }}</div>
-      <p class="state__text">Aquí queda cada cambio que hace un administrador: usuarios, equipos, alertas, tickets, enlaces y configuración.</p>
+      <p class="state__text">Aquí queda cada cambio que hace un administrador: usuarios, equipos, alertas, tickets, enlaces y configuración. También la limpieza automática del historial de WhatsApp.</p>
     </v-card>
 
     <v-card v-else>
@@ -73,14 +73,14 @@
 </template>
 
 <script lang="ts" setup>
-  import type { Perfil } from '@/api/auth'
+  import type { Usuario } from '@/api/usuarios'
   import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
   import { accionTexto, auditoriaApi, type EntradaAuditoria, type RecursoAuditoria, recursoLabel } from '@/api/auditoria'
   import { ApiError, mensajePorTipo } from '@/api/client'
   import Swal from '@/lib/swal'
   import { fechaCorta, hace } from '@/lib/tiempo'
 
-  const props = defineProps<{ usuarios: Perfil[] }>()
+  const props = defineProps<{ usuarios: Usuario[] }>()
 
   const recurso = ref<RecursoAuditoria | null>(null)
   const usuarioId = ref<number | null>(null)
@@ -148,7 +148,7 @@
   /** "Dispositivo «R1» (#4)", "Ticket #12", "Configuración". */
   function objeto (e: EntradaAuditoria) {
     const nombre = d(e, 'nombre') ?? d(e, 'email') ?? d(e, 'titulo') ?? d(e, 'dispositivo')
-    const id = e.recursoId === null || e.recurso === 'configuracion' ? '' : ` #${e.recursoId}`
+    const id = !e.recursoId || e.recurso === 'configuracion' ? '' : ` #${e.recursoId}`
     return `${recursoLabel[e.recurso] ?? e.recurso}${nombre ? ` «${txt(nombre)}»` : ''}${id}`
   }
 
@@ -158,6 +158,7 @@
     if (e.recurso === 'dispositivo') return `/dispositivos/${e.recursoId}`
     if (e.recurso === 'alerta') return `/alertas?estado=todas&alerta=${e.recursoId}`
     if (e.recurso === 'ticket') return `/tickets?ticket=${e.recursoId}`
+    if (e.recurso === 'notificacion_whatsapp' && e.recursoId) return `/historial-whatsapp?ver=${e.recursoId}`
     return null
   }
 
@@ -177,6 +178,9 @@
         const v = d(e, k)
         if (v !== undefined && v !== '') out.push(`${k}: ${txt(v)}`)
       }
+    }
+    if (e.accion === 'notificacion_whatsapp.limpiar') {
+      out.push(`Registros eliminados: ${txt(d(e, 'eliminados'))} (con más de ${txt(d(e, 'retencionDias'))} días)`)
     }
     return out
   }

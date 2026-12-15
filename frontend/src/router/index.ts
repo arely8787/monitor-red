@@ -12,6 +12,7 @@ import Alertas from '@/pages/Alertas.vue'
 import Dashboard from '@/pages/Dashboard.vue'
 import DispositivoDetalle from '@/pages/DispositivoDetalle.vue'
 import Dispositivos from '@/pages/Dispositivos.vue'
+import HistorialWhatsapp from '@/pages/HistorialWhatsapp.vue'
 import Login from '@/pages/Login.vue'
 import Notificaciones from '@/pages/Notificaciones.vue'
 import Perfil from '@/pages/Perfil.vue'
@@ -39,6 +40,7 @@ const router = createRouter({
     { path: '/tickets', component: Tickets },
     { path: '/reportes', component: Reportes },
     { path: '/notificaciones', component: Notificaciones },
+    { path: '/historial-whatsapp', component: HistorialWhatsapp },
     { path: '/administracion', component: Administracion, meta: { soloAdmin: true } },
     { path: '/perfil', component: Perfil },
   ],
@@ -66,7 +68,7 @@ router.beforeEach(async (to, from) => {
     if (to.meta.soloAdmin && !sesion.esAdmin.value) {
       Swal.fire({ toast: true, icon: 'info', title: 'Esa sección es solo para administradores.' })
       // Si venía de otra pantalla se queda ahí; en carga directa, al Dashboard.
-      return from.matched.length > 0 ? false : '/dashboard'
+      return from.matched.length > 0 && !from.meta.publica ? false : '/dashboard'
     }
     return true
   }

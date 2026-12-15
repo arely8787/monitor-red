@@ -14,6 +14,7 @@ export const navItems: NavItem[] = [
   { titulo: 'Tickets', icono: 'mdi-ticket-confirmation-outline', to: '/tickets', grupo: 'operacion' },
   { titulo: 'Reportes', icono: 'mdi-chart-box-outline', to: '/reportes', grupo: 'operacion' },
   { titulo: 'Notificaciones', icono: 'mdi-bell-outline', to: '/notificaciones', grupo: 'sistema' },
+  { titulo: 'Historial WhatsApp', icono: 'mdi-whatsapp', to: '/historial-whatsapp', grupo: 'sistema' },
   { titulo: 'Administración', icono: 'mdi-tune-variant', to: '/administracion', grupo: 'sistema', soloAdmin: true },
 ]
 

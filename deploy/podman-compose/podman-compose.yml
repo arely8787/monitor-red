@@ -1,4 +1,4 @@
-# Pulso (Monitor de Red) con podman-compose:
+# monitor-red con podman-compose:
 # Nginx balancea (least_conn) entre app1 y app2; las sesiones viven en Redis,
 # así que cualquier instancia reconoce al usuario. PostgreSQL y Redis no
 # publican puertos: solo se alcanzan dentro de la red monitor-red-net.
@@ -11,6 +11,19 @@ name: monitor-red
 # Contenedores sueltos, como en Docker Compose (sin "pod" de Podman).
 x-podman:
   in_pod: false
+
+# WhatsApp: los valores salen de .env y nunca se escriben aquí. Las dos apps
+# envían (la cola reparte los mensajes), así que usan los mismos. Sin
+# credenciales no se envía nada: los mensajes solo quedan en el log.
+# Ver docs/WHATSAPP.md.
+x-whatsapp: &whatsapp
+  WHATSAPP_PROVEEDOR: ${WHATSAPP_PROVEEDOR:-log}
+  WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
+  WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+  WHATSAPP_PLANTILLA: ${WHATSAPP_PLANTILLA:-}
+  WHATSAPP_IDIOMA: ${WHATSAPP_IDIOMA:-es_MX}
+  WHATSAPP_API_VERSION: ${WHATSAPP_API_VERSION:-}
+  WHATSAPP_RETENCION_DIAS: ${WHATSAPP_RETENCION_DIAS:-90}
 
 services:
   postgres:
@@ -54,6 +67,8 @@ services:
     container_name: app1
     restart: always
     env_file: [.env, monitoreo.env]
+    environment:
+      <<: *whatsapp
     sysctls:
       # Permite el ping sin privilegios al grupo del usuario de la imagen (101).
       net.ipv4.ping_group_range: "101 101"
@@ -80,6 +95,7 @@ services:
     restart: always
     env_file: [.env, monitoreo.env]
     environment:
+      <<: *whatsapp
       MONITOR_ENABLED: "false"
     sysctls:
       net.ipv4.ping_group_range: "101 101"

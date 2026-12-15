@@ -1,5 +1,6 @@
 # Se generan o copian en la VM; no se suben (contraseñas, llave privada, binario).
 .env
+.env.nuevo
 monitoreo.env
 certs/
 /app

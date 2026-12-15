@@ -26,7 +26,7 @@ monitor-red/
 │   ├── public/           archivos estaticos
 │   └── .yarn/releases/   binario de yarn 4 (requerido por .yarnrc.yml)
 ├── internal/web/dist/    build del frontend (generado, no se versiona)
-├── build.sh              compila Pulso para Linux amd64 en ./app
+├── build.sh              compila monitor-red para Linux amd64 en ./app
 └── go.mod                modulo Go (raiz)
 ```
 
@@ -35,6 +35,24 @@ monitor-red/
 - Go >= 1.27
 - Node.js >= 22
 - yarn 4 (ya incluido en `frontend/.yarn/releases/`, no hace falta instalarlo global)
+
+## Roles y acceso
+
+En **Administración → Usuarios**, asigna uno o más roles al crear o editar
+una cuenta. La tabla muestra todas las asignaciones y permite filtrar por rol.
+Mantén al menos un administrador activo. Cambiar los roles cierra las sesiones
+de esa cuenta.
+
+Con un solo rol entras directamente. Con varios, tienes dos minutos para
+elegir uno tras enviar tus credenciales. Solo se aplican los permisos de esa
+elección. En el menú de usuario y en **Mi perfil** puedes consultar el rol
+activo y las demás opciones. Cierra sesión y vuelve a entrar para cambiar.
+
+- **Lector** consulta la red, alertas y tickets, exporta reportes y gestiona sus propios avisos.
+- **Operador** también prueba conectividad, resuelve alertas, crea, asigna y comenta tickets y atiende el historial de WhatsApp de todos.
+- **Administrador** tiene todos los permisos, incluidos usuarios, configuración, bitácora, gestión de dispositivos y enlaces, consulta del usuario RESTCONF y eliminación de registros de WhatsApp.
+
+Consulta la [matriz de permisos y el flujo de autenticación](docs/API_CONTRACT.md#permisos-por-rol-activo).
 
 ## Producción
 
@@ -50,7 +68,24 @@ podman build -f Dockerfile.backend -t pulso:local .
 En producción, el binario atiende la aplicación web, la API y las sondas por
 el mismo puerto. Node y Vite se usan durante la compilación. Consulta la guía
 para configurar PostgreSQL, Redis, el proxy HTTPS y el primer administrador.
-[Despliegue de Pulso en AlmaLinux](docs/DEPLOY_ALMALINUX.md)
+[Despliegue de Monitor de Red en AlmaLinux](docs/DEPLOY_ALMALINUX.md)
+
+## Notificaciones por WhatsApp
+
+monitor-red puede avisar por WhatsApp cuando una alerta se abre y cuando se resuelve
+sola. Usa la WhatsApp Cloud API de Meta con una plantilla aprobada. Sin
+credenciales no envía nada: escribe los mensajes en el log y los guarda en el
+historial, así se puede probar todo lo demás.
+
+- Cada persona registra su número y activa sus avisos en **Mi perfil**, donde
+  también hay un botón para enviarse un mensaje de prueba.
+- El admin enciende o apaga los avisos, elige los niveles y ajusta el anti-spam
+  en **Administración → Configuración**.
+- **Historial WhatsApp** muestra cada mensaje con su estado de envío.
+
+Las credenciales van en las variables `WHATSAPP_*` del `.env`, nunca en el
+repositorio. La guía completa, desde la cuenta de Meta hasta los errores
+comunes, está en [docs/WHATSAPP.md](docs/WHATSAPP.md).
 
 ## Desarrollo
 
@@ -101,7 +136,7 @@ conectividad. La versión del esquema se comprueba con la migración explícita.
 Redis usa `REDIS_URL=redis://redis:6379/0` por defecto en Compose.
 `SESSION_TTL` admite entre `1s` y `168h`, con valor predeterminado `8h`.
 Para desarrollo HTTP local usa `SESSION_COOKIE_SECURE=false` y navega a
-Pulso y a la API con el mismo hostname, por ejemplo `localhost`. En producción
+monitor-red y a la API con el mismo hostname, por ejemplo `localhost`. En producción
 usa HTTPS, `SESSION_COOKIE_SECURE=true`, una lista exacta de orígenes y Redis
 privado con ACL y TLS cuando cruce una red. El servidor HTTP requiere Redis.
 Los comandos de migración y bootstrap solo requieren PostgreSQL.

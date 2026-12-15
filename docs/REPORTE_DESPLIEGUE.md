@@ -1,12 +1,12 @@
-# Reporte del despliegue de Pulso (4 de diciembre de 2026)
+# Reporte del despliegue de Monitor de Red (4 de diciembre de 2026)
 
-Qué se hizo para dejar Pulso (Monitor de Red) corriendo en el servidor AlmaLinux,
+Qué se hizo para dejar monitor-red corriendo en el servidor AlmaLinux,
 cómo se probó y qué falta. Las instrucciones paso a paso para repetirlo desde cero
 están en [deploy/podman-compose/GUIA_PASO_A_PASO.md](../deploy/podman-compose/GUIA_PASO_A_PASO.md).
 
 ## Resumen
 
-- Pulso corre en una máquina virtual **AlmaLinux 9.9** (VMware Workstation) con
+- monitor-red corre en una máquina virtual **AlmaLinux 9.9** (VMware Workstation) con
   **Podman + podman-compose**: Nginx reparte las visitas entre **app1** y **app2**,
   que guardan los datos en **PostgreSQL** y las sesiones en **Redis**.
 - Se entra por **dos dominios con HTTPS** (certificado autofirmado), y lo que llega
@@ -99,7 +99,7 @@ a Git).
 
 ## Qué se hizo, en orden
 
-1. **Primer despliegue (madrugada del 4 de diciembre).** Se instaló Pulso en la VM
+1. **Primer despliegue (madrugada del 4 de diciembre).** Se instaló monitor-red en la VM
    con Podman "quadlets" y el Nginx del sistema (`deploy/almalinux`), los dos
    dominios con DNS en la red y el túnel de Cloudflare para que Arely entrara
    desde su casa. Commits `291a525`, `2b13eb2` y `d2ff8a3`.

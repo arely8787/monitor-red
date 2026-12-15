@@ -17,6 +17,7 @@ import (
 	"monitor-red/backend/internal/reports"
 	"monitor-red/backend/internal/tickets"
 	"monitor-red/backend/internal/topology"
+	"monitor-red/backend/internal/whatsapp"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/cors"
@@ -32,23 +33,27 @@ type Handler struct {
 	repository devices.Repository
 }
 
-func New(repository devices.Repository, allowedOrigins string, ping func(context.Context) error, authentication *Authentication, connectivity *Connectivity, availabilityReader monitoring.AvailabilityReader, alertRepository alerts.Repository, ticketRepository tickets.Repository, dashboardRepository dashboard.Repository, topologyRepository topology.Repository, notificationRepository notifications.Repository, reportRepository reports.Repository, auditRepository audit.Repository, settings monitorSettingsRepository) *fiber.App {
+func New(repository devices.Repository, allowedOrigins string, ping func(context.Context) error, authentication *Authentication, connectivity *Connectivity, availabilityReader monitoring.AvailabilityReader, alertRepository alerts.Repository, ticketRepository tickets.Repository, dashboardRepository dashboard.Repository, topologyRepository topology.Repository, notificationRepository notifications.Repository, reportRepository reports.Repository, auditRepository audit.Repository, settings monitorSettingsRepository, whatsAppRepository whatsAppRepository) *fiber.App {
 	origins := splitValues(allowedOrigins)
 	app := newApp(origins, ping)
 	protectWrite := csrf(origins)
-	app.Post("/api/auth/login", func(c fiber.Ctx) error {
+	noStore := func(c fiber.Ctx) error {
 		c.Set("Cache-Control", "no-store")
 		return c.Next()
-	}, protectWrite, authentication.login)
+	}
+	app.Post("/api/auth/login", noStore, protectWrite, authentication.login)
+	app.Post("/api/auth/login/rol", noStore, protectWrite, authentication.selectRole)
 	app.Get("/api/auth/me", authentication.require, me)
+	app.Patch("/api/auth/me", authentication.require, protectWrite, authentication.updateMe)
 	app.Post("/api/auth/logout", authentication.require, protectWrite, authentication.logout)
 
-	users := app.Group("/api/usuarios", authentication.require, adminOnly)
-	users.Get("/", authentication.listUsers)
-	users.Get("/:id", authentication.getUser)
-	users.Post("/", protectWrite, authentication.createUser)
-	users.Patch("/:id", protectWrite, authentication.updateUser)
-	users.Put("/:id/password", protectWrite, authentication.changePassword)
+	users := app.Group("/api/usuarios", authentication.require)
+	users.Get("/asignables", requirePermission(auth.ManageTickets), authentication.assignable)
+	users.Get("/", adminOnly, authentication.listUsers)
+	users.Get("/:id", adminOnly, authentication.getUser)
+	users.Post("/", adminOnly, protectWrite, authentication.createUser)
+	users.Patch("/:id", adminOnly, protectWrite, authentication.updateUser)
+	users.Put("/:id/password", adminOnly, protectWrite, authentication.changePassword)
 
 	app.Get("/api/dashboard", authentication.require, dashboardHandler{repository: dashboardRepository}.summary)
 	app.Get("/api/reportes", authentication.require, reportHandler{repository: reportRepository}.get)
@@ -65,6 +70,7 @@ func New(repository devices.Repository, allowedOrigins string, ping func(context
 	app.Delete("/api/enlaces/:id", authentication.require, adminOnly, protectWrite, topologyAPI.remove)
 
 	registerNotifications(app, authentication.require, protectWrite, notificationRepository)
+	registerWhatsApp(app, authentication.require, protectWrite, whatsAppRepository)
 
 	h := Handler{repository: repository}
 	devicesGroup := app.Group("/api/dispositivos", authentication.require)
@@ -77,23 +83,23 @@ func New(repository devices.Repository, allowedOrigins string, ping func(context
 	devicesGroup.Post("/", adminOnly, protectWrite, h.create)
 	devicesGroup.Put("/:id", adminOnly, protectWrite, h.update)
 	devicesGroup.Delete("/:id", adminOnly, protectWrite, h.delete)
-	devicesGroup.Post("/:id/conectividad", adminOnly, protectWrite, connectivity.test)
+	devicesGroup.Post("/:id/conectividad", requirePermission(auth.TestConnectivity), protectWrite, connectivity.test)
 
 	alertsGroup := app.Group("/api/alertas", authentication.require)
 	alertsAPI := alertHandler{repository: alertRepository}
 	alertsGroup.Get("/", alertsAPI.list)
 	alertsGroup.Get("/activas", alertsAPI.active)
 	alertsGroup.Get("/:id", alertsAPI.get)
-	alertsGroup.Patch("/:id", adminOnly, protectWrite, alertsAPI.resolve)
+	alertsGroup.Patch("/:id", requirePermission(auth.ResolveAlerts), protectWrite, alertsAPI.resolve)
 
 	ticketsGroup := app.Group("/api/tickets", authentication.require)
 	ticketsAPI := ticketHandler{repository: ticketRepository}
 	ticketsGroup.Get("/", ticketsAPI.list)
 	ticketsGroup.Get("/:id", ticketsAPI.get)
-	ticketsGroup.Post("/", adminOnly, protectWrite, ticketsAPI.create)
-	ticketsGroup.Patch("/:id", adminOnly, protectWrite, ticketsAPI.update)
+	ticketsGroup.Post("/", requirePermission(auth.ManageTickets), protectWrite, ticketsAPI.create)
+	ticketsGroup.Patch("/:id", requirePermission(auth.ManageTickets), protectWrite, ticketsAPI.update)
 	ticketsGroup.Get("/:id/comentarios", ticketsAPI.listComments)
-	ticketsGroup.Post("/:id/comentarios", adminOnly, protectWrite, ticketsAPI.addComment)
+	ticketsGroup.Post("/:id/comentarios", requirePermission(auth.ManageTickets), protectWrite, ticketsAPI.addComment)
 	return app
 }
 
@@ -235,10 +241,20 @@ func errorHandler(c fiber.Ctx, err error) error {
 		status, message = fiber.StatusBadRequest, err.Error()
 	case errors.Is(err, notifications.ErrNotFound):
 		status, message = fiber.StatusNotFound, err.Error()
+	case errors.Is(err, whatsapp.ErrNoEncontrado):
+		status, message = fiber.StatusNotFound, err.Error()
+	case errors.Is(err, whatsapp.ErrSinTelefono):
+		status, message = fiber.StatusBadRequest, err.Error()
+	case errors.Is(err, whatsapp.ErrDesactivado):
+		status, message = fiber.StatusConflict, err.Error()
+	case errors.Is(err, whatsapp.ErrPruebaReciente):
+		status, message = fiber.StatusTooManyRequests, err.Error()
 	case errors.Is(err, alerts.ErrNotFound):
 		status, message = fiber.StatusNotFound, err.Error()
 	case errors.Is(err, auth.ErrNotFound):
 		status, message = fiber.StatusNotFound, err.Error()
+	case errors.Is(err, auth.ErrWhatsAppPhone):
+		status, message = fiber.StatusBadRequest, err.Error()
 	case errors.Is(err, auth.ErrDuplicateEmail), errors.Is(err, auth.ErrLastAdmin):
 		status, message = fiber.StatusConflict, err.Error()
 	case errors.Is(err, devices.ErrCredentialKey):

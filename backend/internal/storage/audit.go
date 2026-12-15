@@ -3,10 +3,12 @@ package storage
 import (
 	"context"
 	"errors"
+	"reflect"
 
 	"monitor-red/backend/internal/audit"
+	"monitor-red/backend/internal/auth"
 
-	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -47,21 +49,30 @@ type auditChange struct {
 	After  any `json:"despues"`
 }
 
-// diffAuditFields compares explicitly selected scalar fields (or nil).
+// diffAuditFields compares explicitly selected fields, including role lists (or nil).
 func diffAuditFields(before, after auditDetail) map[string]auditChange {
 	changes := make(map[string]auditChange)
 	for field := range after {
-		if before[field] != after[field] {
+		if !reflect.DeepEqual(before[field], after[field]) {
 			changes[field] = auditChange{Before: before[field], After: after[field]}
 		}
 	}
 	return changes
 }
 
-func appendAudit(ctx context.Context, tx pgx.Tx, resource, operation string, id int64, detail auditDetail) error {
+func (s *UserStore) RecordLogin(ctx context.Context, user auth.User) error {
+	ctx = audit.WithActor(ctx, audit.Actor{ID: user.ID, Name: user.Name})
+	return appendAudit(ctx, s.pool, "usuario", "login", user.ID, auditDetail{"rol": user.Role})
+}
+
+type auditExecutor interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}
+
+func appendAudit(ctx context.Context, tx auditExecutor, resource, operation string, id int64, detail auditDetail) error {
 	actor, ok := audit.ActorFromContext(ctx)
 	if !ok {
-		return nil // Las escrituras internas no provienen de una sesión.
+		return nil // Escritura interna sin sesión; para registrarla usa audit.Sistema.
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO audit_log(user_id,user_name,accion,recurso,recurso_id,detalle)
 VALUES ($1,$2,$3,$4,$5,$6::jsonb)`, actor.ID, actor.Name, resource+"."+operation, resource, id, detail)

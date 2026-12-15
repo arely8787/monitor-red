@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instala o actualiza Pulso en AlmaLinux 9 con Podman (quadlets de systemd),
+# Instala o actualiza monitor-red en AlmaLinux 9 con Podman (quadlets de systemd),
 # Nginx como proxy HTTPS y dnsmasq como DNS de la red para los dominios de
 # dominios.txt. Se puede ejecutar de nuevo para actualizar: los secretos y la
 # configuración de monitoreo se conservan, y el certificado solo se rehace si
@@ -93,7 +93,7 @@ EOF
   umask 077
 fi
 
-# Redis: cuenta ACL dedicada, solo claves de Pulso y sin comandos peligrosos.
+# Redis: cuenta ACL dedicada, solo claves de monitor-red y sin comandos peligrosos.
 HASH=$(printf %s "$PULSO_REDIS_PASSWORD" | sha256sum | cut -d' ' -f1)
 cat > "$CONF/redis-users.acl" <<EOF
 user default off
@@ -156,7 +156,7 @@ for _ in $(seq 60); do
   curl -fsS -o /dev/null http://127.0.0.1:8081/readyz 2>/dev/null && break
   sleep 2
 done
-curl -fsS -o /dev/null http://127.0.0.1:8081/readyz || { echo "Pulso no quedó listo; revisa: journalctl -u pulso" >&2; exit 1; }
+curl -fsS -o /dev/null http://127.0.0.1:8081/readyz || { echo "monitor-red no quedó listo; revisa: journalctl -u pulso" >&2; exit 1; }
 
 # --- Nginx ---
 install -m 644 nginx-pulso.conf /etc/nginx/conf.d/pulso.conf
@@ -176,14 +176,14 @@ systemctl reload-or-restart nginx
 
 install -m 755 crear-admin.sh /usr/local/sbin/pulso-crear-admin
 
-# --- DNS de la red para los dominios de Pulso ---
+# --- DNS de la red para los dominios de monitor-red ---
 # dnsmasq contesta solo por las interfaces del servidor (no choca con el DNS
 # de Podman) y, con localise-queries, entrega la IP de la red por la que llegó
 # la consulta. El resto de los nombres se reenvía al DNS de /etc/resolv.conf.
 if ((${#DOMINIOS[@]})); then
   for ip in "${IPS[@]}"; do echo "$ip ${DOMINIOS[*]}"; done > /etc/hosts.pulso
   {
-    echo "# Generado por instalar.sh de Pulso; se sobrescribe al reinstalar."
+    echo "# Generado por instalar.sh de monitor-red; se sobrescribe al reinstalar."
     for i in "${INTERFACES[@]}"; do echo "interface=$i"; done
     echo "localise-queries"
     echo "addn-hosts=/etc/hosts.pulso"
@@ -216,5 +216,5 @@ else
   systemctl start cloudflared-pulso
 fi
 
-echo "Pulso listo en: $(unir "${ORIGENES[@]}")"
+echo "monitor-red listo en: $(unir "${ORIGENES[@]}")"
 echo "En internet: $(cat /etc/pulso-url-publica 2>/dev/null || echo 'sin túnel')"

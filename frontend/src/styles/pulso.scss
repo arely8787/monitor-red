@@ -48,11 +48,13 @@
   --info: #9EB6FF;
   --ok: #3DCF8E;
   --warn: #E6A23C;
+  --low: #E2CC4F; /* alertas de nivel bajo (amarillo) */
   --crit: #FF5D73;
   --accent-soft: rgba(255, 77, 46, 0.12);
   --info-soft: rgba(158, 182, 255, 0.12);
   --ok-soft: rgba(61, 207, 142, 0.12);
   --warn-soft: rgba(230, 162, 60, 0.12);
+  --low-soft: rgba(226, 204, 79, 0.12);
   --crit-soft: rgba(255, 93, 115, 0.13);
 
   /*
@@ -132,11 +134,13 @@
   --info: #2F55C4;
   --ok: #13804F;
   --warn: #9A5B00;
+  --low: #6F6200;
   --crit: #C72A45;
   --accent-soft: rgba(216, 60, 32, 0.1);
   --info-soft: rgba(47, 85, 196, 0.1);
   --ok-soft: rgba(19, 128, 79, 0.1);
   --warn-soft: rgba(154, 91, 0, 0.1);
+  --low-soft: rgba(111, 98, 0, 0.1);
   --crit-soft: rgba(199, 42, 69, 0.1);
 
   --tint: 28, 25, 20;
@@ -437,6 +441,14 @@ h3,
   color: var(--fg-1) !important;
 }
 
+/* Guardar sin cambios: gris y sin brillo, para que no parezca un botón roto. */
+.btn-guardar.v-btn.v-btn--disabled {
+  opacity: 1;
+  color: var(--fg-3) !important;
+  background: rgba(var(--tint), 0.06) !important;
+  box-shadow: inset 0 0 0 1px var(--line) !important;
+}
+
 /* ───────────────────────── Campos ───────────────────────── */
 
 .v-field {
@@ -677,6 +689,12 @@ h3,
   box-shadow: inset 0 0 0 1px rgba(230, 162, 60, 0.18);
 }
 
+.pill--low {
+  color: var(--low);
+  background: var(--low-soft);
+  box-shadow: inset 0 0 0 1px rgba(226, 204, 79, 0.2);
+}
+
 .pill--crit {
   color: var(--crit);
   background: var(--crit-soft);
@@ -709,6 +727,7 @@ h3,
 
 .dot--ok { background: var(--ok); }
 .dot--warn { background: var(--warn); }
+.dot--low { background: var(--low); }
 .dot--crit { background: var(--crit); }
 .dot--info { background: var(--info); }
 .dot--mute { background: var(--fg-4); }

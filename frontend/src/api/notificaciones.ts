@@ -1,3 +1,5 @@
+import type { EstadoEnvio } from '@/api/historialWhatsapp'
+import { type Severidad, severidadInfo } from '@/api/alertas'
 import { api } from '@/api/client'
 
 /*
@@ -18,6 +20,10 @@ export interface Notificacion {
   alertId: number | null
   ticketId: number | null
   createdAt: string
+  /** Nivel de la alerta vinculada; null si no hay alerta o se eliminó. */
+  severidad: Severidad | null
+  /** Estado del mensaje de WhatsApp de este aviso; null si no se mandó o ya no está en el historial. */
+  whatsapp: EstadoEnvio | null
 }
 
 export interface PaginaNotificaciones {
@@ -38,6 +44,27 @@ export const tipoNotificacionInfo: Record<TipoNotificacion, { icono: string, ton
   alerta_abierta: { icono: 'mdi-alert-octagon-outline', tono: 'crit' },
   alerta_resuelta: { icono: 'mdi-check-circle-outline', tono: 'ok' },
   ticket_asignado: { icono: 'mdi-ticket-confirmation-outline', tono: 'info' },
+}
+
+/**
+ * Color del ícono: una alerta abierta usa el color de su nivel (rojo crítico,
+ * naranja medio, amarillo bajo); una resuelta, verde.
+ */
+export function tonoNotificacion (n: Notificacion) {
+  if (!n.tipo) {
+    return 'info'
+  }
+  if (n.tipo === 'alerta_abierta' && n.severidad) {
+    return severidadInfo[n.severidad].tono
+  }
+  return tipoNotificacionInfo[n.tipo].tono
+}
+
+/** Cómo le fue al mensaje de WhatsApp del mismo aviso. */
+export const whatsappTexto: Record<EstadoEnvio, string> = {
+  pendiente: 'WhatsApp en camino',
+  enviado: 'Enviado por WhatsApp',
+  fallido: 'No se pudo enviar por WhatsApp',
 }
 
 /** A dónde lleva una notificación al abrirla. */

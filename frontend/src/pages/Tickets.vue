@@ -17,7 +17,7 @@
           Actualizar
         </v-btn>
 
-        <v-btn v-if="esAdmin" color="primary" density="comfortable" @click="abrirAlta">
+        <v-btn v-if="puedeOperar" color="primary" density="comfortable" @click="abrirAlta">
           <v-icon icon="mdi-plus" size="16" start />
           Nuevo ticket
         </v-btn>
@@ -88,10 +88,10 @@
             <div class="state__title">Todavía no hay tickets.</div>
 
             <p class="state__text">
-              Se crean solos cuando el monitoreo confirma la caída de un equipo{{ esAdmin ? ', o puedes abrir uno a mano.' : '. Un administrador también puede abrirlos a mano.' }}
+              Se crean solos cuando el monitoreo confirma la caída de un equipo{{ puedeOperar ? ', o puedes abrir uno a mano.' : '. Los administradores y operadores también pueden abrirlos a mano.' }}
             </p>
 
-            <v-btn v-if="esAdmin" color="primary" @click="abrirAlta">Nuevo ticket</v-btn>
+            <v-btn v-if="puedeOperar" color="primary" @click="abrirAlta">Nuevo ticket</v-btn>
           </template>
         </v-card>
 
@@ -166,7 +166,7 @@
               <p class="detail__desc">{{ detalle.ticket.descripcion || 'Sin descripción.' }}</p>
 
               <v-btn
-                v-if="esAdmin"
+                v-if="puedeOperar"
                 class="btn-ghost mb-4"
                 density="comfortable"
                 prepend-icon="mdi-pencil-outline"
@@ -210,14 +210,14 @@
                   <dd class="font-mono">{{ fechaCorta(detalle.ticket.updatedAt) }}</dd>
                 </div>
 
-                <div v-if="!esAdmin" class="facts__full">
+                <div v-if="!puedeOperar" class="facts__full">
                   <dt class="eyebrow">Responsable</dt>
                   <dd>{{ detalle.ticket.asignadoNombre ?? (detalle.ticket.alertId !== null ? 'Sin asignar (los tickets automáticos esperan a que alguien los tome)' : 'Sin asignar') }}</dd>
                 </div>
               </dl>
 
-              <!-- Gestión (solo admin) -->
-              <div v-if="esAdmin" class="manage">
+              <!-- Gestión -->
+              <div v-if="puedeOperar" class="manage">
                 <div class="manage__row">
                   <span class="eyebrow">Estado</span>
                   <SegmentedControl v-model="estadoTicket" :options="opcionesEstadoTicket" />
@@ -270,7 +270,7 @@
                   </li>
                 </ol>
 
-                <template v-if="esAdmin">
+                <template v-if="puedeOperar">
                   <v-textarea
                     v-model="nuevoComentario"
                     auto-grow
@@ -295,7 +295,7 @@
                   </div>
                 </template>
 
-                <p v-else class="comments__ro">Solo los administradores pueden comentar.</p>
+                <p v-else class="comments__ro">Los administradores y operadores pueden comentar.</p>
               </div>
             </v-card>
           </Transition>
@@ -360,13 +360,12 @@
 </template>
 
 <script lang="ts" setup>
-  import type { Perfil } from '@/api/auth'
   import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
   import { useRoute, useRouter } from 'vue-router'
   import { type Alerta, alertasApi } from '@/api/alertas'
   import { ApiError, mensajePorTipo } from '@/api/client'
   import { type CambiosTicket, type Comentario, type EstadoTicket, type FiltrosTickets, type Prioridad, type Ticket, ticketsApi } from '@/api/tickets'
-  import { usuariosApi } from '@/api/usuarios'
+  import { type UsuarioAsignable, usuariosApi } from '@/api/usuarios'
   import AppFrame from '@/components/AppFrame.vue'
   import SegmentedControl from '@/components/SegmentedControl.vue'
   import { refrescarResumenRed } from '@/composables/useResumenRed'
@@ -377,7 +376,7 @@
 
   /*
    * Tickets reales (docs/API_CONTRACT.md, "Tickets y comentarios").
-   * El lector consulta todo; crear, cambiar y comentar es solo de admin
+   * El lector consulta todo; los administradores y operadores pueden hacer cambios
    * (el backend también lo exige). Nada se guarda en el navegador.
    */
 
@@ -385,7 +384,7 @@
   const PAGINAS_MAX = 20
 
   const sesion = useSesion()
-  const { esAdmin } = sesion
+  const { puedeOperar } = sesion
   const route = useRoute()
   const router = useRouter()
 
@@ -448,23 +447,15 @@
   ]
   const opcionesEstadoTicket = estadosTicket.map(e => ({ label: e, value: e }))
 
-  /* ───── Usuarios (solo admin puede listarlos) ───── */
+  /* ───── Usuarios asignables ───── */
   /** null = no se pudo cargar. */
-  const usuarios = ref<Perfil[] | null>([])
+  const usuarios = ref<UsuarioAsignable[] | null>([])
   const yo = computed(() => sesion.usuario.value)
 
   async function cargarUsuarios () {
-    if (!esAdmin.value) return
+    if (!puedeOperar.value) return
     try {
-      const out: Perfil[] = []
-      let cursor: number | null = null
-      for (let i = 0; i < PAGINAS_MAX; i++) {
-        const p: { items: Perfil[], nextCursor: number | null } = await usuariosApi.listar(cursor)
-        out.push(...p.items)
-        if (p.nextCursor === null) break
-        cursor = p.nextCursor
-      }
-      usuarios.value = out
+      usuarios.value = (await usuariosApi.asignables()).items
     } catch {
       usuarios.value = null
     }
@@ -472,7 +463,7 @@
 
   const opcionesResponsable = computed(() => {
     const me = yo.value
-    if (!esAdmin.value || !usuarios.value) return me ? [{ title: `${me.nombre} (tú)`, value: me.id }] : []
+    if (!puedeOperar.value || !usuarios.value) return me ? [{ title: `${me.nombre} (tú)`, value: me.id }] : []
     return usuarios.value.map(u => ({ title: u.id === me?.id ? `${u.nombre} (tú)` : u.nombre, value: u.id }))
   })
   /**
@@ -481,11 +472,7 @@
    */
   const SIN = 0
   const opcionesAsignar = computed(() => {
-    const lista = (usuarios.value ?? []).filter(u => u.activo || u.id === detalle.ticket?.asignadoA)
-    return [
-      { title: 'Sin asignar', value: SIN },
-      ...lista.map(u => ({ title: u.id === yo.value?.id ? `${u.nombre} (tú)` : (u.activo ? u.nombre : `${u.nombre} (inactivo)`), value: u.id })),
-    ]
+    return [{ title: 'Sin asignar', value: SIN }, ...opcionesResponsable.value]
   })
 
   /* ───── Lista con cursor y sondeo ───── */
@@ -550,7 +537,7 @@
       errorRefresco.value = null
       actualizado.value = Date.now()
       if (!reiniciar) refrescarDetalle()
-      if (esAdmin.value && usuarios.value === null) cargarUsuarios()
+      if (puedeOperar.value && usuarios.value === null) cargarUsuarios()
       autoSeleccionar()
     } catch (error_) {
       if (mia !== generacion || signal.aborted) return
@@ -756,11 +743,11 @@
     return 'Usuario que ya no existe'
   }
 
-  /* ───── Cambios del admin (PATCH parcial) ───── */
+  /* ───── Cambios del ticket (PATCH parcial) ───── */
   const guardandoCampo = ref(false)
 
   function errorDeEscritura (e: unknown) {
-    if (e instanceof ApiError && e.tipo === 'prohibido') return 'Solo un administrador puede hacer cambios. Si tu rol cambió, vuelve a entrar.'
+    if (e instanceof ApiError && e.tipo === 'prohibido') return 'Tu rol activo no permite hacer cambios. Si tu rol cambió, vuelve a entrar.'
     if (e instanceof ApiError && e.tipo === 'no-encontrado') return 'El ticket ya no existe.'
     return textoError(e)
   }
@@ -817,7 +804,7 @@
     if (nuevo !== (detalle.ticket?.asignadoA ?? null)) aplicar({ asignadoA: nuevo }, nuevo === null ? 'Responsable retirado' : 'Responsable asignado')
   }
 
-  /* ───── Comentar (solo admin) ───── */
+  /* ───── Comentar ───── */
   const nuevoComentario = ref('')
   const comentando = ref(false)
 

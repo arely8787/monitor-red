@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"net/http/httptest"
 	"strings"
@@ -15,15 +16,26 @@ import (
 )
 
 type memoryUsers struct {
-	items map[int64]auth.User
-	hash  string
-	next  int64
+	logins []auth.User
+	items  map[int64]auth.User
+	hash   string
+	next   int64
 }
 
+func (m *memoryUsers) RecordLogin(_ context.Context, u auth.User) error {
+	m.logins = append(m.logins, u)
+	return nil
+}
+func withRoles(user auth.User) auth.User {
+	if user.Roles == nil {
+		user.Roles = []string{user.Role}
+	}
+	return user
+}
 func (m *memoryUsers) FindLogin(_ context.Context, email string) (auth.User, string, error) {
 	for _, user := range m.items {
 		if user.Email == email {
-			return user, m.hash, nil
+			return withRoles(user), m.hash, nil
 		}
 	}
 	return auth.User{}, "", auth.ErrNotFound
@@ -33,13 +45,23 @@ func (m *memoryUsers) Get(_ context.Context, id int64) (auth.User, error) {
 	if !ok {
 		return auth.User{}, auth.ErrNotFound
 	}
-	return user, nil
+	return withRoles(user), nil
 }
+func (m *memoryUsers) Assignable(context.Context) ([]auth.Assignee, error) {
+	items := []auth.Assignee{}
+	for _, u := range m.items {
+		if u.Active {
+			items = append(items, auth.Assignee{ID: u.ID, Name: u.Name})
+		}
+	}
+	return items, nil
+}
+
 func (m *memoryUsers) List(_ context.Context, after int64, limit int) ([]auth.User, error) {
 	list := make([]auth.User, 0)
 	for id := after + 1; id < m.next && len(list) < limit; id++ {
 		if user, ok := m.items[id]; ok {
-			list = append(list, user)
+			list = append(list, withRoles(user))
 		}
 	}
 	return list, nil
@@ -47,7 +69,7 @@ func (m *memoryUsers) List(_ context.Context, after int64, limit int) ([]auth.Us
 func (m *memoryUsers) Create(_ context.Context, user auth.User, _ string, _ bool) (auth.User, error) {
 	user.ID, user.Active, user.CreatedAt = m.next, true, time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
 	m.items[m.next], m.next = user, m.next+1
-	return user, nil
+	return withRoles(user), nil
 }
 func (m *memoryUsers) Update(_ context.Context, id int64, changes auth.Changes, _ *string) (auth.User, error) {
 	user, ok := m.items[id]
@@ -57,13 +79,46 @@ func (m *memoryUsers) Update(_ context.Context, id int64, changes auth.Changes, 
 	if changes.Name != nil {
 		user.Name = *changes.Name
 	}
+	if changes.Phone != nil {
+		user.Phone = changes.Phone
+	}
+	if changes.WhatsApp != nil {
+		user.WhatsApp = *changes.WhatsApp
+	}
+	if user.WhatsApp && user.Phone == nil {
+		return auth.User{}, auth.ErrWhatsAppPhone
+	}
 	m.items[id] = user
-	return user, nil
+	return withRoles(user), nil
 }
 
-type memorySessions struct{ items map[string]auth.Session }
+type memorySessions struct {
+	items    map[string]auth.Session
+	pending  map[string]auth.Selection
+	attempts int
+}
 
-func (m *memorySessions) AllowLogin(context.Context, string, string) (bool, error) { return true, nil }
+func (m *memorySessions) CreateSelection(_ context.Context, s auth.Selection) (string, error) {
+	token := rand.Text()
+	if m.pending == nil {
+		m.pending = make(map[string]auth.Selection)
+	}
+	m.pending[token] = s
+	return token, nil
+}
+func (m *memorySessions) ConsumeSelection(_ context.Context, token string) (auth.Selection, error) {
+	s, ok := m.pending[token]
+	if !ok {
+		return s, auth.ErrNoSession
+	}
+	delete(m.pending, token)
+	return s, nil
+}
+
+func (m *memorySessions) AllowLogin(context.Context, string, string) (bool, error) {
+	m.attempts++
+	return true, nil
+}
 func (m *memorySessions) Create(_ context.Context, session auth.Session, _ time.Duration) (string, error) {
 	token := strings.Repeat("A", 43)
 	m.items[token] = session
@@ -133,13 +188,19 @@ func TestProfileIncludesCreatedAt(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s: perfil inválido %#v", route, profile)
 		}
-		for _, key := range []string{"id", "email", "nombre", "rol", "activo", "createdAt"} {
+		for _, key := range []string{"id", "email", "nombre", "roles", "activo", "createdAt", "telefonoWhatsapp", "whatsappActivo"} {
 			if _, exists := fields[key]; !exists {
 				t.Errorf("%s: falta %q", route, key)
 			}
 		}
-		if len(fields) != 6 {
-			t.Errorf("%s: el perfil debe tener 6 campos, tiene %v", route, fields)
+		if route == "login" || route == "me" {
+			if _, ok := fields["rol"]; !ok {
+				t.Fatal("falta el rol activo")
+			}
+			delete(fields, "rol")
+		}
+		if len(fields) != 8 {
+			t.Errorf("%s: el perfil debe tener 8 campos, tiene %v", route, fields)
 		}
 		if fields["createdAt"] != want {
 			t.Errorf("%s: createdAt = %#v, se esperaba %q", route, fields["createdAt"], want)
@@ -151,6 +212,6 @@ func TestProfileIncludesCreatedAt(t *testing.T) {
 	checkProfile("me", send("GET", "/api/auth/me", "", 200), adminCreated)
 	checkProfile("detalle", send("GET", "/api/usuarios/1", "", 200), adminCreated)
 	checkProfile("lista", send("GET", "/api/usuarios", "", 200)["items"].([]any)[0], adminCreated)
-	checkProfile("alta", send("POST", "/api/usuarios", `{"email":"lector@example.test","nombre":"Lector","rol":"lector","password":"otra-contraseña-larga"}`, 201), "2026-12-03T10:00:00Z")
+	checkProfile("alta", send("POST", "/api/usuarios", `{"email":"lector@example.test","nombre":"Lector","roles":["lector"],"password":"otra-contraseña-larga","telefonoWhatsapp":"7711234567"}`, 201), "2026-12-03T10:00:00Z")
 	checkProfile("edición", send("PATCH", "/api/usuarios/1", `{"nombre":"Admin 2"}`, 200), adminCreated)
 }

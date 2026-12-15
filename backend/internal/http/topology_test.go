@@ -67,7 +67,7 @@ func (s *topologySettings) Snapshot() (monitoring.Settings, <-chan struct{}) {
 func TestTopologyRoutes(t *testing.T) {
 	adminToken, readerToken := strings.Repeat("E", 43), strings.Repeat("F", 43)
 	users := &memoryUsers{next: 3, items: map[int64]auth.User{1: {ID: 1, Role: auth.Admin, Active: true}, 2: {ID: 2, Role: auth.Reader, Active: true}}}
-	sessions := &memorySessions{items: map[string]auth.Session{adminToken: {UserID: 1}, readerToken: {UserID: 2}}}
+	sessions := &memorySessions{items: map[string]auth.Session{adminToken: {UserID: 1, Role: auth.Admin}, readerToken: {UserID: 2, Role: auth.Reader}}}
 	authentication := &Authentication{Users: users, Sessions: sessions, TTL: time.Hour}
 	now := time.Date(2026, 12, 4, 1, 0, 0, 0, time.UTC)
 	repository := &memoryTopology{now: now}

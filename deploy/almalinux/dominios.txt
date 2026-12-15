@@ -1,4 +1,4 @@
-# Nombres con los que se publica Pulso, uno por línea. El primero es el principal.
+# Nombres con los que se publica monitor-red, uno por línea. El primero es el principal.
 # instalar.sh los agrega al certificado, a los orígenes permitidos y al DNS
 # de la red (dnsmasq en este servidor).
 monitor.red.ar.com

@@ -16,9 +16,11 @@ type Settings struct {
 }
 
 // SettingsPatch also represents the optional overrides persisted in PostgreSQL.
+// Thresholds no son sobrescrituras: sus columnas siempre tienen valor.
 type SettingsPatch struct {
 	Interval         *time.Duration
 	FailureThreshold *int
+	Thresholds       AlertThresholdsPatch
 }
 
 func ParseInterval(value string) (time.Duration, error) {

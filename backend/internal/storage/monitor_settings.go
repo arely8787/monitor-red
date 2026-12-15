@@ -23,6 +23,22 @@ type MonitorSettingsStore struct {
 
 const selectMonitorSettings = "SELECT interval_ns, failure_threshold FROM monitor_settings WHERE id=1"
 
+const thresholdColumns = "umbral_alto_pct, umbral_muy_alto_pct, muestras_umbral, margen_resolucion_pct, muestras_resolucion"
+
+func thresholdTargets(t *monitoring.AlertThresholds) []any {
+	return []any{&t.HighPercent, &t.VeryHighPercent, &t.SamplesToOpen, &t.ResolveMarginPercent, &t.SamplesToResolve}
+}
+
+func thresholdAuditFields(t monitoring.AlertThresholds) auditDetail {
+	return auditDetail{
+		"umbralAltoPct":       t.HighPercent,
+		"umbralMuyAltoPct":    t.VeryHighPercent,
+		"muestrasUmbral":      t.SamplesToOpen,
+		"margenResolucionPct": t.ResolveMarginPercent,
+		"muestrasResolucion":  t.SamplesToResolve,
+	}
+}
+
 func NewMonitorSettingsStore(ctx context.Context, pool *pgxpool.Pool) (*MonitorSettingsStore, error) {
 	var overrides monitoring.SettingsPatch
 	if err := pool.QueryRow(ctx, selectMonitorSettings).Scan(&overrides.Interval, &overrides.FailureThreshold); err != nil {
@@ -41,6 +57,16 @@ func (s *MonitorSettingsStore) Snapshot() (monitoring.Settings, <-chan struct{})
 	return s.current, s.changed
 }
 
+// Thresholds lee los umbrales de PostgreSQL, no de la memoria de la réplica:
+// así un cambio hecho en app1 se ve igual desde app2.
+func (s *MonitorSettingsStore) Thresholds(ctx context.Context) (monitoring.AlertThresholds, error) {
+	var thresholds monitoring.AlertThresholds
+	if err := s.pool.QueryRow(ctx, "SELECT "+thresholdColumns+" FROM monitor_settings WHERE id=1").Scan(thresholdTargets(&thresholds)...); err != nil {
+		return monitoring.AlertThresholds{}, errors.New("no se pudieron cargar los umbrales de alertas")
+	}
+	return thresholds, nil
+}
+
 func (s *MonitorSettingsStore) Patch(ctx context.Context, patch monitoring.SettingsPatch) (monitoring.Settings, error) {
 	if _, ok := audit.ActorFromContext(ctx); !ok {
 		return monitoring.Settings{}, errors.New("falta el actor de auditoría de configuración")
@@ -55,7 +81,15 @@ func (s *MonitorSettingsStore) Patch(ctx context.Context, patch monitoring.Setti
 	defer tx.Rollback(ctx)
 
 	var overrides monitoring.SettingsPatch
-	if err := tx.QueryRow(ctx, selectMonitorSettings+" FOR UPDATE").Scan(&overrides.Interval, &overrides.FailureThreshold); err != nil {
+	var thresholdsBefore monitoring.AlertThresholds
+	if err := tx.QueryRow(ctx, "SELECT interval_ns, failure_threshold, "+thresholdColumns+" FROM monitor_settings WHERE id=1 FOR UPDATE").
+		Scan(append([]any{&overrides.Interval, &overrides.FailureThreshold}, thresholdTargets(&thresholdsBefore)...)...); err != nil {
+		return monitoring.Settings{}, err
+	}
+	// Las reglas entre umbrales (alto < muy alto, margen < alto) dependen de
+	// los valores actuales, por eso se validan con la fila bloqueada.
+	thresholdsAfter := patch.Thresholds.Apply(thresholdsBefore)
+	if err := thresholdsAfter.Validate(); err != nil {
 		return monitoring.Settings{}, err
 	}
 	// La fila bloqueada aporta los cambios confirmados por cualquier instancia.
@@ -76,15 +110,22 @@ func (s *MonitorSettingsStore) Patch(ctx context.Context, patch monitoring.Setti
 		after.FailureThreshold = *patch.FailureThreshold
 		overrides.FailureThreshold = patch.FailureThreshold
 	}
-	if after != before {
-		if _, err := tx.Exec(ctx, "UPDATE monitor_settings SET interval_ns=$1, failure_threshold=$2 WHERE id=1",
-			overrides.Interval, overrides.FailureThreshold); err != nil {
+	if after != before || thresholdsAfter != thresholdsBefore {
+		t := thresholdsAfter
+		if _, err := tx.Exec(ctx, `UPDATE monitor_settings SET interval_ns=$1, failure_threshold=$2,
+  umbral_alto_pct=$3, umbral_muy_alto_pct=$4, muestras_umbral=$5, margen_resolucion_pct=$6, muestras_resolucion=$7
+WHERE id=1`, overrides.Interval, overrides.FailureThreshold,
+			t.HighPercent, t.VeryHighPercent, t.SamplesToOpen, t.ResolveMarginPercent, t.SamplesToResolve); err != nil {
 			return monitoring.Settings{}, err
 		}
-		fields := func(settings monitoring.Settings) auditDetail {
-			return auditDetail{"intervaloMonitoreo": settings.Interval.String(), "umbralFallosAlerta": settings.FailureThreshold}
+		fields := func(settings monitoring.Settings, thresholds monitoring.AlertThresholds) auditDetail {
+			detail := thresholdAuditFields(thresholds)
+			detail["intervaloMonitoreo"] = settings.Interval.String()
+			detail["umbralFallosAlerta"] = settings.FailureThreshold
+			return detail
 		}
-		if err := appendAudit(ctx, tx, "configuracion", "editar", 1, auditDetail{"cambios": diffAuditFields(fields(before), fields(after))}); err != nil {
+		changes := diffAuditFields(fields(before, thresholdsBefore), fields(after, thresholdsAfter))
+		if err := appendAudit(ctx, tx, "configuracion", "editar", 1, auditDetail{"cambios": changes}); err != nil {
 			return monitoring.Settings{}, err
 		}
 	}

@@ -1,6 +1,7 @@
 import { computed, readonly, ref } from 'vue'
-import { authApi, type Perfil } from '@/api/auth'
+import { authApi, type Perfil, type Rol } from '@/api/auth'
 import { ApiError, onSesionPerdida } from '@/api/client'
+import { detallesRol } from '@/data/roles'
 
 /**
  * Sesión del usuario. La autoridad es el backend: aquí solo se recuerda
@@ -55,12 +56,25 @@ function cargar (forzar = false): Promise<EstadoSesion> {
   return consulta
 }
 
-async function entrar (email: string, password: string) {
-  const p = await authApi.login(email.trim(), password)
+function autenticar (p: Perfil) {
   usuario.value = p
   estado.value = 'autenticado'
   motivoSalida.value = null
-  return p
+}
+
+function entrar (email: string, password: string) {
+  return authApi.login(email.trim(), password).then(p => {
+    if ('seleccionarRol' in p) {
+      motivoSalida.value = null
+      return p
+    }
+    autenticar(p)
+    return null
+  })
+}
+
+async function elegirRol (tokenSeleccion: string, rol: Rol) {
+  autenticar(await authApi.elegirRol(tokenSeleccion, rol))
 }
 
 async function salir () {
@@ -112,7 +126,16 @@ if (typeof document !== 'undefined') {
 }
 
 const esAdmin = computed(() => usuario.value?.rol === 'admin')
-const rolLabel = computed(() => (usuario.value?.rol === 'admin' ? 'Administrador' : (usuario.value?.rol === 'lector' ? 'Lector' : '')))
+const puedeOperar = computed(() => esAdmin.value || usuario.value?.rol === 'operador')
+const rolLabel = computed(() => usuario.value ? detallesRol[usuario.value.rol].nombre : '')
+const avisoRoles = computed(() => {
+  const perfil = usuario.value
+  if (!perfil) {
+    return ''
+  }
+  const otros = perfil.roles.filter(rol => rol !== perfil.rol).map(rol => detallesRol[rol].nombre)
+  return otros.length > 0 ? `También puedes entrar como: ${otros.join(', ')}. Cierra sesión para cambiar.` : ''
+})
 
 export function useSesion () {
   return {
@@ -121,9 +144,16 @@ export function useSesion () {
     motivoSalida,
     iniciales,
     esAdmin,
+    puedeOperar,
     rolLabel,
+    avisoRoles,
     cargar,
     entrar,
+    elegirRol,
     salir,
+    /** Guarda el perfil que devolvió el servidor tras editarlo. */
+    actualizar: (p: Perfil) => {
+      usuario.value = p
+    },
   }
 }

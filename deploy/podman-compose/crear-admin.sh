@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Crea el primer administrador de Pulso (solo en una base nueva).
+# Crea el primer administrador de monitor-red (solo en una base nueva).
 # Uso, en la carpeta de despliegue: sudo bash crear-admin.sh
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"

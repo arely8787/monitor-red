@@ -4,7 +4,7 @@
     <div class="page-head">
       <div>
         <div class="page-eyebrow eyebrow">
-          07 · Sistema<template v-if="estadoCarga === 'listo'"> · {{ resumen }}</template>
+          08 · Sistema<template v-if="estadoCarga === 'listo'"> · {{ resumen }}</template>
         </div>
 
         <h1 class="page-title">Administración</h1>
@@ -75,14 +75,30 @@
             </div>
           </template>
 
-          <template #item.rol="{ value }">
-            <span class="pill pill--plain" :class="value === 'admin' ? 'pill--info' : 'pill--mute'">
-              {{ value === 'admin' ? 'Administrador' : 'Lector' }}
-            </span>
+          <template #item.roles="{ item }">
+            <div class="d-flex flex-wrap ga-1 py-2">
+              <span
+                v-for="rol in item.roles"
+                :key="rol"
+                class="pill pill--plain"
+                :class="rol === 'admin' ? 'pill--info' : 'pill--mute'"
+              >
+                {{ detallesRol[rol].nombre }}
+              </span>
+            </div>
           </template>
 
           <template #item.activo="{ value }">
             <span class="pill" :class="value ? 'pill--ok' : 'pill--mute'">{{ value ? 'Activo' : 'Inactivo' }}</span>
+          </template>
+
+          <template #item.telefonoWhatsapp="{ item }">
+            <span v-if="item.telefonoWhatsapp" class="wa">
+              <span class="wa__num font-mono">{{ enmascararTelefono(item.telefonoWhatsapp) }}</span>
+              <span class="wa__state" :class="{ 'is-on': item.whatsappActivo }">{{ item.whatsappActivo ? 'Recibe alertas' : 'Avisos apagados' }}</span>
+            </span>
+
+            <span v-else class="wa__none">Sin número</span>
           </template>
 
           <template #item.actions="{ item }">
@@ -130,8 +146,11 @@
     <!-- ───────── Bitácora (GET /api/auditoria) ───────── -->
     <BitacoraAuditoria v-else-if="activeTab === 'Bitácora'" :usuarios="usuarios" />
 
-    <!-- ───────── Configuración del monitoreo (GET/PATCH /api/configuracion) ───────── -->
-    <ConfiguracionMonitoreo v-else />
+    <!-- ───────── Configuración (GET/PATCH /api/configuracion y /api/configuracion/whatsapp) ───────── -->
+    <template v-else>
+      <ConfiguracionMonitoreo />
+      <ConfiguracionWhatsapp />
+    </template>
 
     <!-- ───────── Alta / edición ───────── -->
     <v-dialog v-model="dlgUsuario" max-width="480" :persistent="guardando">
@@ -155,16 +174,39 @@
                 />
               </v-col>
 
-              <v-col cols="12" :sm="editando ? 6 : 12">
-                <v-select
-                  v-model="form.rol"
-                  :items="[{ title: 'Administrador', value: 'admin' }, { title: 'Lector', value: 'lector' }]"
-                  label="Rol"
-                />
+              <v-col cols="12">
+                <fieldset class="roles">
+                  <legend>Roles *</legend>
+
+                  <label v-for="(detalle, rol) in detallesRol" :key="rol">
+                    <input v-model="form.roles" type="checkbox" :value="rol">
+
+                    <span>
+                      <strong>{{ detalle.nombre }}</strong>
+                      {{ detalle.descripcion }}
+                    </span>
+                  </label>
+
+                  <p v-if="form.roles.length === 0" class="note is-crit" role="alert">Selecciona al menos un rol.</p>
+                </fieldset>
               </v-col>
 
-              <v-col v-if="editando" class="d-flex align-center" cols="12" sm="6">
+              <v-col v-if="editando" class="d-flex align-center" cols="12">
                 <v-switch v-model="form.activo" color="success" hide-details :label="form.activo ? 'Cuenta activa' : 'Cuenta inactiva'" />
+              </v-col>
+
+              <v-col cols="12">
+                <v-text-field
+                  v-model="form.telefono"
+                  autocomplete="off"
+                  :hint="AYUDA_TELEFONO"
+                  inputmode="tel"
+                  label="Número de WhatsApp *"
+                  persistent-hint
+                  prepend-inner-icon="mdi-whatsapp"
+                  :rules="[reglaTelefono]"
+                  type="tel"
+                />
               </v-col>
 
               <v-col v-if="!editando" cols="12">
@@ -179,9 +221,14 @@
             </v-row>
           </v-form>
 
+          <p class="note is-muted">
+            <v-icon icon="mdi-whatsapp" size="15" />
+            {{ avisoWhatsApp }}
+          </p>
+
           <p v-if="avisoSesionPropia" class="note is-warn">
             <v-icon icon="mdi-information-outline" size="15" />
-            Cambiar tu correo, rol o estado cierra tus sesiones abiertas; tendrás que volver a entrar.
+            Si cambias tu correo, tus roles o el estado de tu cuenta, tendrás que volver a iniciar sesión.
           </p>
 
           <p v-if="errorForm" class="note is-crit">
@@ -192,7 +239,7 @@
         <v-card-actions>
           <v-btn color="secondary" :disabled="guardando" variant="plain" @click="dlgUsuario = false">Cancelar</v-btn>
           <v-spacer />
-          <v-btn color="primary" :loading="guardando" @click="guardar">{{ editando ? 'Guardar cambios' : 'Crear usuario' }}</v-btn>
+          <v-btn color="primary" :disabled="form.roles.length === 0" :loading="guardando" @click="guardar">{{ editando ? 'Guardar cambios' : 'Crear usuario' }}</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
@@ -245,18 +292,21 @@
 </template>
 
 <script lang="ts" setup>
-  import type { Perfil, Rol } from '@/api/auth'
+  import type { Rol } from '@/api/auth'
   import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
   import { useRouter } from 'vue-router'
   import { ApiError, mensajePorTipo } from '@/api/client'
-  import { type CambiosUsuario, PASSWORD_MIN, usuariosApi, validarPassword } from '@/api/usuarios'
+  import { type CambiosUsuario, PASSWORD_MIN, type Usuario, usuariosApi, validarPassword } from '@/api/usuarios'
   import BitacoraAuditoria from '@/components/admin/BitacoraAuditoria.vue'
   import ConfiguracionMonitoreo from '@/components/admin/ConfiguracionMonitoreo.vue'
+  import ConfiguracionWhatsapp from '@/components/admin/ConfiguracionWhatsapp.vue'
   import AppFrame from '@/components/AppFrame.vue'
   import SegmentedControl from '@/components/SegmentedControl.vue'
   import TabBar from '@/components/TabBar.vue'
   import { useSesion } from '@/composables/useSesion'
+  import { detallesRol } from '@/data/roles'
   import Swal from '@/lib/swal'
+  import { AYUDA_TELEFONO, enmascararTelefono, normalizarTelefono, reglaTelefono, telefonoLegible } from '@/lib/telefono'
 
   const sesion = useSesion()
   const router = useRouter()
@@ -265,7 +315,7 @@
   const activeTab = ref('Usuarios')
 
   /* ───── Carga con cursor ───── */
-  const usuarios = ref<Perfil[]>([])
+  const usuarios = ref<Usuario[]>([])
   const siguiente = ref<number | null>(null)
   const estadoCarga = ref<'cargando' | 'listo' | 'error'>('cargando')
   const errorCarga = ref('')
@@ -316,6 +366,7 @@
   const opcionesRol: { label: string, value: 'todos' | Rol }[] = [
     { label: 'Todos', value: 'todos' },
     { label: 'Admin', value: 'admin' },
+    { label: 'Operador', value: 'operador' },
     { label: 'Lector', value: 'lector' },
   ]
   const opcionesEstado: { label: string, value: 'todos' | 'activos' | 'inactivos' }[] = [
@@ -329,7 +380,7 @@
     const q = norm(busqueda.value?.trim() ?? '')
     return usuarios.value.filter(u =>
       (!q || norm(u.nombre).includes(q) || norm(u.email).includes(q))
-      && (filtroRol.value === 'todos' || u.rol === filtroRol.value)
+      && (filtroRol.value === 'todos' || u.roles.includes(filtroRol.value))
       && (filtroEstado.value === 'todos' || (filtroEstado.value === 'activos') === u.activo),
     )
   })
@@ -342,8 +393,9 @@
 
   const headers = [
     { title: 'Usuario', key: 'nombre' },
-    { title: 'Rol', key: 'rol' },
+    { title: 'Roles', key: 'roles', sortable: false },
     { title: 'Estado', key: 'activo' },
+    { title: 'WhatsApp', key: 'telefonoWhatsapp', sortable: false },
     { title: '', key: 'actions', sortable: false, align: 'end' },
   ] as const
 
@@ -366,22 +418,37 @@
   const errorForm = ref<string | null>(null)
   const formRef = ref<{ validate: () => Promise<{ valid: boolean }> }>()
   const formPassRef = ref<{ validate: () => Promise<{ valid: boolean }> }>()
-  const editando = ref<Perfil | null>(null)
-  const form = ref({ nombre: '', email: '', rol: 'lector' as Rol, activo: true, password: '' })
+  const editando = ref<Usuario | null>(null)
+  const form = ref({ nombre: '', email: '', roles: ['lector'] as Rol[], activo: true, password: '', telefono: '' })
 
   function abrirAlta () {
     editando.value = null
     errorForm.value = null
-    form.value = { nombre: '', email: '', rol: 'lector', activo: true, password: '' }
+    form.value = { nombre: '', email: '', roles: ['lector'], activo: true, password: '', telefono: '' }
     dlgUsuario.value = true
   }
 
-  function abrirEdicion (u: Perfil) {
+  function abrirEdicion (u: Usuario) {
     editando.value = u
     errorForm.value = null
-    form.value = { nombre: u.nombre, email: u.email, rol: u.rol, activo: u.activo, password: '' }
+    form.value = { nombre: u.nombre, email: u.email, roles: [...u.roles], activo: u.activo, password: '', telefono: telefonoLegible(u.telefonoWhatsapp) }
     dlgUsuario.value = true
   }
+
+  /** Teléfono del formulario en E.164, o null si aún no es válido. */
+  const telefonoForm = computed(() => {
+    const t = normalizarTelefono(form.value.telefono)
+    return t.ok ? t.valor : null
+  })
+
+  /** Consentimiento: qué pasará con el número que se captura. */
+  const avisoWhatsApp = computed(() => {
+    const u = editando.value
+    if (!u || u.whatsappActivo) {
+      return 'Recibirá alertas del sistema por WhatsApp en este número. Puede apagarlas desde su perfil.'
+    }
+    return 'Sus avisos por WhatsApp están apagados; los activa desde su perfil.'
+  })
 
   /** Lo que cambió respecto al perfil original (PATCH parcial). */
   const cambios = computed<CambiosUsuario>(() => {
@@ -390,17 +457,19 @@
     const c: CambiosUsuario = {}
     if (form.value.nombre.trim() !== u.nombre) c.nombre = form.value.nombre.trim()
     if (form.value.email.trim().toLowerCase() !== u.email) c.email = form.value.email.trim()
-    if (form.value.rol !== u.rol) c.rol = form.value.rol
+    const roles = form.value.roles
+    if (roles.length !== u.roles.length || roles.some(rol => !u.roles.includes(rol))) c.roles = roles
     if (form.value.activo !== u.activo) c.activo = form.value.activo
+    if (telefonoForm.value && telefonoForm.value !== u.telefonoWhatsapp) c.telefonoWhatsapp = telefonoForm.value
     return c
   })
 
   const avisoSesionPropia = computed(() => {
     const c = cambios.value
-    return editando.value?.id === yo.value?.id && (c.email !== undefined || c.rol !== undefined || c.activo !== undefined)
+    return editando.value?.id === yo.value?.id && (c.email !== undefined || c.roles !== undefined || c.activo !== undefined)
   })
 
-  function reemplazar (p: Perfil) {
+  function reemplazar (p: Usuario) {
     const i = usuarios.value.findIndex(u => u.id === p.id)
     if (i === -1) usuarios.value.unshift(p)
     else usuarios.value[i] = p
@@ -409,7 +478,9 @@
   /** Errores del backend en palabras del formulario. */
   function errorDeGuardado (e: unknown) {
     if (e instanceof ApiError && e.tipo === 'conflicto') {
-      // 409: correo duplicado o último administrador activo; el backend lo explica.
+      if (e.message === 'debe quedar al menos un administrador activo') {
+        return 'Esta es la última cuenta activa con el rol de administrador. Asigna ese rol a otra cuenta activa antes de quitarlo o desactivar esta cuenta.'
+      }
       return e.message || 'Ese correo ya está registrado.'
     }
     return textoError(e)
@@ -424,7 +495,7 @@
   async function guardar () {
     errorForm.value = null
     const { valid } = (await formRef.value?.validate()) ?? { valid: false }
-    if (!valid) return
+    if (!valid || form.value.roles.length === 0) return
     guardando.value = true
     try {
       if (editando.value) {
@@ -443,8 +514,9 @@
         const p = await usuariosApi.crear({
           nombre: form.value.nombre.trim(),
           email: form.value.email.trim(),
-          rol: form.value.rol,
+          roles: form.value.roles,
           password: form.value.password,
+          telefonoWhatsapp: telefonoForm.value!,
         })
         usuarios.value.unshift(p)
         form.value.password = ''
@@ -458,7 +530,7 @@
     }
   }
 
-  async function alternarActivo (u: Perfil) {
+  async function alternarActivo (u: Usuario) {
     const activar = !u.activo
     const propio = u.id === yo.value?.id
     const res = await Swal.fire({
@@ -483,11 +555,11 @@
   }
 
   /* ───── Contraseña ───── */
-  const objetivo = ref<Perfil | null>(null)
+  const objetivo = ref<Usuario | null>(null)
   const pass1 = ref('')
   const pass2 = ref('')
 
-  function abrirPassword (u: Perfil) {
+  function abrirPassword (u: Usuario) {
     objetivo.value = u
     pass1.value = ''
     pass2.value = ''
@@ -517,6 +589,65 @@
 </script>
 
 <style scoped>
+.wa {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wa__num {
+  font-size: 12.5px;
+  color: var(--fg-2);
+}
+
+.wa__state {
+  font-size: 11.5px;
+  color: var(--fg-3);
+}
+
+.wa__state.is-on {
+  color: var(--ok);
+}
+
+.wa__none {
+  font-size: 12.5px;
+  color: var(--fg-3);
+}
+
+.roles {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  padding: 4px 14px 10px;
+}
+
+.roles legend {
+  padding: 0 4px;
+  font-size: 14px;
+}
+
+.roles label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--fg-2);
+}
+
+.roles strong {
+  display: block;
+  font-size: 14px;
+  color: var(--fg-1);
+}
+
+.roles input {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+}
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;

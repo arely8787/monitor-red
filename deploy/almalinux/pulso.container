@@ -1,5 +1,5 @@
 [Unit]
-Description=Pulso (web, API y monitoreo)
+Description=monitor-red (web, API y monitoreo)
 Requires=pulso-postgres.service pulso-redis.service
 After=pulso-postgres.service pulso-redis.service
 

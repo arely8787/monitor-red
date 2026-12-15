@@ -269,7 +269,7 @@
                 <span class="pill pill--plain" :class="`pill--${severidadInfo[a.severidad].tono}`">{{ severidadInfo[a.severidad].label }}</span>
               </div>
 
-              <div class="row__desc">{{ tipoAlerta(a.tipo) }}</div>
+              <div class="row__desc">{{ describirAlerta(a) }}</div>
             </div>
 
             <div class="row__time font-mono">{{ hace(a.inicio, ahora) }}</div>
@@ -334,7 +334,7 @@
 <script lang="ts" setup>
   import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
   import { useRoute } from 'vue-router'
-  import { severidadInfo, tipoAlerta } from '@/api/alertas'
+  import { describirAlerta, severidadInfo } from '@/api/alertas'
   import { ApiError, mensajePorTipo } from '@/api/client'
   import { dashboardApi, type PeriodoDashboard, type ResumenDashboard } from '@/api/dashboard'
   import { type Enlace, topologiaApi } from '@/api/topologia'
@@ -506,7 +506,7 @@
     .filter(d => d.metodo === 'restconf' && (d.cpu !== null || d.memoria !== null))
     .slice(0, 6))
 
-  const criticas = computed(() => t.alertasActivas.value.filter(a => a.severidad === 'critica').length)
+  const criticas = computed(() => t.alertasActivas.value.filter(a => a.severidad === 'critico').length)
   const sinAsignar = computed(() => t.tickets.value.filter(x => x.asignadoA === null).length)
 
   function ultimaDe (id: number) {
@@ -830,6 +830,7 @@
 
 .row__sev--crit { background: var(--crit); box-shadow: 0 0 10px rgba(255, 93, 115, 0.5); }
 .row__sev--warn { background: var(--warn); }
+.row__sev--low { background: var(--low); }
 
 .row__body {
   flex: 1;

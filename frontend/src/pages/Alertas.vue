@@ -146,7 +146,7 @@
             <span v-else class="who__name">{{ item.dispositivo }}</span>
 
             <span class="who__sub">
-              {{ tipoAlerta(item.tipo) }}<template v-if="item.deviceId === null"> · equipo eliminado</template>
+              {{ describirAlerta(item) }}<template v-if="item.deviceId === null"> · equipo eliminado</template>
             </span>
           </div>
         </template>
@@ -205,7 +205,7 @@
             />
 
             <v-btn
-              v-if="esAdmin && item.estado === 'abierta'"
+              v-if="puedeOperar && item.estado === 'abierta'"
               aria-label="Resolver alerta"
               icon="mdi-check-circle-outline"
               :loading="resolviendo === item.id"
@@ -275,8 +275,8 @@
                 <dt class="eyebrow">Tipo</dt>
 
                 <dd>
-                  {{ tipoAlerta(detalle.alerta.tipo) }}
-                  <span v-if="detalle.alerta.tipo === 'caida_disponibilidad'" class="facts__hint">El equipo dejó de responder al sondeo varias veces seguidas.</span>
+                  {{ describirAlerta(detalle.alerta) }}
+                  <span v-if="ayudaTipoAlerta(detalle.alerta.tipo)" class="facts__hint">{{ ayudaTipoAlerta(detalle.alerta.tipo) }}</span>
                 </dd>
               </div>
 
@@ -335,7 +335,7 @@
             <v-spacer />
 
             <v-btn
-              v-if="esAdmin && detalle.alerta.estado === 'abierta'"
+              v-if="puedeOperar && detalle.alerta.estado === 'abierta'"
               color="primary"
               :loading="resolviendo === detalle.alerta.id"
               @click="resolver(detalle.alerta)"
@@ -353,7 +353,7 @@
   import type { Dispositivo } from '@/api/dispositivos'
   import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
   import { useRoute, useRouter } from 'vue-router'
-  import { type Alerta, alertasApi, type EstadoAlerta, type FiltrosAlertas, resolucionTexto, type Severidad, severidadInfo, tipoAlerta } from '@/api/alertas'
+  import { type Alerta, alertasApi, ayudaTipoAlerta, describirAlerta, esSeveridad, type EstadoAlerta, type FiltrosAlertas, resolucionTexto, type Severidad, severidadInfo } from '@/api/alertas'
   import { ApiError, mensajePorTipo } from '@/api/client'
   import { dispositivosApi } from '@/api/dispositivos'
   import { type Ticket, ticketsApi } from '@/api/tickets'
@@ -380,7 +380,7 @@
   const PAGINAS_MAX = 20
 
   const sesion = useSesion()
-  const { esAdmin } = sesion
+  const { puedeOperar } = sesion
   const route = useRoute()
   const router = useRouter()
 
@@ -403,7 +403,7 @@
     set: v => ponerQuery({ estado: v === 'abierta' ? undefined : v }),
   })
   const filtroSeveridad = computed<Severidad | null>({
-    get: () => ((['critica', 'advertencia', 'info'] as string[]).includes(q('severidad')) ? q('severidad') as Severidad : null),
+    get: () => (esSeveridad(q('severidad')) ? q('severidad') as Severidad : null),
     set: v => ponerQuery({ severidad: v ?? undefined }),
   })
   const filtroEquipo = computed<number | null>({
@@ -616,7 +616,7 @@
 
   /* ───── Resumen de abiertas ───── */
   const conteo = computed(() => {
-    const c: Record<Severidad, number> = { critica: 0, advertencia: 0, info: 0 }
+    const c: Record<Severidad, number> = { critico: 0, medio: 0, bajo: 0 }
     for (const a of activas.value) c[a.severidad] = (c[a.severidad] ?? 0) + 1
     return c
   })
@@ -627,7 +627,7 @@
       clave: s,
       severidad: s,
       n: conteo.value[s],
-      label: s === 'critica' ? 'Críticas' : (s === 'advertencia' ? 'Advertencias' : 'Informativas'),
+      label: severidadInfo[s].plural,
       tono: severidadInfo[s].tono,
     })),
   ] as { clave: string, severidad: Severidad | null, n: number, label: string, tono: string }[])
@@ -764,7 +764,7 @@
     }
   }, { immediate: true })
 
-  /* ───── Resolver (solo admin; el backend también lo exige) ───── */
+  /* ───── Resolver (administradores y operadores) ───── */
   const resolviendo = ref<number | null>(null)
 
   function reemplazar (a: Alerta) {
@@ -801,7 +801,7 @@
       if (error_ instanceof ApiError && error_.tipo === 'prohibido') {
         Swal.fire({
           title: 'No puedes resolver alertas',
-          text: 'Solo un administrador puede resolverlas. Si tu rol cambió hace poco, vuelve a entrar para ver tus permisos actuales.',
+          text: 'Tu rol activo no permite resolverlas. Si tu rol cambió hace poco, vuelve a entrar para ver tus permisos actuales.',
           icon: 'error',
           confirmButtonText: 'Entendido',
         })
@@ -868,6 +868,7 @@
 
 .tally__item.is-crit .tally__n { color: var(--crit); }
 .tally__item.is-warn .tally__n { color: var(--warn); }
+.tally__item.is-low .tally__n { color: var(--low); }
 .tally__item.is-ok .tally__n { color: var(--ok); }
 .tally__item.is-zero .tally__n { color: var(--fg-3); }
 .tally__item.is-zero.is-ok .tally__n { color: var(--ok); }

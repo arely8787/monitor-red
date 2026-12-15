@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instala o actualiza Pulso (Monitor de Red) en AlmaLinux 9 con Podman y
+# Instala o actualiza monitor-red en AlmaLinux 9 con Podman y
 # podman-compose: Nginx (balanceador) -> app1 / app2 -> PostgreSQL + Redis.
 #
 # Uso, en esta carpeta y con el binario `app` y Dockerfile.backend al lado:
@@ -57,6 +57,47 @@ ORIGENES=()
 for d in "${DOMINIOS[@]}"; do ORIGENES+=("https://$d"); done
 for ip in "${IPS[@]}"; do ORIGENES+=("https://$ip"); done
 sed -i "s#^CORS_ALLOW_ORIGINS=.*#CORS_ALLOW_ORIGINS=$(unir "${ORIGENES[@]}")#; s#^VERSION=.*#VERSION=$VERSION#" .env
+
+# WhatsApp (docs/WHATSAPP.md). Un .env de una versión anterior recibe las
+# variables que le falten; las que ya tiene no se tocan.
+[[ -z $(tail -c1 .env) ]] || echo >> .env
+for par in WHATSAPP_PROVEEDOR=log WHATSAPP_TOKEN= WHATSAPP_PHONE_NUMBER_ID= WHATSAPP_PLANTILLA= \
+  WHATSAPP_IDIOMA=es_MX WHATSAPP_API_VERSION= WHATSAPP_RETENCION_DIAS=90; do
+  grep -q "^${par%%=*}=" .env || printf '%s\n' "$par" >> .env
+done
+leer_env() { sed -n "s/^$1=//p" .env | tail -n 1; }
+# Solo con comandos internos de bash: el token no aparece en la lista de procesos.
+guardar_env() {
+  local linea
+  while IFS= read -r linea; do
+    if [[ $linea == "$1="* ]]; then linea="$1=$2"; fi
+    printf '%s\n' "$linea"
+  done < .env > .env.nuevo
+  mv -f .env.nuevo .env
+}
+# Pregunta solo en una terminal y si faltan credenciales; Enter las deja vacías.
+if [[ -t 0 && ( -z $(leer_env WHATSAPP_TOKEN) || -z $(leer_env WHATSAPP_PHONE_NUMBER_ID) ) ]]; then
+  read -rp "¿Conectar WhatsApp con Meta ahora? Se puede hacer después. [s/N]: " respuesta
+  if [[ $respuesta == [sS]* ]]; then
+    read -rp "  Phone Number ID (solo números): " wa_id
+    read -rp "  Nombre de la plantilla aprobada: " wa_plantilla
+    read -rp "  Idioma de la plantilla [es_MX]: " wa_idioma
+    read -rsp "  Token de acceso (no se ve al escribir): " wa_token; echo
+    wa_idioma=${wa_idioma:-es_MX}
+    if [[ $wa_id =~ ^[0-9]{5,}$ && $wa_plantilla =~ ^[a-z0-9_]+$ &&
+      $wa_idioma =~ ^[a-z]{2,3}(_[A-Za-z]{2,4})?$ && $wa_token =~ ^[A-Za-z0-9._|-]{20,}$ ]]; then
+      guardar_env WHATSAPP_PHONE_NUMBER_ID "$wa_id"
+      guardar_env WHATSAPP_PLANTILLA "$wa_plantilla"
+      guardar_env WHATSAPP_IDIOMA "$wa_idioma"
+      guardar_env WHATSAPP_TOKEN "$wa_token"
+      guardar_env WHATSAPP_PROVEEDOR meta
+    else
+      echo "  Algún dato no tiene el formato esperado: no se guardó nada. Vuelve a" >&2
+      echo "  ejecutar instalar.sh o edita .env (docs/WHATSAPP.md)." >&2
+    fi
+    unset wa_id wa_plantilla wa_idioma wa_token
+  fi
+fi
 
 if [[ ! -s monitoreo.env ]]; then
   DENEGADAS=(); for ip in "${IPS[@]}"; do DENEGADAS+=("$ip/32"); done
@@ -151,4 +192,9 @@ $listo || { echo "No respondió; revisa: podman logs app1 / podman logs monitor-
 podman ps --format '{{.Names}}\t{{.Status}}'
 echo
 echo "Listo en: $(unir "${ORIGENES[@]}")"
+if [[ $(leer_env WHATSAPP_PROVEEDOR) == meta ]]; then
+  echo "WhatsApp: conectado con Meta. Pruébalo en Mi perfil → Enviar mensaje de prueba."
+else
+  echo "WhatsApp: sin conectar; los mensajes solo quedan en el log (docs/WHATSAPP.md)."
+fi
 echo "Instalación nueva: crea el administrador con  sudo bash crear-admin.sh"

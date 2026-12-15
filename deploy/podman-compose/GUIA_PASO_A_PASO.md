@@ -1,4 +1,4 @@
-# Guía paso a paso: Pulso (Monitor de Red) en AlmaLinux 9 con Podman y podman-compose
+# Guía paso a paso: Monitor de Red en AlmaLinux 9 con Podman y podman-compose
 
 Esta guía lleva el proyecto desde la laptop con Windows hasta una VM de
 AlmaLinux 9 en VMware Workstation, con todo lo que pide la práctica:
@@ -94,7 +94,7 @@ En <https://almalinux.org/get-almalinux/> descarga la ISO **x86_64 → Minimal**
 2. **Archivo de imagen de disco del instalador (iso)**: Examinar → la ISO de AlmaLinux → Siguiente.
 3. **Sistema operativo invitado**: Linux; Versión: **Red Hat Enterprise Linux 9 64 bits**
    (AlmaLinux es compatible) → Siguiente.
-4. **Nombre**: `AlmaLinux-Pulso`; deja la ubicación propuesta → Siguiente.
+4. **Nombre**: `AlmaLinux-monitor-red`; deja la ubicación propuesta → Siguiente.
 5. **Disco**: **30 GB**, *Dividir el disco virtual en varios archivos* → Siguiente.
 6. **Personalizar hardware…**:
    - Memoria: **4096 MB**.
@@ -120,7 +120,7 @@ tarjeta Wi-Fi o Ethernet en lugar de *Automático* → Aceptar.
    - **Fecha y hora**: América / Ciudad de México.
    - **Destino de la instalación**: selecciona el disco de 30 GB, almacenamiento **Automático** → Hecho.
    - **Red y nombre de equipo**: enciende la tarjeta (interruptor en **Encendido**),
-     nombre de equipo `alma-pulso` → **Aplicar** → Hecho. Anota la IP que aparece.
+     nombre de equipo `alma-monitor-red` → **Aplicar** → Hecho. Anota la IP que aparece.
    - **Selección de software**: **Instalación mínima**.
    - **Contraseña de root**: pon una (puedes dejar la cuenta root bloqueada).
    - **Creación de usuario**: nombre completo `Administrador`, usuario `admin`,
@@ -252,6 +252,11 @@ crea `.env` con contraseñas aleatorias y `monitoreo.env`, genera el certificado
 para los dos dominios y la IP, construye la imagen `localhost/monitor-red:v1.0.0`,
 levanta PostgreSQL y Redis, corre las migraciones y levanta app1, app2 y Nginx.
 
+Después de crear `.env` pregunta `¿Conectar WhatsApp con Meta ahora?`. Presiona
+**Enter** si todavía no tienes las credenciales: la app funciona igual y los
+mensajes solo quedan en el log. Cómo obtenerlas y conectarlo después:
+`docs/WHATSAPP.md` del repositorio.
+
 La primera vez tarda de 2 a 6 minutos (descarga paquetes e imágenes); en el
 servidor del equipo tardó 1 min 26 s. Salida esperada:
 
@@ -272,7 +277,7 @@ Trying to pull mirror.gcr.io/library/postgres:18-alpine...      ← solo la prim
 2026/12/04 18:16:42 goose: successfully migrated database to version: 16
 2026/12/04 18:16:42 migraciones al día
 == Túnel de Cloudflare                                           ← solo si el servidor ya lo tiene
-Pulso en internet: https://xxxx.trycloudflare.com
+monitor-red en internet: https://xxxx.trycloudflare.com
 == app1, app2 y Nginx
 monitor-red-postgres	Up 20 seconds (healthy)
 monitor-red-redis	Up 19 seconds (healthy)
@@ -618,6 +623,8 @@ sudo podman ps --format '{{.Names}}  {{.Image}}'
 Construye `localhost/monitor-red:v1.0.1`, corre las migraciones nuevas y
 **solo recrea app1, app2 y Nginx**; PostgreSQL, Redis, sus datos, las
 contraseñas y las sesiones se quedan. Las siguientes versiones: `v1.0.2`, etc.
+A un `.env` anterior a las notificaciones de WhatsApp le agrega las variables
+`WHATSAPP_*` vacías, sin tocar las demás.
 
 Regresar a la versión anterior (su imagen sigue guardada; las migraciones no se deshacen):
 
@@ -694,6 +701,8 @@ entra a la VM, pero otras computadoras no: para ellas usa el túnel de la secci�
 **La VM va lenta**: Windows puede estar usando Hyper-V (por ejemplo, Docker Desktop
 o WSL) y VMware corre más despacio encima. Funciona igual; cierra Docker Desktop
 mientras usas la VM si quieres más velocidad.
+
+**Los mensajes de WhatsApp no llegan**: ver "Solución de problemas" en `docs/WHATSAPP.md`.
 
 **Una app queda `unhealthy`**
 ```bash
@@ -790,7 +799,8 @@ que tocar `.env` ni reiniciar contenedores cuando la dirección cambia.
 ```bash
 sudo podman-compose ps
 sudo podman logs -f app1                  # o app2, monitor-red-nginx, monitor-red-postgres
-sudo podman-compose restart app1 app2
+sudo podman-compose restart app1 app2     # no relee .env; para eso:
+sudo podman-compose up -d --force-recreate --no-deps app1 app2 nginx
 sudo podman-compose down                  # para todo; los datos se conservan
 sudo podman-compose up -d                 # vuelve a levantar todo
 ```

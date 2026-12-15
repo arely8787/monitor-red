@@ -1,4 +1,4 @@
-# Despliegue de Pulso (Monitor de Red) con podman-compose en AlmaLinux
+# Despliegue de Monitor de Red con podman-compose en AlmaLinux
 
 **Instrucciones completas, desde cero y con pruebas: [GUIA_PASO_A_PASO.md](GUIA_PASO_A_PASO.md).**
 Esto es el resumen.
@@ -53,6 +53,10 @@ sudo bash crear-admin.sh      # solo la primera vez
 dominios y la IP, construye `localhost/monitor-red:v1.0.0`, levanta PostgreSQL y
 Redis, migra la base y levanta app1, app2 y Nginx. Al reiniciar la VM todo
 arranca solo (`podman-restart.service`).
+
+También pregunta si quieres conectar **WhatsApp** con Meta. Con Enter lo deja sin
+conectar: la app funciona igual y los mensajes solo quedan en el log. Se puede
+conectar después; ver [docs/WHATSAPP.md](../../docs/WHATSAPP.md).
 
 ## 4. Dominios en la máquina cliente
 

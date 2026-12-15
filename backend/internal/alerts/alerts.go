@@ -8,6 +8,19 @@ import (
 
 const AvailabilityOutage = "caida_disponibilidad"
 
+// Niveles de una alerta abierta (columna alerts.severidad). "estable" no es un
+// nivel guardado: es el aviso de que una alerta se resolvió.
+const (
+	LevelLow      = "bajo"
+	LevelMedium   = "medio"
+	LevelCritical = "critico"
+)
+
+// ValidLevel indica si el texto es uno de los niveles guardados.
+func ValidLevel(level string) bool {
+	return level == LevelLow || level == LevelMedium || level == LevelCritical
+}
+
 // Origen de la resolución de una alerta.
 const (
 	ResolvedAutomatically = "automatica"
@@ -27,6 +40,8 @@ type Alert struct {
 	ResolvedAt *time.Time `json:"resolvedAt"`
 	TicketID   *int64     `json:"ticketId"`
 	Resolution *string    `json:"resolucion"`
+	// Interface es la interfaz de una alerta interfaz_caida; null en las demás.
+	Interface *string `json:"interfaz"`
 }
 
 type Query struct {

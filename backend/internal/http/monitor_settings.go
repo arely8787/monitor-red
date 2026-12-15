@@ -13,6 +13,8 @@ import (
 type monitorSettingsRepository interface {
 	monitoring.SettingsSource
 	Patch(context.Context, monitoring.SettingsPatch) (monitoring.Settings, error)
+	// Thresholds se lee de PostgreSQL en cada llamada.
+	Thresholds(context.Context) (monitoring.AlertThresholds, error)
 }
 
 type monitorSettingsHandler struct {
@@ -20,21 +22,35 @@ type monitorSettingsHandler struct {
 }
 
 type monitorSettingsResponse struct {
-	Interval         string `json:"intervaloMonitoreo"`
-	FailureThreshold int    `json:"umbralFallosAlerta"`
+	Interval             string `json:"intervaloMonitoreo"`
+	FailureThreshold     int    `json:"umbralFallosAlerta"`
+	HighPercent          int    `json:"umbralAltoPct"`
+	VeryHighPercent      int    `json:"umbralMuyAltoPct"`
+	SamplesToOpen        int    `json:"muestrasUmbral"`
+	ResolveMarginPercent int    `json:"margenResolucionPct"`
+	SamplesToResolve     int    `json:"muestrasResolucion"`
 }
 
-func respondMonitorSettings(c fiber.Ctx, settings monitoring.Settings) error {
+func (h monitorSettingsHandler) respond(c fiber.Ctx, settings monitoring.Settings) error {
+	thresholds, err := h.repository.Thresholds(c.Context())
+	if err != nil {
+		return err
+	}
 	c.Set("Cache-Control", "no-store")
 	return c.JSON(monitorSettingsResponse{
-		Interval:         settings.Interval.String(),
-		FailureThreshold: settings.FailureThreshold,
+		Interval:             settings.Interval.String(),
+		FailureThreshold:     settings.FailureThreshold,
+		HighPercent:          thresholds.HighPercent,
+		VeryHighPercent:      thresholds.VeryHighPercent,
+		SamplesToOpen:        thresholds.SamplesToOpen,
+		ResolveMarginPercent: thresholds.ResolveMarginPercent,
+		SamplesToResolve:     thresholds.SamplesToResolve,
 	})
 }
 
 func (h monitorSettingsHandler) get(c fiber.Ctx) error {
 	settings, _ := h.repository.Snapshot()
-	return respondMonitorSettings(c, settings)
+	return h.respond(c, settings)
 }
 
 func (h monitorSettingsHandler) patch(c fiber.Ctx) error {
@@ -47,10 +63,14 @@ func (h monitorSettingsHandler) patch(c fiber.Ctx) error {
 		return badRequest(err)
 	}
 	settings, err := h.repository.Patch(c.Context(), patch)
+	var invalid monitoring.ValidationError
+	if errors.As(err, &invalid) {
+		return badRequest(err)
+	}
 	if err != nil {
 		return err
 	}
-	return respondMonitorSettings(c, settings)
+	return h.respond(c, settings)
 }
 
 func parseMonitorSettingsPatch(fields map[string]json.RawMessage) (monitoring.SettingsPatch, error) {
@@ -77,6 +97,19 @@ func parseMonitorSettingsPatch(fields map[string]json.RawMessage) (monitoring.Se
 			if err := monitoring.ValidateFailureThreshold(*patch.FailureThreshold); err != nil {
 				return patch, err
 			}
+		case "umbralAltoPct", "umbralMuyAltoPct", "muestrasUmbral", "margenResolucionPct", "muestrasResolucion":
+			var number *int
+			if err := json.Unmarshal(value, &number); err != nil || number == nil {
+				return patch, errors.New(field + " debe ser un entero")
+			}
+			target := map[string]**int{
+				"umbralAltoPct":       &patch.Thresholds.HighPercent,
+				"umbralMuyAltoPct":    &patch.Thresholds.VeryHighPercent,
+				"muestrasUmbral":      &patch.Thresholds.SamplesToOpen,
+				"margenResolucionPct": &patch.Thresholds.ResolveMarginPercent,
+				"muestrasResolucion":  &patch.Thresholds.SamplesToResolve,
+			}[field]
+			*target = number
 		default:
 			return patch, errors.New("el cuerpo contiene un campo de configuración desconocido")
 		}

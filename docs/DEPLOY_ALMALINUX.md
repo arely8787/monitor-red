@@ -1,7 +1,7 @@
-# Despliegue de Pulso en AlmaLinux
+# Despliegue de Monitor de Red en AlmaLinux
 
 El proxy inverso del host termina HTTPS y envía todas las rutas al mismo
-proceso Go. Pulso publica su puerto HTTP en loopback. PostgreSQL 18 y Redis 8
+proceso Go. monitor-red publica su puerto HTTP en loopback. PostgreSQL 18 y Redis 8
 se ejecutan como servicios independientes en una red privada.
 
 ## Compilar y empaquetar
@@ -179,13 +179,13 @@ ssh -t <usuario>@<servidor> 'cd ~/pulso-despliegue && sudo ./instalar.sh'
 PostgreSQL y Redis corren en la red privada `pulso-privada` sin puertos
 publicados; la aplicación usa el rol `pulso` (dueño de la base, sin
 privilegios globales) y la cuenta ACL `pulso` de Redis (usuario `default`
-deshabilitado). Pulso publica `127.0.0.1:8081` y Nginx sirve HTTPS con un
+deshabilitado). monitor-red publica `127.0.0.1:8081` y Nginx sirve HTTPS con un
 certificado autofirmado con los dominios y las IP (`/etc/pki/tls/certs/pulso.crt`) y redirige el 80.
 Todo arranca solo al encender el servidor.
 
 ### Dominios y DNS de la red
 
-`deploy/almalinux/dominios.txt` lista los nombres de Pulso
+`deploy/almalinux/dominios.txt` lista los nombres de monitor-red
 (`monitor.red.ar.com` como principal y `monitor.areyrom.com`). El instalador
 los agrega al certificado y a `CORS_ALLOW_ORIGINS`, y monta `dnsmasq` en el
 servidor como DNS de las redes conectadas: responde esos nombres con la IP de
@@ -218,7 +218,7 @@ ssh <usuario>@<servidor> pulso-url
 ```
 
 Al arrancar, `pulso-tunel-url` lee la dirección, la agrega a
-`CORS_ALLOW_ORIGINS` en `/etc/pulso/tunel.env` y reinicia Pulso. Nginx toma la
+`CORS_ALLOW_ORIGINS` en `/etc/pulso/tunel.env` y reinicia monitor-red. Nginx toma la
 IP real del visitante de `CF-Connecting-IP` para el límite del login. Para una
 dirección fija se necesita un dominio propio en Cloudflare y un túnel con
 nombre; entonces el dominio se agrega a `dominios.txt`.

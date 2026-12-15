@@ -12,7 +12,7 @@
 | PUT | `/api/dispositivos/:id` | 200 con el dispositivo actualizado. Recibe los campos editables completos. |
 | DELETE | `/api/dispositivos/:id` | 204 sin cuerpo. La FK recuperada elimina las muestras por cascada. |
 
-Las lecturas de dispositivos requieren una sesión de `admin` o `lector`.
+Las lecturas de dispositivos requieren una sesión de `admin`, `operador` o `lector`.
 Crear, editar y eliminar requiere `admin` y la cabecera de protección CSRF.
 Los errores tienen la forma `{"message":"…"}` y el mensaje está en
 español, también en los errores genéricos: por ejemplo, 401 sin sesión responde
@@ -25,42 +25,119 @@ Todas las fechas que devuelve la API están en ISO 8601 UTC con sufijo `Z`
 (por ejemplo `2026-12-04T01:00:00Z`), sin importar la zona horaria del
 servidor ni del proceso. Pueden llevar fracciones de segundo.
 
+## Permisos por rol activo
+
+Cada cuenta tiene uno o más roles. El servidor autoriza cada petición con el
+rol elegido al iniciar sesión. Para cambiarlo, cierra la sesión y vuelve a entrar.
+La bitácora del inicio de sesión registra el rol elegido.
+
+| Función | admin | operador | lector |
+|---|---|---|---|
+| Ver dashboard, dispositivos, topología, alertas, tickets, reportes, notificaciones | ✅ | ✅ | ✅ |
+| Crear y eliminar enlaces de topología, ver usuario RESTCONF | ✅ | ❌ | ❌ |
+| Consultar usuarios asignables | ✅ | ✅ | ❌ |
+| Alta, edición y baja de dispositivos | ✅ | ❌ | ❌ |
+| Probar conectividad de un dispositivo | ✅ | ✅ | ❌ |
+| Resolver alertas a mano | ✅ | ✅ | ❌ |
+| Crear tickets, cambiar estado, asignar y comentar | ✅ | ✅ | ❌ |
+| Exportar reportes CSV | ✅ | ✅ | ✅ |
+| Historial WhatsApp: ver | todas | todas | solo las suyas |
+| Historial WhatsApp: editar nota y estado de atención | todas | todas | solo las suyas |
+| Historial WhatsApp: eliminar | ✅ | ❌ | ❌ |
+| Mi perfil (teléfono, avisos, mensaje de prueba) | ✅ | ✅ | ✅ |
+| Usuarios, bitácora y configuración (monitoreo y WhatsApp) | ✅ | ❌ | ❌ |
+
 ## Autenticación y usuarios implementados
 
 | Método y ruta | Acceso | Entrada y resultado |
 |---|---|---|
-| POST `/api/auth/login` | Público, con protección CSRF | JSON `{email,password}`. 200 con el perfil y cookie de sesión. 401 genérico para credenciales inválidas o cuenta inactiva. 429 al superar el límite. |
-| POST `/api/auth/logout` | Admin y lector, con protección CSRF | Invalida la sesión en Redis y expira la cookie. 204. |
-| GET `/api/auth/me` | Admin y lector | 200 con el perfil vigente. |
+| POST `/api/auth/login` | Público, con protección CSRF | JSON `{email,password}`. 200 con el perfil y cookie si hay un rol. Con varios, 200 con `{seleccionarRol:true,roles,tokenSeleccion}` sin crear sesión. 401 genérico para credenciales inválidas o cuenta inactiva. 429 al superar el límite. |
+| POST `/api/auth/login/rol` | Público, con protección CSRF | JSON `{tokenSeleccion,rol}`. 200 con perfil y cookie. 401 si el token es inválido, venció o ya se usó. 403 si el rol no está asignado. |
+| POST `/api/auth/logout` | Todos los roles, con protección CSRF | Invalida la sesión en Redis y expira la cookie. 204. |
+| GET `/api/auth/me` | Todos los roles | 200 con el perfil vigente. |
+| PATCH `/api/auth/me` | Todos los roles, con protección CSRF | JSON con al menos uno de `telefonoWhatsapp` o `whatsappActivo`, y nada más (otro campo responde 400). Cada usuario cambia solo los suyos. 200 con el perfil actualizado. |
 | GET `/api/usuarios?cursor=0&limit=50` | Admin | 200 con `{items,nextCursor}`. El límite acepta 1–100. `nextCursor` es un ID o `null`. |
+| GET `/api/usuarios/asignables` | Admin y operador | 200 con `{items}`. Solo cuentas activas, con `id` y `nombre` para asignar tickets. |
 | GET `/api/usuarios/:id` | Admin | 200 con el perfil consultado. |
-| POST `/api/usuarios` | Admin, con protección CSRF | JSON `{email,nombre,rol,password}`. 201 con el perfil. |
-| PATCH `/api/usuarios/:id` | Admin, con protección CSRF | JSON con al menos uno de `email`, `nombre`, `rol` o `activo`. 200 con el perfil actualizado. |
+| POST `/api/usuarios` | Admin, con protección CSRF | JSON `{email,nombre,roles,password,telefonoWhatsapp}` y opcional `whatsappActivo` (por defecto `true`). El teléfono es obligatorio porque no hay registro público. 201 con el perfil. |
+| PATCH `/api/usuarios/:id` | Admin, con protección CSRF | JSON con al menos uno de `email`, `nombre`, `roles`, `activo`, `telefonoWhatsapp` o `whatsappActivo`. 200 con el perfil actualizado. |
 | PUT `/api/usuarios/:id/password` | Admin, con protección CSRF | JSON `{password}`. Reemplaza el hash e invalida sesiones. 204. |
 
-El perfil es `{id,email,nombre,rol,activo,createdAt}` en login, `me`, la lista, el detalle, el alta y la edición de usuarios. `createdAt` es la fecha de alta de la cuenta en ISO 8601 UTC. Los roles válidos son `admin`
-y `lector`. Se devuelven 401 al faltar una sesión vigente y 403 por rol
-insuficiente o rechazo CSRF. Un lector que intenta una operación de admin
+La lista, el detalle, el alta y la edición de usuarios devuelven perfiles con
+`{id,email,nombre,roles,activo,createdAt,telefonoWhatsapp,whatsappActivo}`.
+`createdAt` es la fecha de alta en ISO 8601 UTC. El perfil de sesión de login
+y `/api/auth/me` incluye además `rol` con el rol activo.
+
+En el alta, `roles` es obligatorio. En PATCH se conservan las asignaciones si
+se omite el campo. Enviarlo reemplaza la lista completa. Se admite una lista
+de uno a tres valores distintos de `admin`, `operador` y `lector`. Las respuestas
+los ordenan en esa secuencia. Se devuelve 400 por una lista vacía, nula,
+con duplicados o valores desconocidos, o al enviar el campo anterior `rol`.
+
+Cambiar el conjunto de roles invalida todas las sesiones abiertas de la cuenta.
+Reordenar los mismos roles conserva las sesiones y no genera un cambio en la
+bitácora. En `usuario.editar`, `detalle.cambios.roles` contiene las listas
+`antes` y `despues`. Siempre debe quedar al menos una cuenta activa con
+`admin`, incluso si tiene otros roles asignados.
+
+`telefonoWhatsapp` es el número en formato E.164 (`+527711234567`) o `null` si
+la cuenta todavía no lo registra (cuentas anteriores a la migración 00017 y el
+primer administrador). Al escribirlo se aceptan 10 dígitos mexicanos
+(`7711234567`, que se guarda como `+527711234567`), `+52` con 10 dígitos (el
+formato anterior `+521…` se normaliza), o `+` y de 8 a 15 dígitos de otro país;
+se ignoran espacios, guiones, puntos y paréntesis. Un valor vacío o inválido
+responde 400 con el motivo en español; el teléfono no se puede borrar, solo
+cambiar. `whatsappActivo` indica si la persona recibe avisos; activarlo sin
+teléfono responde 400 `registra un número de WhatsApp antes de activar los
+avisos`. Cambiar el teléfono o `whatsappActivo` no cierra las sesiones. La
+bitácora guarda el teléfono enmascarado (`+52771****567`).
+
+Se devuelven 401 al faltar una sesión vigente y 403 por rol
+insuficiente o rechazo CSRF. Un operador o lector que intenta una operación de admin
 recibe 403 con `{"message":"Solo un administrador puede hacer esto."}`; el
 rechazo CSRF responde `{"message":"solicitud CSRF rechazada"}`. La API devuelve 409 para correos duplicados y al
 intentar desactivar o degradar al último administrador activo. El correo se
 normaliza a minúsculas. Las contraseñas nuevas se almacenan con bcrypt y
 requieren al menos 12 caracteres y un máximo de 72 bytes. Cambiar el correo,
-rol, contraseña o estado invalida todas las sesiones anteriores de esa cuenta.
+los roles, la contraseña o el estado invalida todas las sesiones anteriores de esa cuenta.
 Un cambio de nombre conserva la sesión. El límite de login es de 20 intentos
 por IP y 5 por combinación de IP y correo cada 60 segundos.
 
 La cookie `monitor_red_session` es `HttpOnly`, `SameSite=Lax`, de alcance
 `/` y `Secure` con HTTPS de producción. Redis conserva la sesión durante
 `SESSION_TTL` sin renovarla en cada petición. Envía
-`X-CSRF-Protection: 1` en login, logout y todas las escrituras autenticadas.
-La lectura de `/api/configuracion` también exige esta cabecera.
+`X-CSRF-Protection: 1` en ambos pasos del login, logout y todas las escrituras autenticadas.
+Las lecturas de `/api/configuracion` y `/api/configuracion/whatsapp` también exigen esta cabecera.
 Cuando el navegador envía `Origin`, debe coincidir con un origen de
 `CORS_ALLOW_ORIGINS`. Usa `credentials: 'include'` al consumir la API
 desde el puerto de Vite y el mismo hostname en ambas URLs. En producción
-sirve Pulso y la API bajo el mismo sitio HTTPS.
+sirve monitor-red y la API bajo el mismo sitio HTTPS.
 
-Ejemplo de login con valores ilustrativos.
+### Inicio de sesión con varios roles
+
+El primer POST valida las credenciales. Si devuelve `seleccionarRol: true`,
+muestra únicamente las opciones de `roles`. Redis vincula el token a la
+cuenta por dos minutos. El cliente limpia la contraseña al enviarla y
+mantiene el token solo en memoria hasta elegir o cancelar.
+
+```json
+{"seleccionarRol":true,"roles":["admin","operador","lector"],"tokenSeleccion":"<token temporal>"}
+```
+
+```http
+POST /api/auth/login/rol
+Content-Type: application/json
+X-CSRF-Protection: 1
+
+{"tokenSeleccion":"<token temporal>","rol":"operador"}
+```
+
+Este segundo POST no consume intentos de login. El token es de un solo uso,
+incluso si se elige un rol ajeno. Ante 401 o 403 vuelve al primer paso.
+Al aceptar la elección, tanto la respuesta como `GET /api/auth/me` incluyen
+`"rol":"operador"` y `"roles":["admin","operador","lector"]` en el perfil.
+
+### Inicio de sesión con un solo rol
 
 ```http
 POST /api/auth/login
@@ -72,21 +149,31 @@ Origin: http://localhost:3000
 ```
 
 ```json
-{"id":1,"email":"admin@example.test","nombre":"Admin de prueba","rol":"admin","activo":true,"createdAt":"2026-11-27T17:20:00Z"}
+{"id":1,"email":"admin@example.test","nombre":"Admin de prueba","rol":"admin","roles":["admin"],"activo":true,"createdAt":"2026-11-27T17:20:00Z","telefonoWhatsapp":null,"whatsappActivo":false}
 ```
 
-Ejemplo de actualización con la cookie establecida por el navegador.
+### Ejemplo de actualización de roles con la cookie de sesión
 
 ```http
 PATCH /api/usuarios/2
 Content-Type: application/json
 X-CSRF-Protection: 1
 
-{"nombre":"Lectura de prueba","activo":false}
+{"nombre":"Lectura de prueba","roles":["operador","lector"],"activo":false}
 ```
 
 ```json
-{"id":2,"email":"lector@example.test","nombre":"Lectura de prueba","rol":"lector","activo":false,"createdAt":"2026-11-28T09:05:00Z"}
+{"id":2,"email":"lector@example.test","nombre":"Lectura de prueba","roles":["operador","lector"],"activo":false,"createdAt":"2026-11-28T09:05:00Z","telefonoWhatsapp":"+527711234567","whatsappActivo":true}
+```
+
+Cada usuario cambia su propio número desde el perfil.
+
+```http
+PATCH /api/auth/me
+Content-Type: application/json
+X-CSRF-Protection: 1
+
+{"telefonoWhatsapp":"771 123 4567","whatsappActivo":false}
 ```
 
 ## Dispositivos
@@ -140,7 +227,7 @@ reconfiguración. No se procesan con la clave nueva.
 ### Prueba de conectividad
 
 `POST /api/dispositivos/:id/conectividad` requiere una sesión de
-`admin` y `X-CSRF-Protection: 1`. La petición usa el dispositivo
+`admin` u `operador` y `X-CSRF-Protection: 1`. La petición usa el dispositivo
 guardado y se envía sin cuerpo. El resultado tiene la forma
 `{method,ok,code,message}`.
 
@@ -167,7 +254,7 @@ La prueba no devuelve el cuerpo remoto ni escribe muestras.
 ### Disponibilidad implementada
 
 Todas las rutas de esta sección son de solo lectura y requieren una sesión
-vigente de `admin` o `lector`. Devuelven 401 sin sesión y 404 si el
+vigente de `admin`, `operador` o `lector`. Devuelven 401 sin sesión y 404 si el
 dispositivo no existe.
 
 | Ruta GET | Resultado HTTP 200 |
@@ -214,19 +301,19 @@ provisional.
 
 | Método y ruta | Acceso | Resultado |
 |---|---|---|
-| GET `/api/alertas` | Admin y lector | 200 con `{items,nextCursor}`. |
-| GET `/api/alertas/activas` | Admin y lector | Mismo formato, restringido a alertas `abierta`. |
-| GET `/api/alertas/:id` | Admin y lector | 200 con la alerta solicitada. |
-| PATCH `/api/alertas/:id` | Solo admin, con `X-CSRF-Protection: 1` | JSON `{"estado":"resuelta"}`. 200 con la alerta actualizada y `resolucion="manual"`. Repetir la operación conserva la fecha y el origen de la resolución. |
+| GET `/api/alertas` | Todos los roles | 200 con `{items,nextCursor}`. |
+| GET `/api/alertas/activas` | Todos los roles | Mismo formato, restringido a alertas `abierta`. |
+| GET `/api/alertas/:id` | Todos los roles | 200 con la alerta solicitada. |
+| PATCH `/api/alertas/:id` | Admin y operador, con `X-CSRF-Protection: 1` | JSON `{"estado":"resuelta"}`. 200 con la alerta actualizada y `resolucion="manual"`. Repetir la operación conserva la fecha y el origen de la resolución. |
 
-Las listas aceptan `deviceId`, `severidad=critica|advertencia|info`,
+Las listas aceptan `deviceId`, `severidad=bajo|medio|critico`,
 `estado=abierta|resuelta`, `limit` de 1 a 100 (valor inicial 50) y
 `cursor`. La ruta de activas rechaza `estado=resuelta`. Empieza sin
 cursor y usa el `nextCursor` de la respuesta para avanzar, conservando
 los filtros. El orden es por ID descendente. El cursor es exclusivo.
 
 ```http
-GET /api/alertas/activas?deviceId=4&severidad=critica
+GET /api/alertas/activas?deviceId=4&severidad=critico
 ```
 
 ```json
@@ -237,7 +324,7 @@ GET /api/alertas/activas?deviceId=4&severidad=critica
       "deviceId": 4,
       "dispositivo": "Router de prueba",
       "tipo": "caida_disponibilidad",
-      "severidad": "critica",
+      "severidad": "critico",
       "estado": "abierta",
       "inicio": "2026-11-27T17:20:00Z",
       "resolvedAt": null,
@@ -257,7 +344,7 @@ falta consultar `GET /api/tickets?alertId=` por cada alerta.
 
 Cada alerta incluye `resolucion`, que indica cómo se resolvió:
 `"automatica"` si la resolvió el monitoreo al observar el equipo disponible,
-`"manual"` si la resolvió un admin con `PATCH`, y `null` si sigue abierta o se
+`"manual"` si la resolvió un administrador u operador con `PATCH`, y `null` si sigue abierta o se
 resolvió antes de que existiera este registro. Repetir el `PATCH` sobre una
 alerta ya resuelta conserva `resolucion` y `resolvedAt`; un `PATCH` sobre una
 alerta que se resolvió sola mantiene `"automatica"`.
@@ -267,7 +354,12 @@ conserva el nombre registrado al abrirla. La API devuelve 400 para filtros,
 IDs o estados inválidos, 401 sin sesión, 403 cuando el rol o CSRF bloquean
 la operación, y 404 si la alerta individual no existe.
 
-Una alerta automática usa `tipo=caida_disponibilidad` y `severidad=critica`.
+Los niveles son `bajo`, `medio` y `critico` (sin acento). La migración
+00018 convirtió `critica` → `critico`, `advertencia` → `medio` e
+`info` → `bajo`. «Estable» no es un nivel: es el aviso de que una alerta
+se resolvió.
+
+Una alerta automática usa `tipo=caida_disponibilidad` y `severidad=critico`.
 Se abre al confirmar el umbral de fallos consecutivos después de una
 muestra disponible de la configuración vigente del equipo. `inicio` es la
 hora de la muestra que confirmó la caída. Los resultados indeterminados
@@ -279,22 +371,46 @@ dispositivo puede aparecer desde el primer fallo, antes de confirmar una
 alerta. El monitoreo desactivado conserva las alertas y permite consultarlas
 o resolverlas manualmente.
 
+Alertas de uso de CPU y memoria (umbrales en `/api/configuracion`):
+
+| `tipo` | `severidad` | Se abre | Se resuelve sola | Ticket |
+|---|---|---|---|---|
+| `cpu_alta` / `memoria_alta` | `bajo` | `muestrasUmbral` muestras seguidas con valor ≥ `umbralAltoPct` | `muestrasResolucion` muestras seguidas con valor < `umbralAltoPct` − `margenResolucionPct` | No |
+| `cpu_muy_alta` / `memoria_muy_alta` | `medio` | `muestrasUmbral` muestras seguidas con valor ≥ `umbralMuyAltoPct` | `muestrasResolucion` muestras seguidas con valor < `umbralMuyAltoPct` − `margenResolucionPct` | Sí, prioridad `Media` |
+
+Alta y muy alta son alertas separadas: con la CPU al 96 % quedan abiertas
+las dos, y al bajar a 85 % solo se resuelve la de nivel medio. Las muestras
+sin la medición (equipo caído o falla de RESTCONF) no cuentan para abrir ni
+para resolver, y solo cuentan las muestras de la configuración vigente del
+equipo. Se evalúan en la transacción que guarda la muestra, con el equipo
+bloqueado, así no se abren alertas duplicadas. Cada apertura y resolución
+avisa a los usuarios activos (`alerta_abierta` y `alerta_resuelta`).
+
+Alerta de interfaz: `tipo=interfaz_caida`, `severidad=medio`, con ticket de
+prioridad `Media` y el campo `interfaz` con el nombre (por ejemplo `"Gi2"`;
+`null` en los demás tipos). Se abre cuando una interfaz física Ethernet que
+estaba `up` en la muestra anterior con interfaces pasa a `down` o
+`lowerLayerDown` y su estado administrativo sigue en `up`. Un `shutdown`, un
+puerto que nunca estuvo arriba y las interfaces lógicas (loopback, VLAN,
+túneles) no alertan. Se resuelve con la primera muestra en que la interfaz
+vuelve a `up`. Hay como máximo una alerta abierta por equipo e interfaz.
+
 ## Tickets y comentarios implementados
 
 | Método y ruta | Acceso | Entrada y resultado |
 |---|---|---|
-| GET `/api/tickets` | Admin y lector | 200 con `{items,nextCursor}`. |
-| GET `/api/tickets/:id` | Admin y lector | 200 con el ticket. |
-| POST `/api/tickets` | Solo admin, con CSRF | JSON `{titulo,descripcion,prioridad,asignadoA}`. 201 con el ticket, inicialmente `Abierto`. El servidor fija el creador. |
-| PATCH `/api/tickets/:id` | Solo admin, con CSRF | Al menos uno de `titulo`, `descripcion`, `prioridad`, `estado` y `asignadoA`. 200 con el ticket actualizado. |
-| GET `/api/tickets/:id/comentarios` | Admin y lector | 200 con `{items,nextCursor}`, ordenado por ID ascendente. |
-| POST `/api/tickets/:id/comentarios` | Solo admin, con CSRF | JSON `{texto}`. 201 con el comentario. El servidor fija el autor y actualiza la fecha del ticket. |
+| GET `/api/tickets` | Todos los roles | 200 con `{items,nextCursor}`. |
+| GET `/api/tickets/:id` | Todos los roles | 200 con el ticket. |
+| POST `/api/tickets` | Admin y operador, con CSRF | JSON `{titulo,descripcion,prioridad,asignadoA}`. 201 con el ticket, inicialmente `Abierto`. El servidor fija el creador. |
+| PATCH `/api/tickets/:id` | Admin y operador, con CSRF | Al menos uno de `titulo`, `descripcion`, `prioridad`, `estado` y `asignadoA`. 200 con el ticket actualizado. |
+| GET `/api/tickets/:id/comentarios` | Todos los roles | 200 con `{items,nextCursor}`, ordenado por ID ascendente. |
+| POST `/api/tickets/:id/comentarios` | Admin y operador, con CSRF | JSON `{texto}`. 201 con el comentario. El servidor fija el autor y actualiza la fecha del ticket. |
 
 Los lectores pueden consultar todos los tickets y comentarios. Las escrituras
 requieren `X-CSRF-Protection: 1`. El título admite 1 a 200 caracteres, la
 descripción hasta 5000 y cada comentario de 1 a 3000. Se recortan espacios
 exteriores. Las prioridades son `Alta`, `Media` y `Baja`, con valor inicial
-`Media`. Los estados de Pulso son `Abierto`, `En progreso` y `Cerrado`.
+`Media`. Los estados de monitor-red son `Abierto`, `En progreso` y `Cerrado`.
 Los registros históricos mantienen sus valores originales.
 
 `asignadoA` acepta un ID de usuario existente. En un PATCH, omitirlo
@@ -432,7 +548,7 @@ Reglas:
 
 | Método y ruta | Acceso | Entrada y resultado |
 |---|---|---|
-| GET `/api/dashboard?periodo=dia` | Admin y lector | `periodo` admite `dia`, `semana` o `mes`; `dia` por defecto. 200 con el resumen. 400 si `periodo` no es válido. 401 sin sesión. |
+| GET `/api/dashboard?periodo=dia` | Todos los roles | `periodo` admite `dia`, `semana` o `mes`; `dia` por defecto. 200 con el resumen. 400 si `periodo` no es válido. 401 sin sesión. |
 
 Una sola llamada devuelve todo lo que necesita el tablero:
 
@@ -502,7 +618,7 @@ vigente, es `desconocido`, nunca supuesto.
 
 | Método y ruta | Acceso | Entrada y resultado |
 |---|---|---|
-| GET `/api/topologia` | Admin y lector | 200 con `{nodos,enlaces}`. |
+| GET `/api/topologia` | Todos los roles | 200 con `{nodos,enlaces}`. |
 | POST `/api/enlaces` | Solo admin, con `X-CSRF-Protection: 1` | JSON `{extremos,descripcion}`. 201 con el enlace, en el mismo formato que en `/api/topologia`. |
 | DELETE `/api/enlaces/:id` | Solo admin, con `X-CSRF-Protection: 1` | 204 sin cuerpo. 404 si no existe. |
 
@@ -597,7 +713,7 @@ cuentan):
   dispositivo del extremo no existe`); 409 si la interfaz de un dispositivo
   ya pertenece a otro enlace (`la interfaz ya pertenece a otro enlace`). Esta
   regla solo aplica a extremos con dispositivo; un nombre externo puede
-  repetirse. 401 sin sesión, 403 para lector o sin CSRF, 415 si el cuerpo no
+  repetirse. 401 sin sesión, 403 para operador o lector, o sin CSRF, 415 si el cuerpo no
   es JSON.
 
 **Orden y borrado:** `enlaces` va ordenado por `id` y cada enlace conserva sus
@@ -621,9 +737,9 @@ de otra cuenta.
 
 | Método y ruta | Acceso | Entrada y resultado |
 |---|---|---|
-| GET `/api/notificaciones` | Admin y lector | 200 con `{items,nextCursor,noLeidas}`. |
-| PATCH `/api/notificaciones/:id` | Admin y lector, solo propias, con `X-CSRF-Protection: 1` | JSON `{"leida":true}`. 200 con la notificación actualizada. |
-| POST `/api/notificaciones/leer-todas` | Admin y lector, con `X-CSRF-Protection: 1` | Sin cuerpo. Marca como leídas todas las notificaciones propias. 204. |
+| GET `/api/notificaciones` | Todos los roles | 200 con `{items,nextCursor,noLeidas}`. |
+| PATCH `/api/notificaciones/:id` | Todos los roles, solo propias, con `X-CSRF-Protection: 1` | JSON `{"leida":true}`. 200 con la notificación actualizada. |
+| POST `/api/notificaciones/leer-todas` | Todos los roles, con `X-CSRF-Protection: 1` | Sin cuerpo. Marca como leídas todas las notificaciones propias. 204. |
 
 ```http
 GET /api/notificaciones?leida=false&limit=2
@@ -640,7 +756,9 @@ GET /api/notificaciones?leida=false&limit=2
       "leida": false,
       "alertId": 24,
       "ticketId": 31,
-      "createdAt": "2026-12-04T01:12:00Z"
+      "createdAt": "2026-12-04T01:12:00Z",
+      "severidad": "critico",
+      "whatsapp": "enviado"
     },
     {
       "id": 37,
@@ -650,7 +768,9 @@ GET /api/notificaciones?leida=false&limit=2
       "leida": false,
       "alertId": 24,
       "ticketId": 31,
-      "createdAt": "2026-12-04T00:58:00Z"
+      "createdAt": "2026-12-04T00:58:00Z",
+      "severidad": "critico",
+      "whatsapp": "enviado"
     }
   ],
   "nextCursor": 37,
@@ -666,9 +786,15 @@ bandeja, **sin importar** el filtro ni la página, para el contador de la
 campana.
 
 **Campos:** `tipo` es `alerta_abierta`, `alerta_resuelta` o
-`ticket_asignado`; el cliente elige ícono y color por `tipo`. `titulo` y
+`ticket_asignado`; el cliente elige el ícono por `tipo`. `titulo` y
 `mensaje` vienen ya redactados en español. `alertId` y `ticketId` enlazan al
-recurso, o son `null` si no aplica o si el recurso se eliminó.
+recurso, o son `null` si no aplica o si el recurso se eliminó. `severidad`
+es el nivel actual de la alerta vinculada (`bajo`, `medio` o `critico`), o
+`null` si no hay alerta; el ícono de una alerta abierta usa el color de ese
+nivel. `whatsapp` dice cómo le fue al mensaje de WhatsApp de ese mismo aviso a
+esa misma persona (`pendiente`, `enviado` o `fallido`), o `null` si no se le
+mandó (nivel o switch apagado, anti-spam, resolución manual) o si ya no está en
+el historial.
 
 **Cuándo se crean** (en la misma transacción que el evento, así que no hay
 notificación sin evento ni evento sin notificación):
@@ -676,7 +802,7 @@ notificación sin evento ni evento sin notificación):
 | `tipo` | Evento | Destinatarios | `titulo` / `mensaje` |
 |---|---|---|---|
 | `alerta_abierta` | El monitoreo confirma una caída y abre la alerta (con su ticket). | Todos los usuarios **activos** en ese momento. | `Alerta crítica: <dispositivo>` / `El equipo dejó de responder. Se abrió el ticket #<id>.` |
-| `alerta_resuelta` | La alerta pasa de `abierta` a `resuelta`, sola o con `PATCH`. Repetir el `PATCH` sobre una ya resuelta no crea otra. | Todos los usuarios **activos** en ese momento. | `Alerta resuelta: <dispositivo>` / `El monitoreo volvió a ver el equipo disponible.` (automática) o `La resolvió <nombre del admin>.` (manual) |
+| `alerta_resuelta` | La alerta pasa de `abierta` a `resuelta`, sola o con `PATCH`. Repetir el `PATCH` sobre una ya resuelta no crea otra. | Todos los usuarios **activos** en ese momento. | `Alerta resuelta: <dispositivo>` / `El monitoreo volvió a ver el equipo disponible.` (automática) o `La resolvió <nombre de quien resolvió>.` (manual) |
 | `ticket_asignado` | `POST /api/tickets` con `asignadoA`, o `PATCH` que cambia `asignadoA` a otro usuario. Quitar la asignación (`null`) o reenviar el mismo responsable no crea nada. | Solo el nuevo responsable, si está activo y **no** es quien hizo la asignación. | `Ticket #<id> asignado` / `Se te asignó el ticket "<titulo>".` |
 
 Un usuario creado después de un evento no recibe las notificaciones
@@ -700,6 +826,63 @@ anteriores, que se devuelven con `tipo=null`), `alert_id` y `ticket_id`
 notificaciones (la llave foránea ya existente usa `ON DELETE CASCADE`). No hay
 borrado automático de notificaciones antiguas.
 
+## Historial de WhatsApp implementado
+
+Una fila por mensaje y destinatario. El administrador y el operador ven y editan todas. Solo el administrador puede eliminarlas. El
+lector solo ve y edita **las suyas**. Los registros se borran solos a los
+`WHATSAPP_RETENCION_DIAS` días (90 por defecto).
+
+| Método y ruta | Acceso | Entrada y resultado |
+|---|---|---|
+| GET `/api/notificaciones-whatsapp` | Admin y operador (todas), lector (propias) | 200 con `{items,nextCursor}`. |
+| GET `/api/notificaciones-whatsapp/:id` | Admin y operador (todas), lector (propias) | 200 con el detalle. |
+| PATCH `/api/notificaciones-whatsapp/:id` | Admin y operador (todas), lector (propias), con CSRF | JSON con `estadoAtencion`, `nota` o ambos, y nada más. 200 con el detalle actualizado. |
+| DELETE `/api/notificaciones-whatsapp/:id` | Solo admin, con CSRF | 204. |
+| POST `/api/notificaciones-whatsapp/prueba` | Todos los roles, con CSRF | Sin cuerpo. 202 con el detalle del mensaje en cola. |
+
+**Filtros de la lista** (acumulativos): `desde` y `hasta` (RFC3339, ambos
+incluidos, sobre `creadoEn`), `nivel` (`bajo`, `medio`, `critico`, `estable`),
+`estadoEnvio` (`pendiente`, `enviado`, `fallido`), `estadoAtencion`
+(`sin_revisar`, `en_revision`, `atendida`), `deviceId`, `usuarioId`
+(destinatario), `limit` de 1 a 100 (50 por defecto) y `cursor`. El orden es por
+`id` descendente y el cursor es exclusivo. Para un lector, `usuarioId` no
+amplía lo que puede ver.
+
+```json
+{
+  "id": 12, "alertaId": 24, "deviceId": 4, "dispositivo": "R1",
+  "usuarioId": 2, "usuarioNombre": "Lectura de prueba", "telefono": "+52771****567",
+  "nivel": "critico", "descripcion": "El dispositivo no responde.",
+  "estadoEnvio": "fallido", "intentos": 3, "ultimoError": "WhatsApp: no se pudo conectar con Meta",
+  "estadoAtencion": "sin_revisar", "nota": "",
+  "creadoEn": "2026-12-15T04:15:00Z", "enviadoEn": null, "actualizadoEn": "2026-12-15T04:16:35Z"
+}
+```
+
+El detalle agrega `mensaje` (el texto tal cual se envió; no se puede editar),
+`recomendacion` e `idExterno` (el ID de Meta, o `null`). `telefono` siempre va
+enmascarado. `alertaId`, `deviceId`, `usuarioId` y `usuarioNombre` son `null`
+si el recurso se eliminó o si es un mensaje de prueba sin alerta. Sin alerta,
+`dispositivo` es el texto que llevaba el mensaje (`R1 (192.0.2.10)`, o
+`Mensaje de prueba`).
+
+**Edición:** `nota` admite hasta 2000 caracteres; `""` la borra. Repetir los
+valores actuales responde 200 sin escribir ni registrar en la bitácora.
+
+**Eliminar** una fila `pendiente` cancela su envío. Si se elimina el aviso de
+apertura de una alerta que sigue abierta, esa persona no recibirá el aviso
+`estable` cuando se resuelva.
+
+**Mensaje de prueba:** va al número registrado de quien tiene la sesión, aunque
+tenga apagado `whatsappActivo`. Responde antes de enviarse; consulta `GET /:id`
+para ver si quedó `enviado` o `fallido`. Se permite uno por minuto por persona.
+
+**Errores:** 400 por filtros, ID o cuerpo inválidos, o prueba sin teléfono
+registrado; 401 sin sesión; 403 sin CSRF o si un operador o lector intenta eliminar; 404
+si no existe **o es de otra persona** (no se distingue); 409 al pedir una
+prueba con las notificaciones por WhatsApp desactivadas; 415 si el `PATCH` no
+es JSON; 429 con `Retry-After` si ya pidió una prueba en el último minuto.
+
 ## Reportes implementados
 
 Reporte de incidentes por rango, con la misma metodología que hoy calcula
@@ -709,7 +892,7 @@ tabla por equipo y CSV. Solo lectura; no requiere CSRF.
 
 | Método y ruta | Acceso | Entrada y resultado |
 |---|---|---|
-| GET `/api/reportes` | Admin y lector | 200 con `{desde,hasta,resumen,porEquipo,items,nextCursor}`. Con `formato=csv`, 200 con el CSV completo del rango. |
+| GET `/api/reportes` | Todos los roles | 200 con `{desde,hasta,resumen,porEquipo,items,nextCursor}`. Con `formato=csv`, 200 con el CSV completo del rango. |
 
 **Parámetros:**
 
@@ -780,7 +963,7 @@ GET /api/reportes?desde=2026-11-26T18:00:00Z&hasta=2026-12-03T18:00:00Z&limit=1
       "deviceId": 4,
       "dispositivo": "R1",
       "tipo": "caida_disponibilidad",
-      "severidad": "critica",
+      "severidad": "critico",
       "estado": "abierta",
       "inicio": "2026-12-03T17:20:00Z",
       "resolvedAt": null,
@@ -848,15 +1031,18 @@ cursor se leen en una sola transacción de solo lectura.
 
 ## Auditoría implementada
 
-Bitácora de las escrituras que hacen los administradores por la API. Solo
-se agrega: no hay ruta para editar ni borrar entradas. La consulta no requiere CSRF.
+La bitácora registra los inicios de sesión, las escrituras de administradores
+y operadores, los cambios de cada usuario en su perfil y avisos de WhatsApp,
+y la limpieza automática del historial. Las entradas no se pueden editar ni
+borrar desde la API. La consulta no requiere CSRF.
 
 | Método y ruta | Acceso | Entrada y resultado |
 |---|---|---|
 | GET `/api/auditoria` | Solo admin | 200 con `{items,nextCursor}`. |
 
 **Parámetros:** `usuarioId` (quién hizo la acción), `recurso`
-(`usuario`, `dispositivo`, `alerta`, `ticket`, `enlace` o `configuracion`), `recursoId`
+(`usuario`, `dispositivo`, `alerta`, `ticket`, `enlace`, `configuracion` o
+`notificacion_whatsapp`), `recursoId`
 (requiere `recurso`), `limit` de 1 a 100 (50 por defecto) y `cursor`.
 `usuarioId`, `recursoId` y `cursor` son enteros positivos. Sin cursor, se
 devuelve la primera página. Para avanzar, envía `nextCursor` como `cursor`
@@ -905,8 +1091,9 @@ GET /api/auditoria?recurso=dispositivo&limit=2
 
 | `accion` | Ruta | `detalle` |
 |---|---|---|
-| `usuario.crear` | POST `/api/usuarios` | `{email,nombre,rol,activo}` |
-| `usuario.editar` | PATCH `/api/usuarios/:id` | `{email,cambios}` con los campos que cambiaron de `email`, `nombre`, `rol` y `activo` |
+| `usuario.login` | POST `/api/auth/login` o POST `/api/auth/login/rol` | `{rol}` con el rol activo al crear la sesión. La selección pendiente no genera entrada. |
+| `usuario.crear` | POST `/api/usuarios` | `{email,nombre,roles,activo,telefonoWhatsapp,whatsappActivo}`, con el teléfono enmascarado |
+| `usuario.editar` | PATCH `/api/usuarios/:id` y PATCH `/api/auth/me` | `{email,cambios}` con los campos que cambiaron de `email`, `nombre`, `roles`, `activo`, `telefonoWhatsapp` (enmascarado) y `whatsappActivo` |
 | `usuario.cambiar_password` | PUT `/api/usuarios/:id/password` | `{email}`; nunca la contraseña ni su hash |
 | `dispositivo.crear` | POST `/api/dispositivos` | `{nombre,ip,tipo,metodo,ubicacion,fabricante,modelo}` y `restconf: {puerto, tlsSinVerificar}` si aplica |
 | `dispositivo.editar` | PUT `/api/dispositivos/:id` | `{nombre,cambios,credencialesCambiadas}` |
@@ -918,6 +1105,10 @@ GET /api/auditoria?recurso=dispositivo&limit=2
 | `enlace.crear` | POST `/api/enlaces` | `{extremos,descripcion}` como se guardaron |
 | `enlace.eliminar` | DELETE `/api/enlaces/:id` | `{extremos,descripcion}` como estaban antes de borrar |
 | `configuracion.editar` | PATCH `/api/configuracion` | `{cambios}` con el intervalo o el umbral que cambió. Usa `recursoId=1`. |
+| `configuracion.editar_whatsapp` | PATCH `/api/configuracion/whatsapp` | `{cambios}` con `activo`, `niveles` (como texto: `medio, critico, estable`) o `antispamMinutos`. Usa `recursoId=2`. |
+| `notificacion_whatsapp.editar` | PATCH `/api/notificaciones-whatsapp/:id` | `{dispositivo,cambios}` con `estadoAtencion` o `nota` |
+| `notificacion_whatsapp.eliminar` | DELETE `/api/notificaciones-whatsapp/:id` | `{dispositivo,nivel,descripcion,destinatario,telefono,estadoEnvio,creadoEn}`, con el teléfono enmascarado |
+| `notificacion_whatsapp.limpiar` | Ninguna: limpieza diaria automática | `{eliminados,retencionDias}`. La hace el sistema: `usuarioId=0`, `usuarioNombre="Sistema"` y `recursoId=0`. Hay una entrada por día, aunque `eliminados` sea 0. |
 
 - `cambios` tiene la forma `{campo: {antes, despues}}` y solo lleva los
   campos que cambiaron. En dispositivos incluye `nombre`, `ip`, `tipo`,
@@ -934,7 +1125,9 @@ GET /api/auditoria?recurso=dispositivo&limit=2
   entrada se entienda aunque después se edite o elimine el recurso.
   `recursoId` se conserva aunque el recurso ya no exista.
 
-**Cuándo se registra:** en la **misma transacción** que la escritura, así
+El inicio de sesión se registra antes de entregar la cookie. Si falla el registro, se revoca la sesión recién creada.
+
+Las escrituras en PostgreSQL se registran en la **misma transacción**, así
 que no hay cambio sin entrada ni entrada sin cambio. Una petición que falla
 (400, 404, 409…) no registra nada. Repetir el `PATCH` de una alerta ya
 resuelta o una edición sin cambios auditables no genera una entrada.
@@ -944,8 +1137,9 @@ ninguno de los valores de contraseña. Al eliminar un dispositivo,
 `dispositivo.eliminar` cubre su borrado y el de sus enlaces por cascada.
 `enlace.eliminar` corresponde al borrado explícito mediante su ruta.
 
-**No se registra:** las lecturas; el inicio y cierre de sesión; la prueba de
-conectividad (no cambia datos); lo que hace el monitoreo solo (abrir y
+Quedan fuera de la bitácora las lecturas, el cierre de sesión, la prueba de
+conectividad (no cambia datos); el mensaje de prueba de WhatsApp (queda en su
+historial); lo que hace el monitoreo solo (abrir y
 resolver alertas, crear tickets automáticos, notificaciones); y el primer
 admin creado con `bootstrap-admin` desde la consola.
 
@@ -956,14 +1150,14 @@ sufijo `Z`.
 
 **Errores:** 400 si `usuarioId`, `recurso`, `recursoId`, `limit` o
 `cursor` son inválidos, o si llega `recursoId` sin `recurso`; 401 sin
-sesión; 403 para lectores (`Solo un administrador puede hacer esto.`);
+sesión; 403 para operadores y lectores (`Solo un administrador puede hacer esto.`);
 500 si falla la consulta. Los errores usan `{"message":"…"}`.
 
 **Almacenamiento:** la migración `00015` crea
 `audit_log(id, user_id, user_name, accion, recurso, recurso_id, detalle JSONB,
 created_at)`. `user_id`, `user_name` y `recurso_id` se guardan como datos
 históricos. La migración `00016` agrega `configuracion` al `CHECK` de
-recursos admitidos. Se mantienen los índices por
+recursos admitidos y la `00022` agrega `notificacion_whatsapp`. Se mantienen los índices por
 `(user_id, id DESC)`, `(recurso, id DESC)` y
 `(recurso, recurso_id, id DESC)`. No hay borrado automático de entradas
 antiguas.
@@ -985,6 +1179,11 @@ envíe `Origin`.
 |---|---|---|
 | `intervaloMonitoreo` | `"1m0s"` (60 segundos) | Duración de Go como cadena, de `1s` a `24h` inclusive. Acepta fracciones de segundo y devuelve la forma normalizada. |
 | `umbralFallosAlerta` | `3` | Entero JSON de `2` a `100` inclusive. |
+| `umbralAltoPct` | `80` | Entero de `1` a `99`, menor que `umbralMuyAltoPct`. CPU o memoria que abre la alerta de nivel bajo. |
+| `umbralMuyAltoPct` | `95` | Entero de `2` a `100`, mayor que `umbralAltoPct`. Abre la alerta de nivel medio. |
+| `muestrasUmbral` | `3` | Entero de `1` a `100`. Muestras seguidas sobre el umbral para abrir. |
+| `margenResolucionPct` | `5` | Entero de `1` a `99`, menor que `umbralAltoPct`. La alerta se resuelve por debajo de umbral − margen. |
+| `muestrasResolucion` | `2` | Entero de `1` a `100`. Muestras seguidas por debajo de umbral − margen para resolver. |
 
 ```http
 PATCH /api/configuracion
@@ -995,10 +1194,14 @@ X-CSRF-Protection: 1
 ```
 
 ```json
-{"intervaloMonitoreo":"1m30s","umbralFallosAlerta":3}
+{"intervaloMonitoreo":"1m30s","umbralFallosAlerta":3,"umbralAltoPct":80,"umbralMuyAltoPct":95,"muestrasUmbral":3,"margenResolucionPct":5,"muestrasResolucion":2}
 ```
 
-Envía uno o ambos campos. Los campos omitidos conservan su valor efectivo.
+Envía uno o varios campos. Las reglas entre umbrales se revisan contra los
+valores guardados más los enviados: por ejemplo, `{"umbralAltoPct":5}` da
+400 si el margen guardado es 5. Los umbrales de CPU y memoria siempre se
+leen de PostgreSQL (no tienen variable de entorno), así las dos réplicas
+responden y aplican el mismo valor. Los campos omitidos conservan su valor efectivo.
 Un ajuste que coincide con su valor efectivo devuelve 200 sin crear una
 sobrescritura ni una entrada de auditoría. Se devuelve 400 ante un cuerpo
 vacío, JSON inválido, campos desconocidos, valores nulos, tipos incorrectos
@@ -1032,6 +1235,34 @@ configuración persistida al reiniciarse o al atender un PATCH de esta ruta.
 `configuracion` con `recursoId=1`, en la misma transacción. Si falla la
 auditoría, se revierte el ajuste y la configuración activa del proceso se
 conserva. Se puede consultar con `GET /api/auditoria?recurso=configuracion`.
+
+## Configuración de WhatsApp
+
+| Método y ruta | Acceso | Resultado |
+|---|---|---|
+| GET `/api/configuracion/whatsapp` | Admin con sesión y CSRF | 200 con los ajustes. |
+| PATCH `/api/configuracion/whatsapp` | Admin con sesión y CSRF | 200 con los ajustes después del cambio. |
+
+```json
+{"activo":true,"niveles":["medio","critico","estable"],"antispamMinutos":15}
+```
+
+| Campo | Predeterminado | Valores admitidos |
+|---|---|---|
+| `activo` | `true` | Switch global. Al apagarlo no se encola nada y los mensajes pendientes quedan como `fallido`. |
+| `niveles` | `["medio","critico","estable"]` | Lista con `bajo`, `medio`, `critico` y `estable`. Debe incluir al menos uno distinto de `estable`. Se devuelve sin repetidos y en ese orden. |
+| `antispamMinutos` | `15` | Entero de `0` a `1440`. Dentro de ese tiempo no se repite la misma alerta del mismo equipo a la misma persona; `0` lo desactiva. |
+
+`estable` solo llega a quien se le encoló la apertura de esa alerta: una alerta
+de nivel bajo que no se avisó tampoco manda su recuperación. Los niveles se
+aplican al crear el aviso; los mensajes que ya estaban en la cola salen igual.
+El mensaje de prueba no depende de los niveles, pero sí de `activo`.
+
+Se guardan en `whatsapp_ajustes` y se leen de PostgreSQL en cada aviso y en
+cada ciclo de envío, así las dos réplicas respetan el mismo valor sin
+reiniciar. `PATCH` acepta uno o varios campos y conserva los omitidos. Sin
+cambios reales no escribe en la bitácora. Errores: los mismos que
+`/api/configuracion`.
 
 ## Convenciones propuestas
 

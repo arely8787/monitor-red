@@ -20,4 +20,4 @@ done
 printf '%s\n' "$url" > /etc/pulso-url-publica.tmp
 chmod 644 /etc/pulso-url-publica.tmp
 mv -f /etc/pulso-url-publica.tmp /etc/pulso-url-publica
-echo "Pulso en internet: $url"
+echo "monitor-red en internet: $url"
