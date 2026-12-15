@@ -30,7 +30,7 @@ func TestWebPreservesBackendRoutes(t *testing.T) {
 	}
 	pingErr := error(nil)
 	app := New(nil, "https://pulso.example.test", func(context.Context) error { return pingErr },
-		authentication, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+		authentication, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	web.Register(app)
 
 	check := func(method, path, token string, status int, want string) {

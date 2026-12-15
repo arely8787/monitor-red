@@ -118,7 +118,7 @@ func run(command string) error {
 	deviceStore := storage.NewDeviceStore(pool, cipher)
 	prober := monitoring.NewProber(policy, cipher, cfg.MonitorTimeout)
 	connectivity := api.NewConnectivity(deviceStore, prober)
-	app := api.New(deviceStore, cfg.AllowedOrigins, ping, authentication, connectivity, deviceStore, storage.NewAlertStore(pool), storage.NewTicketStore(pool), storage.NewDashboardStore(pool), storage.NewTopologyStore(pool), storage.NewNotificationStore(pool), storage.NewReportStore(pool), storage.NewAuditStore(pool), settings)
+	app := api.New(deviceStore, cfg.AllowedOrigins, ping, authentication, connectivity, deviceStore, storage.NewAlertStore(pool), storage.NewTicketStore(pool), storage.NewDashboardStore(pool), storage.NewTopologyStore(pool), storage.NewNotificationStore(pool), storage.NewReportStore(pool), storage.NewAuditStore(pool), settings, storage.NewWhatsAppHistoryStore(pool))
 	web.Register(app)
 	stop, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stopSignals()

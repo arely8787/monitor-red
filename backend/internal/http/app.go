@@ -17,6 +17,7 @@ import (
 	"monitor-red/backend/internal/reports"
 	"monitor-red/backend/internal/tickets"
 	"monitor-red/backend/internal/topology"
+	"monitor-red/backend/internal/whatsapp"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/cors"
@@ -32,7 +33,7 @@ type Handler struct {
 	repository devices.Repository
 }
 
-func New(repository devices.Repository, allowedOrigins string, ping func(context.Context) error, authentication *Authentication, connectivity *Connectivity, availabilityReader monitoring.AvailabilityReader, alertRepository alerts.Repository, ticketRepository tickets.Repository, dashboardRepository dashboard.Repository, topologyRepository topology.Repository, notificationRepository notifications.Repository, reportRepository reports.Repository, auditRepository audit.Repository, settings monitorSettingsRepository) *fiber.App {
+func New(repository devices.Repository, allowedOrigins string, ping func(context.Context) error, authentication *Authentication, connectivity *Connectivity, availabilityReader monitoring.AvailabilityReader, alertRepository alerts.Repository, ticketRepository tickets.Repository, dashboardRepository dashboard.Repository, topologyRepository topology.Repository, notificationRepository notifications.Repository, reportRepository reports.Repository, auditRepository audit.Repository, settings monitorSettingsRepository, whatsAppHistory whatsapp.Registros) *fiber.App {
 	origins := splitValues(allowedOrigins)
 	app := newApp(origins, ping)
 	protectWrite := csrf(origins)
@@ -66,6 +67,7 @@ func New(repository devices.Repository, allowedOrigins string, ping func(context
 	app.Delete("/api/enlaces/:id", authentication.require, adminOnly, protectWrite, topologyAPI.remove)
 
 	registerNotifications(app, authentication.require, protectWrite, notificationRepository)
+	registerWhatsApp(app, authentication.require, protectWrite, whatsAppHistory)
 
 	h := Handler{repository: repository}
 	devicesGroup := app.Group("/api/dispositivos", authentication.require)
@@ -236,6 +238,14 @@ func errorHandler(c fiber.Ctx, err error) error {
 		status, message = fiber.StatusBadRequest, err.Error()
 	case errors.Is(err, notifications.ErrNotFound):
 		status, message = fiber.StatusNotFound, err.Error()
+	case errors.Is(err, whatsapp.ErrNoEncontrado):
+		status, message = fiber.StatusNotFound, err.Error()
+	case errors.Is(err, whatsapp.ErrSinTelefono):
+		status, message = fiber.StatusBadRequest, err.Error()
+	case errors.Is(err, whatsapp.ErrDesactivado):
+		status, message = fiber.StatusConflict, err.Error()
+	case errors.Is(err, whatsapp.ErrPruebaReciente):
+		status, message = fiber.StatusTooManyRequests, err.Error()
 	case errors.Is(err, alerts.ErrNotFound):
 		status, message = fiber.StatusNotFound, err.Error()
 	case errors.Is(err, auth.ErrNotFound):

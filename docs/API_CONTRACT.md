@@ -759,6 +759,63 @@ anteriores, que se devuelven con `tipo=null`), `alert_id` y `ticket_id`
 notificaciones (la llave foránea ya existente usa `ON DELETE CASCADE`). No hay
 borrado automático de notificaciones antiguas.
 
+## Historial de WhatsApp implementado
+
+Una fila por mensaje y destinatario. El admin ve, edita y elimina todas; el
+lector solo ve y edita **las suyas**. Los registros se borran solos a los
+`WHATSAPP_RETENCION_DIAS` días (90 por defecto).
+
+| Método y ruta | Acceso | Entrada y resultado |
+|---|---|---|
+| GET `/api/notificaciones-whatsapp` | Admin y lector (solo propias) | 200 con `{items,nextCursor}`. |
+| GET `/api/notificaciones-whatsapp/:id` | Admin y lector (solo propias) | 200 con el detalle. |
+| PATCH `/api/notificaciones-whatsapp/:id` | Admin y lector (solo propias), con CSRF | JSON con `estadoAtencion`, `nota` o ambos, y nada más. 200 con el detalle actualizado. |
+| DELETE `/api/notificaciones-whatsapp/:id` | Solo admin, con CSRF | 204. |
+| POST `/api/notificaciones-whatsapp/prueba` | Admin y lector, con CSRF | Sin cuerpo. 202 con el detalle del mensaje en cola. |
+
+**Filtros de la lista** (acumulativos): `desde` y `hasta` (RFC3339, ambos
+incluidos, sobre `creadoEn`), `nivel` (`bajo`, `medio`, `critico`, `estable`),
+`estadoEnvio` (`pendiente`, `enviado`, `fallido`), `estadoAtencion`
+(`sin_revisar`, `en_revision`, `atendida`), `deviceId`, `usuarioId`
+(destinatario), `limit` de 1 a 100 (50 por defecto) y `cursor`. El orden es por
+`id` descendente y el cursor es exclusivo. Para un lector, `usuarioId` no
+amplía lo que puede ver.
+
+```json
+{
+  "id": 12, "alertaId": 24, "deviceId": 4, "dispositivo": "R1",
+  "usuarioId": 2, "usuarioNombre": "Lectura de prueba", "telefono": "+52771****567",
+  "nivel": "critico", "descripcion": "El dispositivo no responde.",
+  "estadoEnvio": "fallido", "intentos": 3, "ultimoError": "WhatsApp: no se pudo conectar con Meta",
+  "estadoAtencion": "sin_revisar", "nota": "",
+  "creadoEn": "2026-12-15T04:15:00Z", "enviadoEn": null, "actualizadoEn": "2026-12-15T04:16:35Z"
+}
+```
+
+El detalle agrega `mensaje` (el texto tal cual se envió; no se puede editar),
+`recomendacion` e `idExterno` (el ID de Meta, o `null`). `telefono` siempre va
+enmascarado. `alertaId`, `deviceId`, `usuarioId` y `usuarioNombre` son `null`
+si el recurso se eliminó o si es un mensaje de prueba sin alerta. Sin alerta,
+`dispositivo` es el texto que llevaba el mensaje (`R1 (192.0.2.10)`, o
+`Mensaje de prueba`).
+
+**Edición:** `nota` admite hasta 2000 caracteres; `""` la borra. Repetir los
+valores actuales responde 200 sin escribir ni registrar en la bitácora.
+
+**Eliminar** una fila `pendiente` cancela su envío. Si se elimina el aviso de
+apertura de una alerta que sigue abierta, esa persona no recibirá el aviso
+`estable` cuando se resuelva.
+
+**Mensaje de prueba:** va al número registrado de quien tiene la sesión, aunque
+tenga apagado `whatsappActivo`. Responde antes de enviarse; consulta `GET /:id`
+para ver si quedó `enviado` o `fallido`. Se permite uno por minuto por persona.
+
+**Errores:** 400 por filtros, ID o cuerpo inválidos, o prueba sin teléfono
+registrado; 401 sin sesión; 403 sin CSRF o si un lector intenta eliminar; 404
+si no existe **o es de otra persona** (no se distingue); 409 al pedir una
+prueba con las notificaciones por WhatsApp desactivadas; 415 si el `PATCH` no
+es JSON; 429 con `Retry-After` si ya pidió una prueba en el último minuto.
+
 ## Reportes implementados
 
 Reporte de incidentes por rango, con la misma metodología que hoy calcula
@@ -907,7 +964,9 @@ cursor se leen en una sola transacción de solo lectura.
 
 ## Auditoría implementada
 
-Bitácora de las escrituras que hacen los administradores por la API. Solo
+Bitácora de las escrituras que hacen los administradores por la API, los cambios
+que cada usuario hace en su perfil o en sus notificaciones de WhatsApp, y la
+limpieza automática del historial. Solo
 se agrega: no hay ruta para editar ni borrar entradas. La consulta no requiere CSRF.
 
 | Método y ruta | Acceso | Entrada y resultado |
@@ -915,7 +974,8 @@ se agrega: no hay ruta para editar ni borrar entradas. La consulta no requiere C
 | GET `/api/auditoria` | Solo admin | 200 con `{items,nextCursor}`. |
 
 **Parámetros:** `usuarioId` (quién hizo la acción), `recurso`
-(`usuario`, `dispositivo`, `alerta`, `ticket`, `enlace` o `configuracion`), `recursoId`
+(`usuario`, `dispositivo`, `alerta`, `ticket`, `enlace`, `configuracion` o
+`notificacion_whatsapp`), `recursoId`
 (requiere `recurso`), `limit` de 1 a 100 (50 por defecto) y `cursor`.
 `usuarioId`, `recursoId` y `cursor` son enteros positivos. Sin cursor, se
 devuelve la primera página. Para avanzar, envía `nextCursor` como `cursor`
@@ -977,6 +1037,8 @@ GET /api/auditoria?recurso=dispositivo&limit=2
 | `enlace.crear` | POST `/api/enlaces` | `{extremos,descripcion}` como se guardaron |
 | `enlace.eliminar` | DELETE `/api/enlaces/:id` | `{extremos,descripcion}` como estaban antes de borrar |
 | `configuracion.editar` | PATCH `/api/configuracion` | `{cambios}` con el intervalo o el umbral que cambió. Usa `recursoId=1`. |
+| `notificacion_whatsapp.editar` | PATCH `/api/notificaciones-whatsapp/:id` | `{dispositivo,cambios}` con `estadoAtencion` o `nota` |
+| `notificacion_whatsapp.eliminar` | DELETE `/api/notificaciones-whatsapp/:id` | `{dispositivo,nivel,descripcion,destinatario,telefono,estadoEnvio,creadoEn}`, con el teléfono enmascarado |
 | `notificacion_whatsapp.limpiar` | Ninguna: limpieza diaria automática | `{eliminados,retencionDias}`. La hace el sistema: `usuarioId=0`, `usuarioNombre="Sistema"` y `recursoId=0`. Hay una entrada por día, aunque `eliminados` sea 0. |
 
 - `cambios` tiene la forma `{campo: {antes, despues}}` y solo lleva los
@@ -1005,7 +1067,8 @@ ninguno de los valores de contraseña. Al eliminar un dispositivo,
 `enlace.eliminar` corresponde al borrado explícito mediante su ruta.
 
 **No se registra:** las lecturas; el inicio y cierre de sesión; la prueba de
-conectividad (no cambia datos); lo que hace el monitoreo solo (abrir y
+conectividad (no cambia datos); el mensaje de prueba de WhatsApp (queda en su
+historial); lo que hace el monitoreo solo (abrir y
 resolver alertas, crear tickets automáticos, notificaciones); y el primer
 admin creado con `bootstrap-admin` desde la consola.
 

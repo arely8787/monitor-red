@@ -80,7 +80,7 @@ func TestAuditAdministrativeRoutes(t *testing.T) {
 	}
 	app := api.New(deviceStore, "http://localhost:3000", pool.Ping, authentication, nil, deviceStore, NewAlertStore(pool),
 		NewTicketStore(pool), NewDashboardStore(pool), NewTopologyStore(pool), NewNotificationStore(pool),
-		NewReportStore(pool), NewAuditStore(pool), settings)
+		NewReportStore(pool), NewAuditStore(pool), settings, NewWhatsAppHistoryStore(pool))
 
 	call := func(method, path, token, body string, wantStatus int) []byte {
 		t.Helper()

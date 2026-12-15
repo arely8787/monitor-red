@@ -43,7 +43,7 @@ func TestMonitorSettingsRoutes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app := api.New(nil, "http://localhost:3000", pool.Ping, authentication, nil, nil, nil, nil, nil, nil, nil, nil, NewAuditStore(pool), store)
+	app := api.New(nil, "http://localhost:3000", pool.Ping, authentication, nil, nil, nil, nil, nil, nil, nil, nil, NewAuditStore(pool), store, nil)
 	call := func(method, path, token, csrf, origin, contentType, body string, status int) []byte {
 		t.Helper()
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
