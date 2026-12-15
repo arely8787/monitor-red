@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Lee la dirección pública del túnel rápido de Cloudflare, la guarda en
 # /etc/pulso-url-publica (comando pulso-url) y la agrega a los orígenes
-# permitidos de Pulso. La dirección cambia cada vez que el túnel se reinicia.
+# permitidos de monitor-red. La dirección cambia cada vez que el túnel se reinicia.
 set -euo pipefail
 
 url=""
@@ -23,4 +23,4 @@ if [[ "$(cat /etc/pulso/tunel.env 2>/dev/null)" != "$nuevo" ]]; then
   (umask 077; printf '%s\n' "$nuevo" > /etc/pulso/tunel.env)
   systemctl restart --no-block pulso.service
 fi
-echo "Pulso en internet: $url"
+echo "monitor-red en internet: $url"

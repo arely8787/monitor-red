@@ -1,4 +1,4 @@
-# Registra los dominios de Pulso en este equipo Windows (archivo hosts).
+# Registra los dominios de monitor-red en este equipo Windows (archivo hosts).
 # Requiere PowerShell como administrador. Uso:
 #   Start-Process powershell -Verb RunAs -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File "<ruta>\registrar-dominios.ps1"'
 param([string]$Ip = '192.168.126.50')
@@ -12,7 +12,7 @@ $lineas = @(Get-Content -Path $hosts | Where-Object {
     $campos = ($_ -replace '#.*$', '').Trim() -split '\s+'
     -not ($campos.Count -ge 2 -and ($campos[1..($campos.Count - 1)] | Where-Object { $nombres -contains $_ }))
 })
-$lineas += $nombres | ForEach-Object { "$Ip`t$_`t# Pulso" }
+$lineas += $nombres | ForEach-Object { "$Ip`t$_`t# monitor-red" }
 Set-Content -Path $hosts -Value $lineas -Encoding ascii
 
 ipconfig /flushdns | Out-Null

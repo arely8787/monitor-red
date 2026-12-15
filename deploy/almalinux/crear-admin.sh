@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Crea el primer administrador de Pulso en una instalación nueva.
+# Crea el primer administrador de monitor-red en una instalación nueva.
 # Uso: sudo /usr/local/sbin/pulso-crear-admin
 set -euo pipefail
 [[ $EUID -eq 0 ]] || exec sudo "$0" "$@"

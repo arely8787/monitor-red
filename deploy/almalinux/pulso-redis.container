@@ -1,5 +1,5 @@
 [Unit]
-Description=Redis de Pulso
+Description=Redis de monitor-red
 
 [Container]
 Image=mirror.gcr.io/library/redis:8-alpine

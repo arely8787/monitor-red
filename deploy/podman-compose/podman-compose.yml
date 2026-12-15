@@ -1,4 +1,4 @@
-# Pulso (Monitor de Red) con podman-compose:
+# monitor-red con podman-compose:
 # Nginx balancea (least_conn) entre app1 y app2; las sesiones viven en Redis,
 # así que cualquier instancia reconoce al usuario. PostgreSQL y Redis no
 # publican puertos: solo se alcanzan dentro de la red monitor-red-net.

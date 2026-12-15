@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instala o actualiza Pulso (Monitor de Red) en AlmaLinux 9 con Podman y
+# Instala o actualiza monitor-red en AlmaLinux 9 con Podman y
 # podman-compose: Nginx (balanceador) -> app1 / app2 -> PostgreSQL + Redis.
 #
 # Uso, en esta carpeta y con el binario `app` y Dockerfile.backend al lado:

@@ -277,7 +277,7 @@ Trying to pull mirror.gcr.io/library/postgres:18-alpine...      ← solo la prim
 2026/12/04 18:16:42 goose: successfully migrated database to version: 16
 2026/12/04 18:16:42 migraciones al día
 == Túnel de Cloudflare                                           ← solo si el servidor ya lo tiene
-Pulso en internet: https://xxxx.trycloudflare.com
+monitor-red en internet: https://xxxx.trycloudflare.com
 == app1, app2 y Nginx
 monitor-red-postgres	Up 20 seconds (healthy)
 monitor-red-redis	Up 19 seconds (healthy)

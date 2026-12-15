@@ -1,5 +1,5 @@
 [Unit]
-Description=PostgreSQL de Pulso
+Description=PostgreSQL de monitor-red
 
 [Container]
 Image=mirror.gcr.io/library/postgres:18-alpine
