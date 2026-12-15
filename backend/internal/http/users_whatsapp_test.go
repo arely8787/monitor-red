@@ -22,8 +22,8 @@ func whatsAppApp(t *testing.T) (*fiber.App, *memoryUsers) {
 		2: {ID: 2, Email: "lector@example.test", Name: "Lector", Role: auth.Reader, Active: true, Version: 1},
 	}}
 	sessions := &memorySessions{items: map[string]auth.Session{
-		"admin":  {UserID: 1, Version: 1},
-		"lector": {UserID: 2, Version: 1},
+		"admin":  {UserID: 1, Version: 1, Role: auth.Admin},
+		"lector": {UserID: 2, Version: 1, Role: auth.Reader},
 	}}
 	authentication := &Authentication{Users: users, Sessions: sessions, TTL: time.Hour}
 	origins := []string{"http://localhost:3000"}

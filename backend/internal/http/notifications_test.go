@@ -82,7 +82,7 @@ func newInboxApp(t *testing.T) (*memoryInbox, func(method, path, token, body str
 		1: {ID: 1, Name: "Admin", Role: auth.Admin, Active: true},
 		2: {ID: 2, Name: "Lector", Role: auth.Reader, Active: true},
 	}}
-	sessions := &memorySessions{items: map[string]auth.Session{adminToken: {UserID: 1}, readerToken: {UserID: 2}}}
+	sessions := &memorySessions{items: map[string]auth.Session{adminToken: {UserID: 1, Role: auth.Admin}, readerToken: {UserID: 2, Role: auth.Reader}}}
 	authentication := &Authentication{Users: users, Sessions: sessions, TTL: time.Hour}
 	origins := []string{"http://localhost:3000"}
 	app := newApp(origins, func(context.Context) error { return nil })

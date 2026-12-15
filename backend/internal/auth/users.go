@@ -50,6 +50,7 @@ type Changes struct {
 }
 
 type Users interface {
+	RecordLogin(context.Context, User) error
 	FindLogin(context.Context, string) (User, string, error)
 	Get(context.Context, int64) (User, error)
 	List(context.Context, int64, int) ([]User, error)

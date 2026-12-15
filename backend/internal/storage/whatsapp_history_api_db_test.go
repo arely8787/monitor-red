@@ -40,7 +40,7 @@ func newWhatsAppAPI(t *testing.T) *waAPI {
 		if err != nil {
 			t.Fatal(err)
 		}
-		items[token] = auth.Session{UserID: id, Version: user.Version}
+		items[token] = auth.Session{UserID: id, Version: user.Version, Role: user.Role}
 	}
 	authentication, err := api.NewAuthentication(users, &auditSessions{items: items}, time.Hour, false)
 	if err != nil {

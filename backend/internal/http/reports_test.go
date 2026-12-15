@@ -33,7 +33,7 @@ func TestReportRoute(t *testing.T) {
 		1: {ID: 1, Role: auth.Admin, Active: true},
 		2: {ID: 2, Role: auth.Reader, Active: true},
 	}}
-	sessions := &memorySessions{items: map[string]auth.Session{adminToken: {UserID: 1}, readerToken: {UserID: 2}}}
+	sessions := &memorySessions{items: map[string]auth.Session{adminToken: {UserID: 1, Role: auth.Admin}, readerToken: {UserID: 2, Role: auth.Reader}}}
 	authentication := &Authentication{Users: users, Sessions: sessions, TTL: time.Hour}
 	// La hora de la petición trae microsegundos: el corte se trunca a ms.
 	now := time.Date(2026, 12, 3, 18, 0, 0, 123_456_000, time.UTC)

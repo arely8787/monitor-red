@@ -37,10 +37,12 @@ func New(repository devices.Repository, allowedOrigins string, ping func(context
 	origins := splitValues(allowedOrigins)
 	app := newApp(origins, ping)
 	protectWrite := csrf(origins)
-	app.Post("/api/auth/login", func(c fiber.Ctx) error {
+	noStore := func(c fiber.Ctx) error {
 		c.Set("Cache-Control", "no-store")
 		return c.Next()
-	}, protectWrite, authentication.login)
+	}
+	app.Post("/api/auth/login", noStore, protectWrite, authentication.login)
+	app.Post("/api/auth/login/rol", noStore, protectWrite, authentication.selectRole)
 	app.Get("/api/auth/me", authentication.require, me)
 	app.Patch("/api/auth/me", authentication.require, protectWrite, authentication.updateMe)
 	app.Post("/api/auth/logout", authentication.require, protectWrite, authentication.logout)

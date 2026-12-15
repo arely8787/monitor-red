@@ -5,8 +5,9 @@ import (
 	"errors"
 
 	"monitor-red/backend/internal/audit"
+	"monitor-red/backend/internal/auth"
 
-	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -58,7 +59,16 @@ func diffAuditFields(before, after auditDetail) map[string]auditChange {
 	return changes
 }
 
-func appendAudit(ctx context.Context, tx pgx.Tx, resource, operation string, id int64, detail auditDetail) error {
+func (s *UserStore) RecordLogin(ctx context.Context, user auth.User) error {
+	ctx = audit.WithActor(ctx, audit.Actor{ID: user.ID, Name: user.Name})
+	return appendAudit(ctx, s.pool, "usuario", "login", user.ID, auditDetail{"rol": user.Role})
+}
+
+type auditExecutor interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}
+
+func appendAudit(ctx context.Context, tx auditExecutor, resource, operation string, id int64, detail auditDetail) error {
 	actor, ok := audit.ActorFromContext(ctx)
 	if !ok {
 		return nil // Escritura interna sin sesión; para registrarla usa audit.Sistema.

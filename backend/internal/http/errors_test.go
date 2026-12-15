@@ -19,7 +19,7 @@ func TestReaderGetsSpanishForbidden(t *testing.T) {
 		1: {ID: 1, Email: "lector@example.test", Name: "Lector", Role: auth.Reader, Active: true},
 	}}
 	token := strings.Repeat("B", 43)
-	sessions := &memorySessions{items: map[string]auth.Session{token: {UserID: 1}}}
+	sessions := &memorySessions{items: map[string]auth.Session{token: {UserID: 1, Role: auth.Reader}}}
 	authentication := &Authentication{Users: users, Sessions: sessions, TTL: time.Hour}
 	app := newApp([]string{"http://localhost:3000"}, func(context.Context) error { return nil })
 	app.Patch("/api/alertas/:id", authentication.require, adminOnly, alertHandler{repository: &alertListFixture{}}.resolve)

@@ -23,8 +23,8 @@ func TestWebPreservesBackendRoutes(t *testing.T) {
 			2: {ID: 2, Role: auth.Admin, Active: true},
 		}},
 		Sessions: &memorySessions{items: map[string]auth.Session{
-			reader: {UserID: 1},
-			admin:  {UserID: 2},
+			reader: {UserID: 1, Role: auth.Reader},
+			admin:  {UserID: 2, Role: auth.Admin},
 		}},
 		TTL: time.Hour,
 	}

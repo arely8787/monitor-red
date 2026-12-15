@@ -94,7 +94,7 @@ func (a *Authentication) login(c fiber.Ctx) error {
 		if err != nil && !errors.Is(err, auth.ErrNotFound) {
 			return err
 		}
-		if err == nil && user.Active && auth.ValidRole(user.Role) {
+		if err == nil && user.Active && len(user.Roles) > 0 && auth.ValidRole(user.Roles[0]) {
 			cost, hashErr := bcrypt.Cost([]byte(stored))
 			if hashErr == nil && cost >= bcrypt.MinCost && cost <= 14 {
 				hash, found = []byte(stored), true
@@ -109,17 +109,66 @@ func (a *Authentication) login(c fiber.Ctx) error {
 	if err := bcrypt.CompareHashAndPassword(hash, []byte(password)); err != nil || !found || !validLength {
 		return fiber.NewError(fiber.StatusUnauthorized, "correo o contraseña incorrectos")
 	}
+	if len(user.Roles) > 1 {
+		token, err := a.Sessions.CreateSelection(c.Context(), auth.Selection{UserID: user.ID, Version: user.Version})
+		if err != nil {
+			return fiber.ErrServiceUnavailable
+		}
+		return c.JSON(fiber.Map{"seleccionarRol": true, "roles": user.Roles, "tokenSeleccion": token})
+	}
+	user.Role = user.Roles[0]
+	return a.startSession(c, user)
+}
+
+func (a *Authentication) selectRole(c fiber.Ctx) error {
+	var input struct {
+		Token string `json:"tokenSeleccion"`
+		Role  string `json:"rol"`
+	}
+	if err := jsonBody(c, &input); err != nil {
+		return err
+	}
+	selection, err := a.Sessions.ConsumeSelection(c.Context(), input.Token)
+	invalid := fiber.NewError(fiber.StatusUnauthorized, "La selección de rol venció o no es válida. Vuelve a iniciar sesión.")
+	if errors.Is(err, auth.ErrNoSession) {
+		return invalid
+	}
+	if err != nil {
+		return fiber.ErrServiceUnavailable
+	}
+	user, err := a.Users.Get(c.Context(), selection.UserID)
+	if errors.Is(err, auth.ErrNotFound) {
+		return invalid
+	}
+	if err != nil {
+		return err
+	}
+	if !user.Active || user.Version != selection.Version {
+		return invalid
+	}
+	if !auth.ValidRole(input.Role) || !slices.Contains(user.Roles, input.Role) {
+		return fiber.NewError(fiber.StatusForbidden, "No tienes asignado ese rol.")
+	}
+	user.Role = input.Role
+	return a.startSession(c, user)
+}
+
+func (a *Authentication) startSession(c fiber.Ctx, user auth.User) error {
 	if previous := c.Cookies(sessionCookie); previous != "" {
 		if err := a.Sessions.Delete(c.Context(), previous); err != nil {
 			return fiber.ErrServiceUnavailable
 		}
 	}
-	token, err := a.Sessions.Create(c.Context(), auth.Session{UserID: user.ID, Version: user.Version}, a.TTL)
+	token, err := a.Sessions.Create(c.Context(), auth.Session{UserID: user.ID, Version: user.Version, Role: user.Role}, a.TTL)
 	if err != nil {
 		return fiber.ErrServiceUnavailable
 	}
+	if err := a.Users.RecordLogin(c.Context(), user); err != nil {
+		_ = a.Sessions.Delete(c.Context(), token)
+		return err
+	}
 	a.cookie(c, token, int(math.Ceil(a.TTL.Seconds())))
-	return c.JSON(user)
+	return sessionProfile(c, user)
 }
 
 func (a *Authentication) require(c fiber.Ctx) error {
@@ -142,9 +191,10 @@ func (a *Authentication) require(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	if !user.Active || user.Version != session.Version || !auth.ValidRole(user.Role) {
+	if !user.Active || user.Version != session.Version || !auth.ValidRole(session.Role) || !slices.Contains(user.Roles, session.Role) {
 		return fiber.ErrUnauthorized
 	}
+	user.Role = session.Role
 	c.Locals(currentUserKey{}, user)
 	return c.Next()
 }
@@ -166,7 +216,14 @@ func (a *Authentication) logout(c fiber.Ctx) error {
 	return c.SendStatus(fiber.StatusNoContent)
 }
 
-func me(c fiber.Ctx) error { return c.JSON(c.Locals(currentUserKey{})) }
+func sessionProfile(c fiber.Ctx, user auth.User) error {
+	return c.JSON(struct {
+		auth.User
+		Roles []string `json:"roles"`
+	}{user, user.Roles})
+}
+
+func me(c fiber.Ctx) error { return sessionProfile(c, c.Locals(currentUserKey{}).(auth.User)) }
 
 func userPatch(c fiber.Ctx) (auth.Changes, error) {
 	var patch auth.Changes
@@ -243,7 +300,8 @@ func (a *Authentication) updateMe(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	return c.JSON(updated)
+	updated.Role = user.Role
+	return sessionProfile(c, updated)
 }
 
 func (a *Authentication) updateUser(c fiber.Ctx) error {

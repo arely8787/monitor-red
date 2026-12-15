@@ -61,9 +61,9 @@ func TestAuditAdministrativeRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	sessions := &auditSessions{items: map[string]auth.Session{
-		"actor":  {UserID: actor.ID, Version: actor.Version},
-		"lector": {UserID: reader.ID, Version: reader.Version},
-		"otro":   {UserID: otherAdmin.ID, Version: otherAdmin.Version},
+		"actor":  {UserID: actor.ID, Version: actor.Version, Role: actor.Role},
+		"lector": {UserID: reader.ID, Version: reader.Version, Role: reader.Role},
+		"otro":   {UserID: otherAdmin.ID, Version: otherAdmin.Version, Role: otherAdmin.Role},
 	}}
 	authentication, err := api.NewAuthentication(users, sessions, time.Hour, false)
 	if err != nil {
@@ -201,7 +201,7 @@ func TestAuditAdministrativeRoutes(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE detalle::text ~ '1234567|9994567'`).Scan(&leaked); err != nil || leaked != 0 {
 		t.Fatalf("la bitácora guardó un teléfono completo: %d, %v", leaked, err)
 	}
-	sessions.items["nuevo"] = auth.Session{UserID: userID, Version: 1}
+	sessions.items["nuevo"] = auth.Session{UserID: userID, Version: 1, Role: auth.Reader}
 	call("GET", "/api/auth/me", "nuevo", "", 200)
 	run("PUT", userPath+"/password", `{"password":"fixture-password-dos"}`, 204,
 		"usuario.cambiar_password", userID, `{"email":"nuevo@example.test"}`)
@@ -407,5 +407,29 @@ to_regclass('devices') IS NOT NULL`).Scan(&auditExists, &devicesExist); err != n
 		if auditExists != (version == 15) || !devicesExist {
 			t.Fatalf("esquema inesperado en versión %d", version)
 		}
+	}
+}
+
+func TestAuditLoginRole(t *testing.T) {
+	pool := testDatabase(t)
+	seedUsers(t, pool)
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, "INSERT INTO user_roles VALUES (1,'operador')"); err != nil {
+		t.Fatal(err)
+	}
+	store := NewUserStore(pool)
+	u, err := store.Get(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.Role = auth.Operator
+	if err := store.RecordLogin(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	var ok bool
+	err = pool.QueryRow(ctx, `SELECT count(*)=1 FROM audit_log WHERE accion='usuario.login'
+ AND user_id=1 AND recurso_id=1 AND detalle='{"rol":"operador"}'::jsonb`).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatalf("falta el rol elegido en bitácora: %v", err)
 	}
 }

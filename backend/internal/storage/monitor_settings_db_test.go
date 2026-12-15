@@ -37,7 +37,7 @@ func TestMonitorSettingsRoutes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		sessions.items[token] = auth.Session{UserID: user.ID, Version: user.Version}
+		sessions.items[token] = auth.Session{UserID: user.ID, Version: user.Version, Role: user.Role}
 	}
 	authentication, err := api.NewAuthentication(users, sessions, time.Hour, false)
 	if err != nil {
