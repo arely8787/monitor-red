@@ -87,7 +87,7 @@ WHERE device_id=$1 AND tipo=ANY($2) AND estado='abierta' RETURNING id`,
 	if err != nil {
 		return err
 	}
-	return notifyAlertsResolved(ctx, tx, resolved, nil)
+	return alertsResolvedAutomatically(ctx, tx, resolved)
 }
 
 // recentUsage devuelve las últimas mediciones de la métrica, de la más
@@ -122,7 +122,8 @@ var levelTitles = map[string]string{
 func openUsageAlert(ctx context.Context, tx pgx.Tx, sample recordedSample, rule alerts.UsageRule, current float64, samples int) error {
 	metric := map[string]string{alerts.MetricCPU: "La CPU", alerts.MetricMemory: "La memoria"}[rule.Metric]
 	message := fmt.Sprintf("%s está al %d %% (umbral %d %%, %s).", metric, int(math.Round(current)), rule.Threshold, samplesText(samples))
-	_, err := tx.Exec(ctx, `
+	var alertID int64
+	err := tx.QueryRow(ctx, `
 WITH opened AS (
   INSERT INTO alerts(device_id,dispositivo,tipo,severidad,inicio)
   VALUES ($1,$2,$3,$4,$5)
@@ -133,16 +134,21 @@ WITH opened AS (
   FROM opened WHERE $8::boolean
   ON CONFLICT (alert_id) DO NOTHING
   RETURNING id,alert_id
-)
+), notified AS (
 INSERT INTO notifications(user_id,tipo,titulo,mensaje,alert_id,ticket_id)
 SELECT u.id,$9,$10::text || ': ' || o.dispositivo,
   $7::text || COALESCE(' Se abrió el ticket #' || t.id || '.', ''),
   o.id,t.id
 FROM opened o LEFT JOIN ticket t ON t.alert_id=o.id CROSS JOIN users u
 WHERE u.active
-ORDER BY u.id`, sample.deviceID, sample.name, rule.Type, rule.Level, sample.sampledAt,
-		usageLabels[rule.Type], message, rule.Ticket(), notifications.AlertOpened, levelTitles[rule.Level])
-	return err
+ORDER BY u.id
+)
+SELECT id FROM opened`, sample.deviceID, sample.name, rule.Type, rule.Level, sample.sampledAt,
+		usageLabels[rule.Type], message, rule.Ticket(), notifications.AlertOpened, levelTitles[rule.Level]).Scan(&alertID)
+	if err != nil {
+		return err
+	}
+	return enqueueWhatsApp(ctx, tx, []whatsAppEvent{whatsAppEvent{alertID: alertID, level: rule.Level, description: message}})
 }
 
 func samplesText(n int) string {

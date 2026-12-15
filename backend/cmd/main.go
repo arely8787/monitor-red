@@ -57,11 +57,9 @@ func run(command string) error {
 			return err
 		}
 	}
-	if command == "" {
-		// La cola de envío (Tarea 9) usará este enviador; por ahora solo se avisa.
-		if _, aviso := whatsapp.Nuevo(cfg.WhatsApp); aviso != "" {
-			log.Println(aviso)
-		}
+	enviador, aviso := whatsapp.Nuevo(cfg.WhatsApp)
+	if command == "" && aviso != "" {
+		log.Println(aviso)
 	}
 	pool, err := storage.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -124,6 +122,18 @@ func run(command string) error {
 	web.Register(app)
 	stop, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stopSignals()
+	// La cola de envío de WhatsApp corre en cada réplica: FOR UPDATE SKIP
+	// LOCKED reparte las filas y cada mensaje sale una sola vez.
+	sender := whatsapp.Worker{Cola: storage.NewWhatsAppQueue(pool), Enviador: enviador}
+	senderDone := make(chan struct{})
+	go func() {
+		defer close(senderDone)
+		sender.Run(stop)
+	}()
+	defer func() {
+		stopSignals()
+		<-senderDone
+	}()
 	if cfg.MonitorEnabled {
 		collector := monitoring.NewAvailabilityCollector(deviceStore, prober, cfg.MonitorDeviceIDs, settings, cfg.MonitorConcurrency)
 		done := make(chan struct{})

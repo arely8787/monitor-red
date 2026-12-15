@@ -77,13 +77,14 @@ WHERE device_id=$1 AND tipo=$2 AND interfaz=ANY($3) AND estado='abierta' RETURNI
 	if err != nil {
 		return err
 	}
-	return notifyAlertsResolved(ctx, tx, resolved, nil)
+	return alertsResolvedAutomatically(ctx, tx, resolved)
 }
 
 // openInterfaceAlert crea la alerta de nivel medio, su ticket (prioridad
 // Media) y el aviso a cada usuario activo.
 func openInterfaceAlert(ctx context.Context, tx pgx.Tx, sample recordedSample, item alerts.InterfaceState) error {
-	_, err := tx.Exec(ctx, `
+	var alertID int64
+	err := tx.QueryRow(ctx, `
 WITH opened AS (
   INSERT INTO alerts(device_id,dispositivo,tipo,severidad,inicio,interfaz)
   VALUES ($1,$2,$3,$4,$5,$6)
@@ -97,14 +98,19 @@ WITH opened AS (
   FROM opened
   ON CONFLICT (alert_id) DO NOTHING
   RETURNING id,alert_id
-)
+), notified AS (
 INSERT INTO notifications(user_id,tipo,titulo,mensaje,alert_id,ticket_id)
 SELECT u.id,$8,$9::text || ': ' || o.dispositivo,
   (SELECT text FROM message) || COALESCE(' Se abrió el ticket #' || t.id || '.', ''),
   o.id,t.id
 FROM opened o LEFT JOIN ticket t ON t.alert_id=o.id CROSS JOIN users u
 WHERE u.active
-ORDER BY u.id`, sample.deviceID, sample.name, alerts.InterfaceDown, alerts.LevelMedium, sample.sampledAt,
-		item.Name, *item.Oper, notifications.AlertOpened, levelTitles[alerts.LevelMedium])
-	return err
+ORDER BY u.id
+)
+SELECT id FROM opened`, sample.deviceID, sample.name, alerts.InterfaceDown, alerts.LevelMedium, sample.sampledAt,
+		item.Name, *item.Oper, notifications.AlertOpened, levelTitles[alerts.LevelMedium]).Scan(&alertID)
+	if err != nil {
+		return err
+	}
+	return enqueueWhatsApp(ctx, tx, []whatsAppEvent{whatsAppEvent{alertID: alertID, level: alerts.LevelMedium}})
 }

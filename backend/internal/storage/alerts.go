@@ -104,13 +104,13 @@ WHERE device_id=$1 AND tipo=$2 AND estado='abierta' RETURNING id`, id, alerts.Av
 	if err != nil {
 		return err
 	}
-	return notifyAlertsResolved(ctx, tx, resolved, nil)
+	return alertsResolvedAutomatically(ctx, tx, resolved)
 }
 
 // The caller holds the device row lock. Two writers therefore cannot confirm
 // the same incident against the same prior state.
 func openAvailabilityAlert(ctx context.Context, tx pgx.Tx, id int64, name string, sampledAt, updatedAt time.Time, threshold int, sampleID int64) error {
-	_, err := tx.Exec(ctx, `
+	rows, err := tx.Query(ctx, `
 WITH baseline AS (
   SELECT id,sampled_at FROM metric_samples
   WHERE device_id=$1 AND sampled_at >= $4 AND available IS TRUE AND diagnostic_code='ok'
@@ -137,13 +137,26 @@ WITH baseline AS (
     'Ticket automático de la alerta #' || id, 'Alta',id FROM opened
   ON CONFLICT (alert_id) DO NOTHING
   RETURNING id,alert_id
-)
+), notified AS (
 INSERT INTO notifications(user_id,tipo,titulo,mensaje,alert_id,ticket_id)
 SELECT u.id,$8,'Alerta crítica: ' || o.dispositivo,
   'El equipo dejó de responder.' || COALESCE(' Se abrió el ticket #' || t.id || '.', ''),
   o.id,t.id
 FROM opened o LEFT JOIN ticket t ON t.alert_id=o.id CROSS JOIN users u
 WHERE u.active
-ORDER BY u.id`, id, name, sampledAt, updatedAt, threshold, sampleID, alerts.AvailabilityOutage, notifications.AlertOpened, alerts.LevelCritical)
-	return err
+ORDER BY u.id
+)
+SELECT id FROM opened`, id, name, sampledAt, updatedAt, threshold, sampleID, alerts.AvailabilityOutage, notifications.AlertOpened, alerts.LevelCritical)
+	if err != nil {
+		return err
+	}
+	opened, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return err
+	}
+	events := make([]whatsAppEvent, 0, len(opened))
+	for _, alertID := range opened {
+		events = append(events, whatsAppEvent{alertID: alertID, level: alerts.LevelCritical})
+	}
+	return enqueueWhatsApp(ctx, tx, events)
 }
