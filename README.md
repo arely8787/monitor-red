@@ -36,6 +36,24 @@ monitor-red/
 - Node.js >= 22
 - yarn 4 (ya incluido en `frontend/.yarn/releases/`, no hace falta instalarlo global)
 
+## Roles y acceso
+
+En **Administración → Usuarios**, asigna uno o más roles al crear o editar
+una cuenta. La tabla muestra todas las asignaciones y permite filtrar por rol.
+Mantén al menos un administrador activo. Cambiar los roles cierra las sesiones
+de esa cuenta.
+
+Con un solo rol entras directamente. Con varios, tienes dos minutos para
+elegir uno tras enviar tus credenciales. Solo se aplican los permisos de esa
+elección. En el menú de usuario y en **Mi perfil** puedes consultar el rol
+activo y las demás opciones. Cierra sesión y vuelve a entrar para cambiar.
+
+- **Lector** consulta la red, alertas y tickets, exporta reportes y gestiona sus propios avisos.
+- **Operador** también prueba conectividad, resuelve alertas, crea, asigna y comenta tickets y atiende el historial de WhatsApp de todos.
+- **Administrador** tiene todos los permisos, incluidos usuarios, configuración, bitácora, gestión de dispositivos y enlaces, consulta del usuario RESTCONF y eliminación de registros de WhatsApp.
+
+Consulta la [matriz de permisos y el flujo de autenticación](docs/API_CONTRACT.md#permisos-por-rol-activo).
+
 ## Producción
 
 Desde la raíz, compila Vue y el binario Linux amd64 con un solo comando.
