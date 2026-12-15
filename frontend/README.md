@@ -1,4 +1,4 @@
-# Pulso · frontend de monitor-red
+# Monitor de Red · frontend
 
 Interfaz web de monitor-red: Vue 3, Vuetify 4, TypeScript y Vite. Todo lo que
 muestra sale de la API del backend (`docs/API_CONTRACT.md`). Si la API no da un

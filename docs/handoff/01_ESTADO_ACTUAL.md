@@ -39,11 +39,11 @@ el 2 de diciembre de 2026.
 
 | Rama | Commit | Situación |
 |---|---|---|
-| `main` | `6cd1409` | Igual que las otras tres. Contiene backend completo de Arely + Pulso + F1–F4. |
+| `main` | `6cd1409` | Igual que las otras tres. Contiene backend completo de Arely + frontend de monitor-red + F1–F4. |
 | `master` | `6cd1409` | Idéntica a `main` (se creó el 27/11 a petición de Ian). |
 | `recuperacion-backend` | `6cd1409` | Rama de trabajo de Arely. Ian subió F1–F4 encima por avance rápido; Arely debe hacer `git pull` antes de su siguiente push. |
 | `integracion-frontend` | `6cd1409` | **Rama de trabajo del frontend. Aquí trabajas tú.** |
-| `correcciones-frontend` | `cbd2240` | Línea vieja e independiente (sale de `f446d0a`, antes de Pulso). **Choca en 28 archivos** (backend y frontend). No se fusionó. Arely debe decidir si se archiva. Contiene una ficha de dispositivo antigua; ya se rehízo en Pulso (`DispositivoDetalle.vue`), así que no hace falta rescatarla. |
+| `correcciones-frontend` | `cbd2240` | Línea vieja e independiente (sale de `f446d0a`, antes del rediseño del frontend). **Choca en 28 archivos** (backend y frontend). No se fusionó. Arely debe decidir si se archiva. Contiene una ficha de dispositivo antigua; ya se rehízo en el frontend actual (`DispositivoDetalle.vue`), así que no hace falta rescatarla. |
 
 > Nota: el documento `PULSO_HANDOFF.md` original decía "no hacer merge a main/master hasta
 > validar ambos trabajos". Ian decidió subir F1–F4 a `main`/`master` el 27/11. A partir de aquí,

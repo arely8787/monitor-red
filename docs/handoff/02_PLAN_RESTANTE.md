@@ -183,7 +183,7 @@ UI de "no se mide" a datos reales y verifica con datos reales.
      alpine sleep infinity
    ```
 
-3. Desde Pulso (admin), registra equipos con prefijo **"PRUEBA"**:
+3. Desde monitor-red (admin), registra equipos con prefijo **"PRUEBA"**:
    - el contenedor objetivo (responde),
    - la puerta de enlace de esa red (responde),
    - `192.0.2.10` (IP de documentación; nunca responde → `available:false`).

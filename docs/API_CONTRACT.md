@@ -73,7 +73,7 @@ La lectura de `/api/configuracion` también exige esta cabecera.
 Cuando el navegador envía `Origin`, debe coincidir con un origen de
 `CORS_ALLOW_ORIGINS`. Usa `credentials: 'include'` al consumir la API
 desde el puerto de Vite y el mismo hostname en ambas URLs. En producción
-sirve Pulso y la API bajo el mismo sitio HTTPS.
+sirve monitor-red y la API bajo el mismo sitio HTTPS.
 
 Ejemplo de login con valores ilustrativos.
 
@@ -348,7 +348,7 @@ Los lectores pueden consultar todos los tickets y comentarios. Las escrituras
 requieren `X-CSRF-Protection: 1`. El título admite 1 a 200 caracteres, la
 descripción hasta 5000 y cada comentario de 1 a 3000. Se recortan espacios
 exteriores. Las prioridades son `Alta`, `Media` y `Baja`, con valor inicial
-`Media`. Los estados de Pulso son `Abierto`, `En progreso` y `Cerrado`.
+`Media`. Los estados de monitor-red son `Abierto`, `En progreso` y `Cerrado`.
 Los registros históricos mantienen sus valores originales.
 
 `asignadoA` acepta un ID de usuario existente. En un PATCH, omitirlo

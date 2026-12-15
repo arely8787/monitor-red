@@ -1,4 +1,4 @@
-# Pruebas reales de Pulso con GNS3
+# Pruebas reales de Monitor de Red con GNS3
 
 Fecha: 27 de noviembre de 2026. Las horas de los eventos se expresan en UTC.
 

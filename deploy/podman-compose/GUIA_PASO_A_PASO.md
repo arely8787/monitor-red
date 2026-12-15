@@ -1,4 +1,4 @@
-# Guía paso a paso: Pulso (Monitor de Red) en AlmaLinux 9 con Podman y podman-compose
+# Guía paso a paso: Monitor de Red en AlmaLinux 9 con Podman y podman-compose
 
 Esta guía lleva el proyecto desde la laptop con Windows hasta una VM de
 AlmaLinux 9 en VMware Workstation, con todo lo que pide la práctica:
@@ -94,7 +94,7 @@ En <https://almalinux.org/get-almalinux/> descarga la ISO **x86_64 → Minimal**
 2. **Archivo de imagen de disco del instalador (iso)**: Examinar → la ISO de AlmaLinux → Siguiente.
 3. **Sistema operativo invitado**: Linux; Versión: **Red Hat Enterprise Linux 9 64 bits**
    (AlmaLinux es compatible) → Siguiente.
-4. **Nombre**: `AlmaLinux-Pulso`; deja la ubicación propuesta → Siguiente.
+4. **Nombre**: `AlmaLinux-monitor-red`; deja la ubicación propuesta → Siguiente.
 5. **Disco**: **30 GB**, *Dividir el disco virtual en varios archivos* → Siguiente.
 6. **Personalizar hardware…**:
    - Memoria: **4096 MB**.
@@ -120,7 +120,7 @@ tarjeta Wi-Fi o Ethernet en lugar de *Automático* → Aceptar.
    - **Fecha y hora**: América / Ciudad de México.
    - **Destino de la instalación**: selecciona el disco de 30 GB, almacenamiento **Automático** → Hecho.
    - **Red y nombre de equipo**: enciende la tarjeta (interruptor en **Encendido**),
-     nombre de equipo `alma-pulso` → **Aplicar** → Hecho. Anota la IP que aparece.
+     nombre de equipo `alma-monitor-red` → **Aplicar** → Hecho. Anota la IP que aparece.
    - **Selección de software**: **Instalación mínima**.
    - **Contraseña de root**: pon una (puedes dejar la cuenta root bloqueada).
    - **Creación de usuario**: nombre completo `Administrador`, usuario `admin`,

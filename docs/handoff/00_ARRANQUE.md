@@ -11,7 +11,7 @@
 - **Backend** en Go 1.27 + Fiber v3, PostgreSQL 18 y Redis 8. Hace autenticación por
   sesión, inventario de dispositivos, sondeo de disponibilidad (ICMP y RESTCONF), alertas
   automáticas y tickets. Lo construyó **Arely** (`arely8787`).
-- **Frontend "Pulso"** en Vue 3 + Vuetify 4 + TypeScript + Vite, con un diseño propio,
+- **Frontend de monitor-red** en Vue 3 + Vuetify 4 + TypeScript + Vite, con un diseño propio,
   premium y mobile‑first. Lo construyó **Ian** (`IAN VILLAGRÁN`), que trabajó en el rol que el
   contrato llama "Romina" (integración del frontend).
 
@@ -24,7 +24,7 @@ Terminar la integración para que la app quede completa y sin datos simulados:
 1. **Frontend F5–F9** (alertas, tickets, retirar mocks, notificaciones/reportes, pruebas). Detalle
    y criterios de aceptación en `02_PLAN_RESTANTE.md`.
 2. **Integrar lo que Arely publique** del backend (fases B1–B6) en cuanto aparezca en el remoto.
-3. Mantener el diseño Pulso intacto y la honestidad de datos (reglas abajo).
+3. Mantener el diseño de monitor-red intacto y la honestidad de datos (reglas abajo).
 
 ## Reglas no negociables
 
@@ -40,7 +40,7 @@ Terminar la integración para que la app quede completa y sin datos simulados:
    Cada commit termina con la línea `Co-Authored-By` que indique tu sesión.
 5. **Nunca subas secretos:** `backend/.env`, `backend/.env.*` (salvo `.env.example`), cookies,
    claves, contraseñas, volcados SQL ni binarios (`/app`). El `.gitignore` ya los cubre.
-6. **Mantén Pulso:** usa los tokens y piezas existentes (`src/styles/pulso.scss`,
+6. **Mantén el diseño de monitor-red:** usa los tokens y piezas existentes (`src/styles/pulso.scss`,
    `RollingNumber`, `TrendChart`, `SegmentedControl`, `TabBar`, `lib/swal.ts`, clases
    `.state`, `.skeleton`, `.note`, `.pill`). Radio único de 4 px, paleta cálida, coral solo para
    acciones. Revisa siempre a 375 px de ancho (mobile‑first) y en escritorio.

@@ -26,7 +26,7 @@ monitor-red/
 │   ├── public/           archivos estaticos
 │   └── .yarn/releases/   binario de yarn 4 (requerido por .yarnrc.yml)
 ├── internal/web/dist/    build del frontend (generado, no se versiona)
-├── build.sh              compila Pulso para Linux amd64 en ./app
+├── build.sh              compila monitor-red para Linux amd64 en ./app
 └── go.mod                modulo Go (raiz)
 ```
 
@@ -50,11 +50,11 @@ podman build -f Dockerfile.backend -t pulso:local .
 En producción, el binario atiende la aplicación web, la API y las sondas por
 el mismo puerto. Node y Vite se usan durante la compilación. Consulta la guía
 para configurar PostgreSQL, Redis, el proxy HTTPS y el primer administrador.
-[Despliegue de Pulso en AlmaLinux](docs/DEPLOY_ALMALINUX.md)
+[Despliegue de Monitor de Red en AlmaLinux](docs/DEPLOY_ALMALINUX.md)
 
 ## Notificaciones por WhatsApp
 
-Pulso puede avisar por WhatsApp cuando una alerta se abre y cuando se resuelve
+monitor-red puede avisar por WhatsApp cuando una alerta se abre y cuando se resuelve
 sola. Usa la WhatsApp Cloud API de Meta con una plantilla aprobada. Sin
 credenciales no envía nada: escribe los mensajes en el log y los guarda en el
 historial, así se puede probar todo lo demás.
@@ -118,7 +118,7 @@ conectividad. La versión del esquema se comprueba con la migración explícita.
 Redis usa `REDIS_URL=redis://redis:6379/0` por defecto en Compose.
 `SESSION_TTL` admite entre `1s` y `168h`, con valor predeterminado `8h`.
 Para desarrollo HTTP local usa `SESSION_COOKIE_SECURE=false` y navega a
-Pulso y a la API con el mismo hostname, por ejemplo `localhost`. En producción
+monitor-red y a la API con el mismo hostname, por ejemplo `localhost`. En producción
 usa HTTPS, `SESSION_COOKIE_SECURE=true`, una lista exacta de orígenes y Redis
 privado con ACL y TLS cuando cruce una red. El servidor HTTP requiere Redis.
 Los comandos de migración y bootstrap solo requieren PostgreSQL.

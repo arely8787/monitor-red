@@ -1,4 +1,4 @@
-# Despliegue de Pulso (Monitor de Red) con podman-compose en AlmaLinux
+# Despliegue de Monitor de Red con podman-compose en AlmaLinux
 
 **Instrucciones completas, desde cero y con pruebas: [GUIA_PASO_A_PASO.md](GUIA_PASO_A_PASO.md).**
 Esto es el resumen.

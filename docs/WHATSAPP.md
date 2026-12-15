@@ -1,6 +1,6 @@
 # Notificaciones por WhatsApp
 
-Cómo conectar Pulso con la WhatsApp Cloud API de Meta: crear la app, agregar
+Cómo conectar monitor-red con la WhatsApp Cloud API de Meta: crear la app, agregar
 destinatarios, crear la plantilla, llenar el `.env` y resolver los errores
 comunes.
 
@@ -65,9 +65,9 @@ autorizados:
 4. Elige **Generar token de acceso** y luego **Enviar mensaje** para probar con
    la plantilla `hello_world` de Meta.
 
-Si este paso falla, el problema está en la cuenta de Meta y no en Pulso.
+Si este paso falla, el problema está en la cuenta de Meta y no en monitor-red.
 
-Después, en Pulso, cada persona registra ese mismo número en **Mi perfil** y
+Después, en monitor-red, cada persona registra ese mismo número en **Mi perfil** y
 activa **Recibir alertas por WhatsApp**. También puede hacerlo el admin en
 **Administración → Usuarios**.
 
@@ -80,7 +80,7 @@ en **Plantillas de mensajes**, crea una:
 - **Categoría:** Utilidad (*Utility*). Son avisos de un servicio, no publicidad.
 - **Nombre:** el que quieras, en minúsculas y con guiones bajos. Por ejemplo, `aviso_de_red`.
 - **Idioma:** Español (México), que es `es_MX`.
-- **Tipo de variables:** número. Pulso las manda por posición, sin nombre.
+- **Tipo de variables:** número. monitor-red las manda por posición, sin nombre.
 - **Encabezado, pie y botones:** ninguno con variables.
 
 Texto sugerido para el cuerpo:
@@ -94,7 +94,7 @@ Descripción: {{3}}
 Hora: {{4}}
 Recomendación: {{5}}
 
-Mensaje automático de Pulso. Revisa el detalle en la aplicación.
+Mensaje automático de monitor-red. Revisa el detalle en la aplicación.
 ```
 
 La plantilla debe tener **exactamente cinco variables y en este orden**:
@@ -187,7 +187,7 @@ tenga credenciales, y no se mandan mensajes reales por accidente.
    permite uno por minuto.
 4. Busca el mensaje en **Historial WhatsApp**.
 
-**Enviado** quiere decir que Meta aceptó el mensaje. Pulso no recibe la
+**Enviado** quiere decir que Meta aceptó el mensaje. monitor-red no recibe la
 confirmación de entrega, así que la prueba definitiva es verlo en el teléfono.
 
 ## Solución de problemas
